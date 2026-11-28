@@ -165,6 +165,15 @@ pub(crate) fn source_alive(id: &SourceId) -> bool {
     }
 }
 
+/// 창 대상이 최소화돼 있는지(모니터·테스트 패턴은 `false`). 최소화된 창은 WGC 프레임이 오지 않는다.
+pub fn window_minimized(id: &SourceId) -> bool {
+    match id {
+        // SAFETY: 읽기만 하는 API다. 잘못된 핸들이면 FALSE.
+        SourceId::Window(h) => unsafe { IsIconic(HWND(*h as *mut _)).as_bool() },
+        _ => false,
+    }
+}
+
 struct MonitorEntry {
     handle: isize,
     device: String,
