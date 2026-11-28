@@ -295,3 +295,18 @@ export interface ThumbnailEvent {
   broadcasterId: string;
   id: number | null;
 }
+
+/**
+ * 새 버전 상태(`update_status` 응답과 `update-status` 이벤트, update.rs `UpdateStatus`).
+ * `delivery`가 `page`면 앱이 스스로 설치하지 못해(포터블 폴더 등) 릴리스 페이지를 연다.
+ */
+export type UpdateStatus =
+  | { phase: "idle" }
+  | { phase: "available"; version: string; delivery: "install" | "page" }
+  | { phase: "downloading"; version: string; percent: number | null }
+  | { phase: "ready"; version: string }
+  | { phase: "installing"; version: string }
+  | { phase: "failed"; version: string; reason: "download" | "verify" | "install" };
+
+/** 업데이트로 앱을 다시 시작하면 끊기는 일(update.rs `Activity`) */
+export type UpdateActivity = "watch" | "broadcast";

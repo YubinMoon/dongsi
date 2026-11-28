@@ -13,6 +13,7 @@
   import Menu, { type MenuItem } from "../Menu.svelte";
   import RemoveServerDialog from "../RemoveServerDialog.svelte";
   import RenameServerDialog from "../RenameServerDialog.svelte";
+  import UpdateButton from "./UpdateButton.svelte";
 
   const routeId = $derived(page.route.id);
   /** 지금 보는 서버 화면의 서버 ID */
@@ -138,6 +139,7 @@
         <span class="dot" aria-hidden="true"></span>방송 시작
       </a>
     {/if}
+    <UpdateButton />
     <a class="icon-btn" href="#/settings" aria-label="설정" aria-current={onSettings ? "page" : undefined}>
       <Icon name="gear" size={17} />
     </a>

@@ -14,6 +14,8 @@ import type {
   WatchAnswer,
   BroadcastThumbnail,
   DiscordJoin,
+  UpdateActivity,
+  UpdateStatus,
 } from "./types";
 
 export { errorCode, errorDetail, errorMessage } from "./errors";
@@ -80,4 +82,9 @@ export const api = {
   setBroadcastAudioBoost: (percent: number) =>
     invoke<BroadcastStatus>("set_broadcast_audio_boost", { percent }),
   stopBroadcast: () => invoke<void>("stop_broadcast"),
+  updateStatus: () => invoke<UpdateStatus>("update_status"),
+  /** 업데이트 단추. 방송·시청이 끊기는 것을 먼저 확인받아야 하면 그 일을 돌려준다(아무것도 하지 않은 채). */
+  installUpdate: (acknowledged: UpdateActivity | null) =>
+    invoke<UpdateActivity | null>("install_update", { acknowledged }),
+  openReleasePage: () => invoke<void>("open_release_page"),
 };

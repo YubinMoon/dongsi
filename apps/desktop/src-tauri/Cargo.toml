@@ -22,6 +22,11 @@ dongsi-media = { path = "../../../crates/media" }
 dongsi-net = { path = "../../../crates/net" }
 dongsi-server = { path = "../../../crates/server" }
 tauri = { version = "2", features = [] }
+# 자동 업데이트(src/update.rs). zip은 Tauri v1 형식 압축 묶음용이라 뺀다. TLS는 `rustls-tls`(ring) 대신 reqwest에
+# 암호 공급자 없는 rustls를 켜고, 이미 쓰는 aws-lc-rs를 프로세스 기본값으로 둔다(암호 라이브러리를 하나만 싣는다).
+tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["system-proxy"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "std"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "sync", "time", "macros"] }
@@ -46,10 +51,15 @@ features = [
     "Win32_System_Pipes",
     "Win32_System_Registry",
     "Win32_UI_HiDpi",
+    "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ]
 
 [dev-dependencies]
+# 업데이트 시험(`src/update.rs`): 가짜 업데이트 서버의 파일에 임시 키로 서명한다(Tauri CLI와 같은 minisign).
+base64 = "0.23.1"
+minisign = "0.10"
+tauri = { version = "2", features = ["test"] }
 # 통합 시험(`tests/`)의 시청 쪽 수신자. 송출·서버와 같은 버전(Cargo.lock)을 쓴다.
 str0m = { version = "0.25.0", default-features = false, features = ["aws-lc-rs"] }
 

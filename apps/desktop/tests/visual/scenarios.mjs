@@ -89,6 +89,8 @@ function baseTable(fx, { connected }) {
     video_encoder: fx.videoEncoder,
     stop_watch: null,
     request_keyframe: null,
+    // 새 버전 확인(update.rs). 기본은 새 버전 없음(위쪽 바에 업데이트 단추가 없다).
+    update_status: { phase: "idle" },
   };
 }
 
@@ -700,6 +702,55 @@ export function createScenarios(fx = buildFixtures()) {
       hash: "#/broadcast",
       mock: { broadcast_status: fx.broadcastNotices },
       steps: [{ waitFor: { text: "초대 코드" } }, { wait: 300 }],
+    }),
+    s("b-update-available", {
+      note: "새 버전 있음: 위쪽 바에 강조한 업데이트 단추(창 최소 너비 800, 방송 중)",
+      viewport: { width: 800, height: 560 },
+      mock: {
+        broadcast_status: fx.broadcastLive,
+        update_status: { phase: "available", version: "0.2.0", delivery: "install" },
+      },
+      steps: [...homeReady, { waitFor: { role: "button", name: "업데이트 0.2.0" } }, { wait: 200 }],
+    }),
+    s("b-update-confirm", {
+      note: "방송 중에 업데이트를 누름: 다시 시작하면 끊긴다는 확인",
+      mock: {
+        broadcast_status: fx.broadcastLive,
+        update_status: { phase: "available", version: "0.2.0", delivery: "install" },
+        install_update: fn((args) => (args.acknowledged === "broadcast" ? null : "broadcast")),
+      },
+      steps: [
+        ...homeReady,
+        { click: { role: "button", name: "업데이트 0.2.0" } },
+        { waitFor: { text: "앱이 다시 시작되어 방송이 끊깁니다." } },
+        { wait: 200 },
+      ],
+    }),
+    s("b-update-downloading", {
+      note: "업데이트를 누른 뒤: 내려받는 중 42%",
+      mock: {
+        update_status: { phase: "available", version: "0.2.0", delivery: "install" },
+        install_update: fn((_args, ctx) => {
+          ctx.emit("update-status", { phase: "downloading", version: "0.2.0", percent: 42 });
+          return null;
+        }),
+      },
+      steps: [
+        ...homeReady,
+        { click: { role: "button", name: "업데이트 0.2.0" } },
+        { waitFor: { role: "button", name: "내려받는 중 42%" } },
+        { wait: 200 },
+      ],
+    }),
+    s("b-update-failed", {
+      note: "업데이트 실패 대화 상자: 서명이 맞지 않음, 조언(Tip)과 릴리스 페이지·다시 시도",
+      mock: { update_status: { phase: "failed", version: "0.2.0", reason: "verify" } },
+      steps: [
+        ...homeReady,
+        { click: { role: "button", name: "업데이트 실패" } },
+        { waitFor: { text: "내려받은 파일의 서명이 맞지 않아 설치하지 않았습니다." } },
+        { wait: 200 },
+      ],
     }),
   ];
 }
