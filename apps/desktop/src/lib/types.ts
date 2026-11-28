@@ -2,6 +2,8 @@
 
 export interface Settings {
   displayName: string;
+  /** 앱을 쓰기 전에 이름을 물어야 한다(정한 적이 없거나 저장된 이름이 규칙에 맞지 않음). */
+  needsDisplayName: boolean;
   installId: string;
 }
 

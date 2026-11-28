@@ -57,6 +57,8 @@ node e2e/run.mjs --scenario shots --shots C:\경로\ui-shots\final
 - **b** (클라-서버): WSL Docker 서버 `<접두사>srv`(기본 `t4-srv`, 포트 8460) → 초대 코드로 서버 추가(위쪽 탭, 자동 연결) → 탭을 눌러 서버 화면 → 서버로 방송 → 시청 → 방송 중 화질 변경(FHD 30fps → QHD 30fps, 해상도 단언) → 방송 끝 → 서버 정지(연결 끊김 화면, 탭은 회색 점 `closed`) → 재시작·다시 연결 → 다른 인증서의 `<접두사>srv2`로 지문 경고(탭 호박색 `fingerprint` + 서버 화면 경고)
 - **shots**: 홈(방송 목록만)·위쪽 탭 상태(자동 연결 실패, 연결 중: 응답 없는 서버 기본 8470, 사용자가 눌러 실패: 닫힌 포트 기본 8471)·탭 메뉴·이름 변경·삭제 대화 상자·연결 안 된 서버 화면(실패·자동 연결 실패)·시청 연결 중·시청 오류·설정
 
+처음 실행의 이름 입력 화면(`[data-name-setup]`, 위쪽 바가 없다): `state.json`을 지우고 띄운 앱은 이름부터 묻는다. 앱을 띄울 때(`App.settle`) 이 화면이면 `lib/ui.mjs`의 `passNameSetup`이 앱별 시험 이름(`시험A`·`시험B`)을 넣고 넘어가며, 그 이름이 방송자·시청자 이름이 된다. `state.json`을 하네스가 만들지는 않는다. 시나리오 a의 첫 단계는 이 화면을 거쳤는지(`app.passedNameSetup`)도 확인한다.
+
 서버 탭은 `header nav .tab.server`이고 `data-server-id`·`data-status`(connected·connecting·offline·closed·failed·fingerprint·paused·idle)를 단다. 도우미는 `lib/ui.mjs`의 `serverTabs`·`serverTab`·`waitTabStatus`·`tabMenuSelect`·`openServerTab`·`connectServerTab`. 홈에는 서버 카드가 없다.
 
 ## 시나리오 av: A/V 차이·화면 전환 실측

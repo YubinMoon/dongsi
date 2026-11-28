@@ -8,6 +8,7 @@ pub mod broadcast;
 pub mod commands;
 pub mod dev_probe;
 pub mod discord;
+pub mod display_name;
 pub mod embedded;
 pub mod error;
 pub mod follow;

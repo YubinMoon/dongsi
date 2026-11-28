@@ -3,17 +3,19 @@
   import { getVersion } from "@tauri-apps/api/app";
   import BroadcastTile from "$lib/components/BroadcastTile.svelte";
   import Panel from "$lib/components/broadcast/Panel.svelte";
+  import DisplayNameField from "$lib/components/DisplayNameField.svelte";
   import Icon from "$lib/components/Icon.svelte";
   import { api, errorMessage } from "$lib/api";
+  import { displayNameError, normalizeDisplayName } from "$lib/displayName";
   import { toast } from "$lib/toast.svelte";
   import type { Settings } from "$lib/types";
-
-  const uid = $props.id();
 
   let settings = $state<Settings | null>(null);
   let displayName = $state("");
   let error = $state<string | null>(null);
   let saving = $state(false);
+  /** 저장을 누른 적이 있다(짧은 이름 오류도 보인다). */
+  let submitted = $state(false);
   let version = $state("");
 
   /** FFmpeg 소스 묶음을 올리는 곳(GitHub 릴리스 첨부 파일). 외부 브라우저를 여는 기능이 없어 복사만 한다. */
@@ -42,17 +44,20 @@
     }
   });
 
-  const changed = $derived(settings !== null && displayName.trim() !== settings.displayName);
+  const changed = $derived(settings !== null && normalizeDisplayName(displayName) !== settings.displayName);
   /** 미리 보기에 쓰는 이름: 입력 중인 이름, 비어 있으면 저장된 이름 */
-  const previewName = $derived(displayName.trim() || settings?.displayName || "");
+  const previewName = $derived(normalizeDisplayName(displayName) || settings?.displayName || "");
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
+    submitted = true;
+    error = null;
+    if (displayNameError(displayName) !== null) return;
     saving = true;
     try {
       settings = await api.setDisplayName(displayName);
       displayName = settings.displayName;
-      error = null;
+      submitted = false;
       toast("표시 이름을 저장했습니다", "success");
     } catch (e) {
       error = errorMessage(e);
@@ -69,13 +74,17 @@
     <Panel title="프로필" size="lg">
       <div class="profile">
         <form onsubmit={save}>
-          <label class="label" for="{uid}-name">표시 이름</label>
-          <div class="row">
-            <input id="{uid}-name" bind:value={displayName} maxlength="32" autocomplete="off" />
-            <button type="submit" class="btn save" disabled={!changed || saving}>저장</button>
-          </div>
-          <p class="hint">방송 목록에서 다른 사람에게 보이는 이름입니다.</p>
-          {#if error}<p class="error" role="alert">{error}</p>{/if}
+          <DisplayNameField
+            bind:value={displayName}
+            {submitted}
+            failure={error}
+            label="표시 이름"
+            hint="방송 목록에서 다른 사람에게 보이는 이름입니다. 2~9자, 한글·영어·숫자·공백·하이픈(-)·언더바(_)"
+          >
+            {#snippet action()}
+              <button type="submit" class="btn save" disabled={!changed || saving}>저장</button>
+            {/snippet}
+          </DisplayNameField>
         </form>
 
         <figure>
@@ -157,29 +166,12 @@
   form {
     flex: 1 1 300px;
     min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
     margin: 0;
-  }
-
-  .row {
-    display: flex;
-    gap: 8px;
-  }
-
-  .row input {
-    flex: 1;
-    min-width: 0;
   }
 
   .save {
     height: 36px;
     font-weight: 650;
-  }
-
-  form .hint {
-    font-size: 13px;
   }
 
   .error {

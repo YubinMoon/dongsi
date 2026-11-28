@@ -187,6 +187,25 @@ export function createScenarios(fx = buildFixtures()) {
     { waitFor: { text: "방송 초대 코드" } },
   ];
 
+  /** 처음 실행(이름 입력 화면): 앱을 막 켜서 연결한 서버가 없다. 저장하면 정한 이름을 돌려준다. */
+  const nameSetup = {
+    connected: [],
+    mock: {
+      get_settings: fx.newSettings,
+      set_display_name: fn(
+        (args, _ctx, settings) => ({ ...settings, displayName: args.name.trim().replace(/ +/g, " "), needsDisplayName: false }),
+        fx.newSettings,
+      ),
+    },
+  };
+  const nameInput = { label: "사용자 이름" };
+  const nameSetupReady = [{ waitFor: { css: "[data-name-setup]" } }, { waitFor: nameInput }];
+  /** 이 명령들을 앱이 아직 부르지 않았는지 확인한다(불렀으면 그 단계가 실패). */
+  const notCalled = (...cmds) =>
+    "(() => { const hit = window.__mock.calls.filter((c) => " +
+    JSON.stringify(cmds) +
+    ".includes(c.cmd)); if (hit.length) throw new Error('부르면 안 되는 명령: ' + hit.map((c) => c.cmd).join(', ')); })()";
+
   const watchHash = (b) => "#/watch/" + home.id + "/" + b.broadcasterId;
   /** 시청 화면: connect_server는 성공(방송 정보를 읽는다), watch_broadcast만 시나리오마다 다르다. */
   const watchMock = (watchBroadcast) => ({ watch_broadcast: watchBroadcast });
@@ -495,6 +514,82 @@ export function createScenarios(fx = buildFixtures()) {
       note: "설정 > 제3자 고지(#/settings/licenses): THIRD_PARTY_NOTICES.md를 고정폭·스크롤로 보여 줌(시안 없음)",
       hash: "#/settings/licenses",
       steps: [{ waitFor: { css: "pre.notices" } }, { waitFor: { text: "제3자 고지", exact: true } }, { wait: 300 }],
+    }),
+
+    // ---------- 이름 입력(처음 실행) ----------
+    s("b-name-setup", {
+      note: "처음 실행: 이름 입력 화면만 뜬다(위쪽 바 없음, 빈 입력란). 이름을 정하기 전에는 서버에 연결하지 않는다",
+      ...nameSetup,
+      steps: [
+        ...nameSetupReady,
+        { wait: 600 },
+        { eval: notCalled("connect_server", "take_discord_join") },
+      ],
+    }),
+    s("b-name-setup-error", {
+      note: "이름 입력: 쓸 수 없는 문자는 치는 동안 바로 오류와 Tip",
+      ...nameSetup,
+      steps: [...nameSetupReady, { fill: nameInput, value: "하늘!" }, { waitFor: { text: "만 쓸 수 있습니다" } }, { wait: 200 }],
+    }),
+    s("b-name-setup-short", {
+      note: "이름 입력: 한 글자는 확인을 누른 뒤 길이 오류. 저장하지 않고 화면에 남는다",
+      ...nameSetup,
+      steps: [
+        ...nameSetupReady,
+        { fill: nameInput, value: "하" },
+        { click: { role: "button", name: "확인", exact: true } },
+        { waitFor: { text: "2자 이상 9자 이하로 적어야 합니다" } },
+        { waitFor: { css: "[data-name-setup]" } },
+        { eval: notCalled("set_display_name") },
+        { wait: 200 },
+      ],
+    }),
+    s("b-name-setup-done", {
+      note: "이름 입력: 올바른 이름을 넣고 Enter → 홈(위쪽 바, 자동 연결)",
+      ...nameSetup,
+      steps: [
+        ...nameSetupReady,
+        { fill: nameInput, value: "  하늘   바다 " },
+        { press: "Enter" },
+        ...homeReady,
+        { waitFor: { tile: "하린" } },
+        { wait: 200 },
+      ],
+    }),
+    s("b-name-setup-join", {
+      note: "Discord 참가로 처음 연 앱: 이름을 먼저 받고, 확인하면 그 방송의 시청 화면(연결하는 중)",
+      ...nameSetup,
+      mock: {
+        ...nameSetup.mock,
+        take_discord_join: fn(
+          (_a, ctx, join) => {
+            if (ctx.state.joinTaken) return null;
+            ctx.state.joinTaken = true;
+            return join;
+          },
+          { serverId: home.id, broadcasterId: harin.broadcasterId },
+        ),
+        watch_broadcast: pending(),
+      },
+      steps: [
+        ...nameSetupReady,
+        { wait: 300 },
+        { eval: notCalled("take_discord_join", "watch_broadcast") },
+        { fill: nameInput, value: "하늘" },
+        { click: { role: "button", name: "확인", exact: true } },
+        { waitFor: { text: "연결하는 중" } },
+        { wait: 200 },
+      ],
+    }),
+    s("b-settings-name-error", {
+      note: "설정: 10자를 넘긴 이름은 바로 길이 오류와 Tip(미리 보기는 치는 값)",
+      hash: "#/settings",
+      steps: [
+        { waitFor: { label: "표시 이름" } },
+        { fill: { label: "표시 이름" }, value: "아주아주 긴 사용자 이름" },
+        { waitFor: { text: "2자 이상 9자 이하로 적어야 합니다" } },
+        { wait: 200 },
+      ],
     }),
 
     // ---------- 시청 상태 화면(재생 화면은 아래 b-watch-playing*: 가짜 미디어. 실제 재생 화면 b-watch·b-watch-popout은 e2e에서 찍는다) ----------
