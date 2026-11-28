@@ -22,7 +22,18 @@ dongsi는 Rust + Tauri 2로 만드는 Windows 11 화면 공유 앱이다. 한 �
 ## 작업 규칙
 
 - 설명과 문서는 한국어로 쓰고, 코드 식별자와 기술 용어는 원문을 쓴다.
-- 아직 정식 릴리스 전이다. 이전 버전 호환이나 마이그레이션은 신경 쓰지 않는다. 시그널링을 호환되지 않게 바꾸면 `PROTOCOL_VERSION`(`crates/core/src/proto.rs`)만 올린다.
+- **버전 호환성(`a.b.c`)**: **`a.b`가 같은 서버(전용 서버 `dongsi-server`, 앱 내장 서버)와 데스크톱 앱(방송·시청)은 `c`가 달라도 서로 붙어 정상 동작해야 한다**(예: `0.2.0` 서버 ↔ `0.2.3` 앱, `0.2.3` 서버 ↔ `0.2.0` 앱).
+  - **`c`(패치) 변경**: 버그 수정만 하며, 서버·클라이언트(및 앱 간) 계약을 깨지 않는다. 서버는 `Hello`의 `protocol != PROTOCOL_VERSION`이면 `ProtocolMismatch`로 끊으므로(`crates/server/src/signaling.rs`) **같은 `a.b` 안에서는 `PROTOCOL_VERSION`(`crates/core/src/proto.rs`)을 바꾸지 않는다.**
+  - **유지해야 하는 계약**:
+    - 접속·시그널링: 기본 포트 `7884`(`crates/core/src/addr.rs`), TLS 지문 검증·SNI(`dongsi.invalid`)·WebSocket `/dongsi`(`crates/net/src/tls.rs`, `crates/core/src/proto.rs`), `ClientMsg`·`ServerMsg`(썸네일 송수신 포함)·`PublishInfo`·`BroadcastInfo`·`ErrorCode` JSON 및 크기·길이 상한.
+    - 로컬 감지 UDP(`crates/core/src/discovery.rs`): 질의 `dsq1` + nonce(12바이트), 응답 `dsr1` + 분할 JSON(`WireOut`/`WireIn`, `DiscoveredBroadcast`, 조각당 1200바이트·최대 16조각).
+    - 초대 코드·Discord "참가" 비밀값(`crates/core/src/invite.rs`): `dongsi1:` + base64url JSON(`a`·`f`·`b`·`p`·`n`), Discord 참가 비밀값 바이너리 형식(버전 `1` + 지문 32B + 설치 ID 16B + 주소 목록), `ServerAddr`·`Fingerprint`·`InstallId` 직렬화 형식.
+    - WebRTC(SFU) 협상(`crates/server/src/sfu.rs`, `crates/net/src/publish.rs`): ICE-lite, H.264 단일 비디오 트랙(`a=simulcast:` 거절), Opus(+ 선택적 RED, 미지원 시 일반 Opus로 협상), 시청자 answer `msid` 통일, RTCP SR·PLI·NACK·TWCC.
+  - **패치에서의 하위 호환 추가 규칙**:
+    - JSON 필드: 시그널링·감지·초대 코드 타입에는 `deny_unknown_fields`가 없어 구버전이 모르는 필드를 무시한다. 꼭 필요한 새 필드는 구버전 입력도 읽히게 `#[serde(default)]`(선택 값은 `Option` + `skip_serializing_if = "Option::is_none"`)로만 추가하고, 기존 필드의 삭제·이름 변경·타입 변경·필수 필드 추가는 금지한다.
+    - 메시지·오류 변형: `ClientMsg`·`ServerMsg`는 내부 태그(`#[serde(tag = "type")]`), `ErrorCode`는 enum이라 모르는 태그·값에 역직렬화가 실패한다. 서버(`signaling.rs`의 `next_msg`)는 실패 시 연결을 즉시 끊으므로 **새 `ClientMsg` 변형은 추가하지 않는다.** 클라이언트(`crates/net/src/signal.rs`)는 실패한 `ServerMsg`를 경고 후 버리므로 **새 `ErrorCode` 변형은 추가하지 않고**(요청 응답이 버려져 시간 초과됨), 새 `ServerMsg` 변형도 구버전이 무시해도 정상 동작하는 순수 선택 알림일 때만 추가한다.
+    - Discord 참가 비밀값은 고정 바이너리 형식이라 모르는 버전·주소 태그에 `from_join_secret`이 실패하므로 패치에서 형식을 바꾸지 않는다.
+  - **`a.b` 변경**: 아직 정식 릴리스(1.0) 전이므로 `a.b`가 바뀔 때는 이전 `a.b`와의 호환이나 마이그레이션은 신경 쓰지 않는다. 호환되지 않는 변경은 `a.b`를 올릴 때만 하고 `PROTOCOL_VERSION`을 올린다(`a.b.0` 개발 중에는 직전 릴리스 대비 한 번만 올리면 된다. 예: `0.2.0` 개발 중에는 `0.1.x` 대비 호환을 깨도 된다).
 - Rust stable, cargo workspace(edition 2024).
 - 라이선스: 우리 코드는 MIT, FFmpeg는 LGPL 빌드(`--enable-gpl`·`--enable-nonfree` 없음, DLL 링크). GPL·AGPL 의존성과 GPL 전용 FFmpeg 부품(`libx264` 등)은 넣지 않는다.
 - `Cargo.lock`, `apps/desktop/package-lock.json`, 화면에 쓰는 npm 패키지, FFmpeg 빌드가 바뀌면 `node scripts/licenses/generate.mjs --ffmpeg <FFmpeg 폴더>`로 `THIRD_PARTY_NOTICES.md`를 갱신해 같이 커밋한다(`--check`로 검증).
