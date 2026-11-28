@@ -79,9 +79,11 @@ Rust 빌드는 이 폴더를 `FFMPEG_DIR`(또는 `third_party/ffmpeg` 정션, AG
 
 설치한 앱은 `https://github.com/YubinMoon/dongsi/releases/latest/download/latest.json`으로 새 버전을 확인하고, `tauri.conf.json`의 공개 키(`plugins.updater.pubkey`)로 서명이 맞는 설치 파일만 설치한다(`apps/desktop/src-tauri/src/update.rs`).
 
-- **처음 한 번** 키를 만든다(`apps/desktop`에서, 비밀번호를 정한다): `npx tauri signer generate -w %USERPROFILE%\.tauri\dongsi.key`. `dongsi.key.pub`의 내용(한 줄)을 `tauri.conf.json`의 `pubkey`에 넣어 커밋한다.
-- **개인 키(`dongsi.key`)와 비밀번호는 저장소에 넣지 않는다.** 둘 중 하나라도 잃으면 이미 설치한 앱에 업데이트를 보낼 수 없다(새 키로 만든 설치 파일을 사용자가 직접 받아 설치해야 한다). 저장소와 이 PC 밖의 안전한 곳(비밀번호 관리자 등)에 백업한다. 키가 새어 나가면 남이 서명한 파일을 앱이 받아들일 수 있으므로 새 키로 바꾼다.
-- `pubkey`가 비어 있는 빌드는 업데이트 단추가 릴리스 페이지를 열기만 한다. 포터블 폴더도 같다.
+- **키 위치**: 릴리스를 만드는 PC의 `%USERPROFILE%\.tauri\dongsi.key`(개인 키)와 `dongsi.key.pub`(공개 키, 내용이 `pubkey`와 같다). 설치 파일 스크립트(아래 5번)가 이 개인 키를 기본으로 쓴다.
+- **암호가 없다.** 서명할 때 묻지 않는 대신 개인 키 파일을 가진 사람은 누구나 업데이트에 서명할 수 있다. 저장소에 넣지 않고, 메신저·메일 등으로 보내지 않는다.
+- **백업은 릴리스하는 사람의 몫이다.** 개인 키 파일을 이 PC 밖의 안전한 곳(비밀번호 관리자 등)에 보관한다. 잃으면 이미 설치한 앱은 자동 업데이트를 받을 수 없다(새 키로 만든 설치 파일을 사용자가 직접 받아 설치해야 한다).
+- 키를 잃었거나 새어 나갔을 때만 새로 만든다(`apps/desktop`에서, PowerShell): `npx tauri signer generate --ci -w "$env:USERPROFILE\.tauri\dongsi.key"`(`--ci`: 암호 없음. 남아 있는 파일을 덮어쓰려면 `-f`). 새 `dongsi.key.pub`의 내용(한 줄)을 `pubkey`에 넣어 커밋하고 백업한다.
+- 포터블 폴더(와 `pubkey`가 비어 있는 빌드)는 업데이트 단추가 릴리스 페이지를 열기만 한다.
 - 자동 업데이트가 없는 버전(0.1.x)을 쓰는 사람은 새 설치 파일을 한 번 직접 받아 설치해야 한다.
 
 1. **FFmpeg 빌드**: `bash scripts/ffmpeg/build.sh …`로 결과 폴더(`<FFmpeg 폴더>`)를 만든다. `licenses/components.json`과 `source/`의 소스 묶음·`.sha256`이 있는지 본다.
@@ -89,7 +91,7 @@ Rust 빌드는 이 폴더를 `FFMPEG_DIR`(또는 `third_party/ffmpeg` 정션, AG
 3. **시험**: `FFMPEG_DIR=<FFmpeg 폴더>`로 전체 시험 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test-full.ps1`(`cargo fmt --all --check`, `cargo clippy --workspace --all-targets --features full-tests`, `cargo test-full`, `apps/desktop`의 `npm run check`, `npm test`, `npm run build`, `npm run shots`. AGENTS.md "시험"). 서버 이미지는 4번의 E2E로 시험한다.
 4. **고지 다시 생성**: `node scripts/licenses/generate.mjs --ffmpeg <FFmpeg 폴더>` → `THIRD_PARTY_NOTICES.md`를 커밋한다(`--check`로 최신인지 본다). 이미지와 설치 파일이 이 파일을 담으므로 둘을 만들기 전에 한다.
 5. **설치 파일**: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package-installer.ps1 -FfmpegDir <FFmpeg 폴더>` → `dist\dongsi-<버전>-windows-x64-setup.exe`와 `.sha256`, `dist\latest.json`. `LIBCLANG_PATH`에 LLVM bin을 주면 exe·DLL의 DLL 요구도 점검한다.
-   - 개인 키는 `-SigningKey`, 환경 변수 `TAURI_SIGNING_PRIVATE_KEY`, `%USERPROFILE%\.tauri\dongsi.key` 순서로 찾고, 비밀번호는 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`가 없으면 빌드 중에 묻는다. 스크립트는 서명한 키가 `pubkey`와 짝인지, 서명에 버전이 들었는지 확인한다. `-Unsigned`는 설치 파일만 만드는 시험용이고 릴리스에 올리지 않는다.
+   - 개인 키는 `-SigningKey`, 환경 변수 `TAURI_SIGNING_PRIVATE_KEY`, `%USERPROFILE%\.tauri\dongsi.key` 순서로 찾는다. 암호는 묻지 않는다(암호가 있는 키를 쓰면 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`로 준다). 스크립트는 서명한 키가 `pubkey`와 짝인지, 서명에 버전이 들었는지 확인한다. `-Unsigned`는 설치 파일만 만드는 시험용이고 릴리스에 올리지 않는다.
    - `tauri.conf.json`은 `bundle.active = false`라서 `npm run tauri build`만으로는 설치 파일이 만들어지지 않는다(FFmpeg DLL이 빠진 설치 파일을 막는다). 스크립트가 `--config`로 `bundle.resources`(DLL·라이선스 파일)와 `active = true`를 덧붙인다.
    - 설치는 사용자별(`installMode: currentUser`, 관리자 권한 없음, 기본 `%LOCALAPPDATA%\dongsi`)이다. 코드 서명이 없어 SmartScreen 경고가 뜬다.
    - 시작 메뉴 바로 가기 이름은 `동시`다(윈도우 검색에 "동시"로 나오게). Tauri는 `dongsi.lnk`를 만들므로 설치 프로그램 hook(`apps/desktop/src-tauri/windows/installer-hooks.nsh`, UTF-8 BOM)이 설치 뒤 이름을 바꾸고 제거 때 지운다. 바탕 화면 바로 가기는 `dongsi.lnk` 그대로다.

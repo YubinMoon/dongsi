@@ -16,8 +16,8 @@
 #                licenses\components.json이 없거나 configure에 --enable-gpl·--enable-nonfree가 있으면 멈춘다.
 #   -OutDir      결과를 둘 폴더. 기본은 저장소 루트의 dist\
 #   -SigningKey  업데이트 서명에 쓰는 개인 키(파일 경로 또는 키 내용). 기본은 환경 변수 TAURI_SIGNING_PRIVATE_KEY,
-#                없으면 %USERPROFILE%\.tauri\dongsi.key. 저장소 안에 둔 키는 쓰지 않는다. 비밀번호는 환경 변수
-#                TAURI_SIGNING_PRIVATE_KEY_PASSWORD, 없으면 빌드 중에 묻는다.
+#                없으면 %USERPROFILE%\.tauri\dongsi.key. 저장소 안에 둔 키는 쓰지 않는다. 암호는 묻지 않는다:
+#                dongsi의 키에는 암호가 없고, 암호가 있는 키를 쓰면 환경 변수 TAURI_SIGNING_PRIVATE_KEY_PASSWORD로 준다.
 #   -Unsigned    서명 없이 설치 파일만 만든다(latest.json 없음). 이 설치 파일은 릴리스에 올리지 않는다: latest.json이
 #                없으면 설치한 앱들이 새 버전을 알 수 없다.
 #
@@ -71,8 +71,13 @@ $overlayPath = Join-Path $targetDir 'installer-tauri.conf.json'
 # ---------- 3. 빌드 ----------
 $env:FFMPEG_DIR = $ff.Dir
 $env:PATH = "$($ff.Bin);$env:PATH"
-if (-not $Unsigned) { $env:TAURI_SIGNING_PRIVATE_KEY = $SigningKey }
 $tauriArgs = @('tauri', 'build', '--bundles', 'nsis', '--config', $overlayPath)
+if (-not $Unsigned) {
+  $env:TAURI_SIGNING_PRIVATE_KEY = $SigningKey
+  # --ci: TAURI_SIGNING_PRIVATE_KEY_PASSWORD가 없으면 빈 암호로 서명한다(없으면 터미널에서 암호를 묻는다).
+  # PowerShell은 빈 환경 변수를 만들 수 없다.
+  $tauriArgs += '--ci'
+}
 Write-Host ("[빌드] npx " + ($tauriArgs -join ' ')) -ForegroundColor Cyan
 Push-Location (Join-Path $repo 'apps\desktop')
 try {
