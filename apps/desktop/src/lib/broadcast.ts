@@ -15,6 +15,7 @@ import type {
   SourceView,
   VideoSettings,
   VideoStats,
+  ViewerInfo,
 } from "./types";
 
 export const HOSTING_LABEL: Record<HostingKind, string> = {
@@ -398,11 +399,41 @@ export function startError(sourceId: string, hosting: HostingKind, serverId: str
 
 // ---------- 방송 중 ----------
 
-/** "공유" 줄: "PC 직접 호스팅 · 지우 · 포트 7884". */
-export function shareLine(s: Pick<BroadcastStatus, "hosting" | "serverName" | "port">): string {
-  const parts = [HOSTING_LABEL[s.hosting], s.serverName];
-  if (s.port) parts.push(`포트 ${s.port}`);
-  return parts.filter(Boolean).join(" · ");
+/**
+ * 방송 화면의 시청자 목록(들어온 순서). 같은 이름은 들어온 순서대로 "철수", "철수 (2)"로 구분한다.
+ * `id`는 목록 항목의 키다.
+ */
+export function viewerRows(viewers: ViewerInfo[]): { id: number; label: string }[] {
+  const seen = new Map<string, number>();
+  return viewers.map(({ id, name }) => {
+    const nth = (seen.get(name) ?? 0) + 1;
+    seen.set(name, nth);
+    return { id, label: nth > 1 ? `${name} (${nth})` : name };
+  });
+}
+
+/** "공유 코드 복사"에 성공했을 때의 알림. 비밀번호 방송의 코드에는 비밀번호가 들어 있다. */
+export function shareCopiedText(locked: boolean): string {
+  return locked ? "공유 코드를 복사했습니다 (비밀번호 포함)" : "공유 코드를 복사했습니다";
+}
+
+/**
+ * 위쪽 바의 송출 방식 표시: "LAN", "직접 호스팅", 서버 방송이면 사용자가 붙인 서버 이름. `title`은 마우스를 올렸을 때의
+ * 설명(내장 서버는 포트, 추가한 서버는 이름과 주소)이다. `server`는 방송 중인 서버의 목록 항목이고, 목록에 없으면
+ * 백엔드가 알려 준 서버 이름을 쓴다.
+ */
+export function onAirRoute(
+  s: Pick<BroadcastStatus, "hosting" | "serverName" | "port">,
+  server: Pick<ServerView, "name" | "addrs"> | undefined,
+): { icon: IconName; text: string; title: string } {
+  const icon = HOSTING_ICON[s.hosting];
+  const label = HOSTING_LABEL[s.hosting];
+  if (s.hosting === "server") {
+    const name = server?.name ?? s.serverName;
+    return { icon, text: name, title: [label, name, server?.addrs.join(", ")].filter(Boolean).join(" · ") };
+  }
+  const text = s.hosting === "lan" ? "LAN" : "직접 호스팅";
+  return { icon, text, title: s.port ? `${label} · 포트 ${s.port}` : label };
 }
 
 export interface ShareNotice {
@@ -413,7 +444,7 @@ export interface ShareNotice {
   code?: string;
 }
 
-/** 공유 칸 위에 쌓을 안내(포트 대체, UPnP 상태). 시안 순서: 포트 → UPnP → 이중 NAT. */
+/** 시청자 칸 아래에 쌓을 안내(포트 대체, UPnP 상태). 시안 순서: 포트 → UPnP → 이중 NAT. */
 export function shareNotices(
   s: Pick<BroadcastStatus, "port" | "requestedPort" | "portFallback" | "upnp">,
 ): ShareNotice[] {
@@ -423,7 +454,7 @@ export function shareNotices(
     list.push({
       id: "port",
       tone: "warn",
-      text: `${s.requestedPort}번 포트를 다른 프로그램(같은 PC의 전용 서버 등)이 쓰고 있어 ${s.port}번으로 열었습니다. 이 방송은 같은 LAN·Tailscale의 자동 감지 목록에 나타나지 않으니 초대 코드로 알려 주세요.`,
+      text: `${s.requestedPort}번 포트를 다른 프로그램(같은 PC의 전용 서버 등)이 쓰고 있어 ${s.port}번으로 열었습니다. 이 방송은 같은 LAN·Tailscale의 자동 감지 목록에 나타나지 않으니 공유 코드로 알려 주세요.`,
     });
   }
   const upnp = s.upnp;

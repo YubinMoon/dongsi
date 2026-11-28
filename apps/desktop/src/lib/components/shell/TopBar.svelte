@@ -13,6 +13,7 @@
   import Menu, { type MenuItem } from "../Menu.svelte";
   import RemoveServerDialog from "../RemoveServerDialog.svelte";
   import RenameServerDialog from "../RenameServerDialog.svelte";
+  import OnAirRoute from "./OnAirRoute.svelte";
   import UpdateButton from "./UpdateButton.svelte";
 
   const routeId = $derived(page.route.id);
@@ -129,6 +130,7 @@
   </nav>
 
   <div class="right">
+    <OnAirRoute />
     {#if onAir.status}
       <a class="onair" href="#/broadcast" aria-current={onBroadcast ? "page" : undefined}>
         <span class="dot" aria-hidden="true"></span>방송 중

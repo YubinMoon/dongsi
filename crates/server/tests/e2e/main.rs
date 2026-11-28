@@ -84,7 +84,7 @@ use std::time::{Duration, Instant};
 use client::{Client, Next, find};
 use dongsi_core::discovery::{DiscoveryResponse, PartAssembler, decode_part, encode_query};
 use dongsi_core::proto::{
-    ClientMsg, ErrorCode, MAX_SDP_BYTES, PROTOCOL_VERSION, PublishInfo, ServerMsg,
+    ClientMsg, ErrorCode, MAX_SDP_BYTES, PROTOCOL_VERSION, PublishInfo, ServerMsg, ViewerInfo,
 };
 use dongsi_core::{Fingerprint, InstallId};
 use dongsi_net::signal;
@@ -121,7 +121,7 @@ fn ended_for(id: InstallId) -> impl FnMut(&ServerMsg) -> Option<()> {
 
 pub(crate) fn viewer_count(n: u32) -> impl FnMut(&ServerMsg) -> Option<()> {
     move |m| match m {
-        ServerMsg::ViewerCount { count } if *count == n => Some(()),
+        ServerMsg::Viewers { viewers } if viewers.len() == n as usize => Some(()),
         _ => None,
     }
 }
@@ -316,7 +316,7 @@ async fn publish_and_watch() {
 
     // 맞는 비밀번호
     let w = v.watch(id, Some(password)).await.expect("시청 실패");
-    b.wait_for("ViewerCount 1", viewer_count(1)).await;
+    b.wait_for("시청자 1명", viewer_count(1)).await;
     w.viewer.wait_connected(Duration::from_secs(10)).await;
 
     // 시청자가 연결되면 SFU가 방송자에게 키프레임을 요청한다.
@@ -595,7 +595,7 @@ async fn many_viewers() {
     for (_, w) in &viewers {
         w.viewer.wait_connected(Duration::from_secs(15)).await;
     }
-    b.wait_for("ViewerCount 10", viewer_count(10)).await;
+    b.wait_for("시청자 10명", viewer_count(10)).await;
     obs.wait_list("목록의 시청자 10명", |l| {
         find(l, id).is_some_and(|x| x.viewers == 10)
     })
@@ -618,7 +618,7 @@ async fn many_viewers() {
         drop(w);
         stopped.push(c);
     }
-    b.wait_for("ViewerCount 5", viewer_count(5)).await;
+    b.wait_for("시청자 5명", viewer_count(5)).await;
     obs.wait_list("목록의 시청자 5명", |l| {
         find(l, id).is_some_and(|x| x.viewers == 5)
     })
@@ -630,7 +630,7 @@ async fn many_viewers() {
         drop(w);
         c.close();
     }
-    b.wait_for("ViewerCount 3", viewer_count(3)).await;
+    b.wait_for("시청자 3명", viewer_count(3)).await;
     obs.wait_list("목록의 시청자 3명", |l| {
         find(l, id).is_some_and(|x| x.viewers == 3)
     })
@@ -646,6 +646,88 @@ async fn many_viewers() {
         let rs = w.viewer.drain();
         assert_received(&c.name, &rs, sent, 1);
     }
+}
+
+/// 시청자 이름이 `names`와 같은(들어온 순서) 목록을 기다려 돌려준다.
+fn viewer_list_of(
+    names: &'static [&'static str],
+) -> impl FnMut(&ServerMsg) -> Option<Vec<ViewerInfo>> {
+    move |m| match m {
+        ServerMsg::Viewers { viewers }
+            if viewers
+                .iter()
+                .map(|v| v.name.as_str())
+                .eq(names.iter().copied()) =>
+        {
+            Some(viewers.clone())
+        }
+        _ => None,
+    }
+}
+
+/// 방송자는 시청자의 표시 이름 목록을 입장·퇴장에 맞춰 들어온 순서로 받고, 다른 접속자는 받지 않는다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn viewer_list() {
+    let t = Target::shared_with(1).await;
+    let mut b = Client::connect(&t, "목록 방송").await;
+    let id = b.id;
+    let _publisher = b.publish(info(), None).await.unwrap();
+    // 방송을 시작하면 빈 목록이 온다.
+    b.wait_for("빈 목록", viewer_list_of(&[])).await;
+
+    // 같은 이름 둘과 다른 이름 하나. 표시 이름은 서버가 정리한다(제어 문자·앞뒤 공백).
+    let mut first = Client::connect(&t, "철수").await;
+    let w_first = first.watch(id, None).await.expect("첫 시청 실패");
+    b.wait_for("철수", viewer_list_of(&["철수"])).await;
+    let mut second = Client::connect(&t, "  영희\u{7} ").await;
+    let w_second = second.watch(id, None).await.expect("둘째 시청 실패");
+    b.wait_for("철수·영희", viewer_list_of(&["철수", "영희"]))
+        .await;
+    let mut third = Client::connect(&t, "철수").await;
+    let w_third = third.watch(id, None).await.expect("셋째 시청 실패");
+    let list = b
+        .wait_for("철수·영희·철수", viewer_list_of(&["철수", "영희", "철수"]))
+        .await;
+    // 번호는 시청 세션 번호라 겹치지 않고 늦게 들어올수록 크다.
+    assert_eq!(
+        list.iter().map(|v| v.id).collect::<Vec<_>>(),
+        [w_first.session, w_second.session, w_third.session]
+    );
+    assert!(list.windows(2).all(|w| w[0].id < w[1].id), "{list:?}");
+
+    // StopWatch → 그 시청자만 빠진다. 같은 이름의 남은 사람은 번호로 구분된다.
+    first.send(ClientMsg::StopWatch {
+        session: w_first.session,
+    });
+    let list = b
+        .wait_for("영희·철수", viewer_list_of(&["영희", "철수"]))
+        .await;
+    assert_eq!(list[1].id, w_third.session);
+
+    // 접속을 끊어도 빠진다.
+    drop(w_second);
+    second.close();
+    b.wait_for("철수", viewer_list_of(&["철수"])).await;
+
+    // 시청자는 다른 사람의 이름을 받지 않는다(목록 항목의 수만 받는다).
+    third
+        .wait_list("목록의 시청자 1명", |l| {
+            find(l, id).is_some_and(|x| x.viewers == 1)
+        })
+        .await;
+    let leaked = third
+        .try_wait_for(Duration::from_millis(500), |m| {
+            matches!(m, ServerMsg::Viewers { .. }).then_some(())
+        })
+        .await;
+    assert!(leaked.is_err(), "시청자가 시청자 목록을 받았습니다");
+
+    // 방송을 다시 시작하면 지난 시청자 없이 시작한다.
+    b.send(ClientMsg::Unpublish);
+    third.wait_for("BroadcastEnded", ended_for(id)).await;
+    drop((w_first, w_third));
+    let _publisher = b.publish(info(), None).await.unwrap();
+    b.wait_for("새 방송의 빈 목록", viewer_list_of(&[])).await;
 }
 
 // ---------------------------------------------------------------------------

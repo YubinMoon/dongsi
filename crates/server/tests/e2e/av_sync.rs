@@ -271,7 +271,7 @@ async fn scenario(label: &str, gap: Gap) {
     v.wait_list("방송 목록에 내 방송", |l| find(l, id).is_some())
         .await;
     let w = v.watch_logged(id, None).await.expect("시청 실패");
-    b.wait_for("ViewerCount 1", viewer_count(1)).await;
+    b.wait_for("시청자 1명", viewer_count(1)).await;
     w.viewer.wait_connected(Duration::from_secs(10)).await;
     settle().await;
 
@@ -357,7 +357,7 @@ async fn keyframe_request_before_first_media() {
     v.wait_list("방송 목록에 내 방송", |l| find(l, id).is_some())
         .await;
     let w = v.watch_connected(id, None).await;
-    b.wait_for("ViewerCount 1", viewer_count(1)).await;
+    b.wait_for("시청자 1명", viewer_count(1)).await;
     settle().await;
     let before_media = publisher.take_keyframe_request();
     eprintln!(
@@ -418,7 +418,7 @@ async fn keyframe_request_retried_until_keyframe() {
     v.wait_list("방송 목록에 내 방송", |l| find(l, id).is_some())
         .await;
     let w = v.watch_connected(id, None).await;
-    b.wait_for("ViewerCount 1", viewer_count(1)).await;
+    b.wait_for("시청자 1명", viewer_count(1)).await;
     settle().await;
     let base = publisher.stats().keyframe_requests;
 

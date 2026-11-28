@@ -41,10 +41,10 @@ pub use preview::{PREVIEW_INTERVAL, PreviewFrame};
 pub use process::{DISCORD_EXE_NAMES, find_discord_root_pids};
 pub use source::{
     RefreshRates, SourceId, SourceInfo, SourceKind, TEST_PATTERN_REFRESH_HZ, TEST_PATTERN_SIZE,
-    exclude_window_from_capture, list_sources,
+    exclude_window_from_capture, list_sources, window_minimized,
 };
 pub use thumbnail::{Thumbnail, capture_thumbnails, preview_jpeg};
-pub use video::{EncodedVideo, FramePath, VideoPipeline, VideoStats};
+pub use video::{CaptureCounts, EncodedVideo, FramePath, VideoPipeline, VideoStats};
 
 /// 측정용 도구(예제·벤치마크·통합 시험에서 쓴다). API 안정성을 보장하지 않는다.
 #[doc(hidden)]

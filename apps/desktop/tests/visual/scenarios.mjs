@@ -663,7 +663,31 @@ export function createScenarios(fx = buildFixtures()) {
       viewport: { width: 1100, height: 900 },
       hash: "#/broadcast",
       mock: { broadcast_status: fx.broadcastLive },
-      steps: [{ waitFor: { text: "초대 코드" } }, { wait: 300 }],
+      steps: [{ waitFor: { text: "공유 코드 복사" } }, { wait: 300 }],
+    }),
+    s("b-live-empty", {
+      note: "방송 중: 시청자 없음(안내와 Tip), '공유 코드 복사' 단추",
+      viewport: { width: 1100, height: 900 },
+      hash: "#/broadcast",
+      mock: { broadcast_status: { ...fx.broadcastLive, viewers: [] } },
+      steps: [{ waitFor: { text: "아직 시청자가 없습니다." } }, { wait: 300 }],
+    }),
+    s("b-live-server", {
+      note: "방송 중: 추가한 서버(위쪽 바에 서버 이름, 포트·UPnP 안내 없음)",
+      viewport: { width: 1100, height: 900 },
+      hash: "#/broadcast",
+      mock: {
+        broadcast_status: {
+          ...fx.broadcastLive,
+          hosting: "server",
+          key: fx.servers.home.id,
+          serverName: fx.servers.home.name,
+          port: null,
+          requestedPort: null,
+          upnp: null,
+        },
+      },
+      steps: [{ waitFor: { text: "공유 코드 복사" } }, { wait: 300 }],
     }),
     s("b-live-quality", {
       note: "방송 중 화질 변경: 비트레이트 20 Mbps를 치고 Enter → 바로 적용(적용됨), '충분' + 시청자 2명 업로드 경고(시안 없음, D-074)",
@@ -674,7 +698,7 @@ export function createScenarios(fx = buildFixtures()) {
         update_broadcast: fn((args, _ctx, d) => ({ ...d, settings: args.settings }), fx.broadcastLive),
       },
       steps: [
-        { waitFor: { text: "초대 코드" } },
+        { waitFor: { text: "공유 코드 복사" } },
         { fill: { label: "비트레이트", exact: true }, value: "20" },
         { press: "Enter" },
         { waitFor: { text: "적용됨" } },
@@ -688,7 +712,7 @@ export function createScenarios(fx = buildFixtures()) {
       hash: "#/broadcast",
       mock: { broadcast_status: fx.broadcastLive },
       steps: [
-        { waitFor: { text: "초대 코드" } },
+        { waitFor: { text: "공유 코드 복사" } },
         { click: { text: "화면 전환", exact: true } },
         { waitFor: { text: "YouTube - Chrome" } },
         { click: { text: "YouTube - Chrome" } },
@@ -701,7 +725,7 @@ export function createScenarios(fx = buildFixtures()) {
       viewport: { width: 1100, height: 1000 },
       hash: "#/broadcast",
       mock: { broadcast_status: fx.broadcastNotices },
-      steps: [{ waitFor: { text: "초대 코드" } }, { wait: 300 }],
+      steps: [{ waitFor: { text: "공유 코드 복사" } }, { wait: 300 }],
     }),
     s("b-update-available", {
       note: "새 버전 있음: 위쪽 바에 강조한 업데이트 단추(창 최소 너비 800, 방송 중)",
