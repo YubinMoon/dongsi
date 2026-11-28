@@ -670,6 +670,23 @@ export function createScenarios(fx = buildFixtures()) {
       mock: { broadcast_status: { ...fx.broadcastLive, viewers: [] } },
       steps: [{ waitFor: { text: "아직 시청자가 없습니다." } }, { wait: 300 }],
     }),
+    s("b-live-server", {
+      note: "방송 중: 추가한 서버(위쪽 바에 서버 이름, 포트·UPnP 안내 없음)",
+      viewport: { width: 1100, height: 900 },
+      hash: "#/broadcast",
+      mock: {
+        broadcast_status: {
+          ...fx.broadcastLive,
+          hosting: "server",
+          key: fx.servers.home.id,
+          serverName: fx.servers.home.name,
+          port: null,
+          requestedPort: null,
+          upnp: null,
+        },
+      },
+      steps: [{ waitFor: { text: "공유 코드 복사" } }, { wait: 300 }],
+    }),
     s("b-live-quality", {
       note: "방송 중 화질 변경: 비트레이트 20 Mbps를 치고 Enter → 바로 적용(적용됨), '충분' + 시청자 2명 업로드 경고(시안 없음, D-074)",
       viewport: { width: 1100, height: 1240 },

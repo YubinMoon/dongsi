@@ -417,6 +417,25 @@ export function shareCopiedText(locked: boolean): string {
   return locked ? "공유 코드를 복사했습니다 (비밀번호 포함)" : "공유 코드를 복사했습니다";
 }
 
+/**
+ * 위쪽 바의 송출 방식 표시: "LAN", "직접 호스팅", 서버 방송이면 사용자가 붙인 서버 이름. `title`은 마우스를 올렸을 때의
+ * 설명(내장 서버는 포트, 추가한 서버는 이름과 주소)이다. `server`는 방송 중인 서버의 목록 항목이고, 목록에 없으면
+ * 백엔드가 알려 준 서버 이름을 쓴다.
+ */
+export function onAirRoute(
+  s: Pick<BroadcastStatus, "hosting" | "serverName" | "port">,
+  server: Pick<ServerView, "name" | "addrs"> | undefined,
+): { icon: IconName; text: string; title: string } {
+  const icon = HOSTING_ICON[s.hosting];
+  const label = HOSTING_LABEL[s.hosting];
+  if (s.hosting === "server") {
+    const name = server?.name ?? s.serverName;
+    return { icon, text: name, title: [label, name, server?.addrs.join(", ")].filter(Boolean).join(" · ") };
+  }
+  const text = s.hosting === "lan" ? "LAN" : "직접 호스팅";
+  return { icon, text, title: s.port ? `${label} · 포트 ${s.port}` : label };
+}
+
 export interface ShareNotice {
   id: "port" | "upnp" | "doubleNat" | "upnpError";
   tone: "ok" | "warn";

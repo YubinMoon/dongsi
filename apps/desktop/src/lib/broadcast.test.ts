@@ -25,6 +25,7 @@ import {
   FRAME_RATES,
   networkLimitHint,
   NO_ENCODER_MESSAGE,
+  onAirRoute,
   normalizeAudioBoost,
   sendRows,
   settingsFor,
@@ -403,6 +404,36 @@ describe("시청자 목록", () => {
   });
   it("아무도 없으면 빈 목록", () => {
     expect(viewerRows([])).toEqual([]);
+  });
+});
+
+describe("송출 방식 표시", () => {
+  it("내장 서버: 짧은 이름과 포트 설명", () => {
+    expect(onAirRoute({ hosting: "lan", serverName: "지우", port: 7884 }, undefined)).toEqual({
+      icon: "lan",
+      text: "LAN",
+      title: "로컬 랜 · 포트 7884",
+    });
+    expect(onAirRoute({ hosting: "direct", serverName: "지우", port: 7885 }, undefined)).toEqual({
+      icon: "globe",
+      text: "직접 호스팅",
+      title: "PC 직접 호스팅 · 포트 7885",
+    });
+  });
+  it("추가한 서버: 사용자가 붙인 이름과 주소", () => {
+    const status = { hosting: "server" as const, serverName: "서버가 알린 이름", port: null };
+    expect(onAirRoute(status, { name: "우리집 서버", addrs: ["dongsi.example.net", "100.101.102.103"] })).toEqual({
+      icon: "server",
+      text: "우리집 서버",
+      title: "추가한 서버 · 우리집 서버 · dongsi.example.net, 100.101.102.103",
+    });
+  });
+  it("목록에 없는 서버는 서버가 알린 이름", () => {
+    expect(onAirRoute({ hosting: "server", serverName: "서버가 알린 이름", port: null }, undefined)).toEqual({
+      icon: "server",
+      text: "서버가 알린 이름",
+      title: "추가한 서버 · 서버가 알린 이름",
+    });
   });
 });
 
