@@ -133,6 +133,14 @@ export function createScenarios(fx = buildFixtures()) {
 
   /** 홈 화면이 떴는지: 우리집 서버 탭과 "방송 중"의 같은 네트워크 타일 */
   const homeReady = [{ waitFor: tab(home) }, { waitFor: { text: "준호" } }];
+  /** 위쪽 바가 두 줄로 접히거나 창 너비를 넘으면 실패한다. */
+  const topBarOneRow = {
+    eval: `(() => {
+      const bar = document.querySelector("header");
+      const width = document.documentElement.scrollWidth;
+      if (bar.offsetHeight > 60 || width > innerWidth) throw new Error("위쪽 바가 넘침: 높이 " + bar.offsetHeight + ", 너비 " + width);
+    })()`,
+  };
 
   const fingerprintError = (stored, actual, storedShort, actualShort) => ({
     message:
@@ -734,7 +742,25 @@ export function createScenarios(fx = buildFixtures()) {
         broadcast_status: fx.broadcastLive,
         update_status: { phase: "available", version: "0.2.0", delivery: "install" },
       },
-      steps: [...homeReady, { waitFor: { role: "button", name: "업데이트 0.2.0" } }, { wait: 200 }],
+      steps: [...homeReady, { waitFor: { role: "button", name: "업데이트 0.2.0" } }, { wait: 200 }, topBarOneRow],
+    }),
+    s("b-update-narrow", {
+      note: "창 최소 너비 800에서 위쪽 바가 가장 붐빌 때: 이름이 긴 서버로 10시간째 방송 중, 설치를 기다리는 업데이트 단추. 한 줄이어야 한다.",
+      viewport: { width: 800, height: 560 },
+      mock: {
+        broadcast_status: {
+          ...fx.broadcastLive,
+          hosting: "server",
+          key: "unsaved",
+          serverName: "이름이 아주 아주 긴 우리 동아리 방송 서버",
+          startedAt: fx.broadcastLive.startedAt - 36_000,
+          port: null,
+          requestedPort: null,
+          upnp: null,
+        },
+        update_status: { phase: "ready", version: "10.20.30" },
+      },
+      steps: [...homeReady, { waitFor: { role: "button", name: "설치하고 다시 시작" } }, { wait: 200 }, topBarOneRow],
     }),
     s("b-update-confirm", {
       note: "방송 중에 업데이트를 누름: 다시 시작하면 끊긴다는 확인",

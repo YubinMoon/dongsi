@@ -173,7 +173,8 @@
   }
 
   nav {
-    flex: 1 1 320px;
+    /* 가장 좁은 창(800px)에서 오른쪽에 송출 방식·방송 중·업데이트가 모두 있어도 한 줄이게, 탭 칸이 줄어 가로로 스크롤한다. */
+    flex: 1 1 160px;
     min-width: 0;
     display: flex;
     align-items: center;

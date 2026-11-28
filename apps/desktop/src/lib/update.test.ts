@@ -12,6 +12,7 @@ describe("업데이트 단추", () => {
   it("새 버전이 있으면 버전을 보이며 강조한다", () => {
     expect(updateButton({ phase: "available", version, delivery: "install" })).toMatchObject({
       label: "업데이트 9.8.7",
+      short: "9.8.7",
       kind: "highlight",
       icon: "download",
     });
@@ -30,6 +31,14 @@ describe("업데이트 단추", () => {
     expect(updateButton({ phase: "downloading", version, percent: 0 })?.label).toBe("내려받는 중 0%");
     expect(updateButton({ phase: "downloading", version, percent: 42 })?.label).toBe("내려받는 중 42%");
     expect(updateButton({ phase: "installing", version })).toMatchObject({ label: "설치하는 중", kind: "busy" });
+  });
+
+  it("좁은 창에서는 짧은 글자를 보인다", () => {
+    expect(updateButton({ phase: "downloading", version, percent: null })?.short).toBe("받는 중");
+    expect(updateButton({ phase: "downloading", version, percent: 42 })?.short).toBe("42%");
+    expect(updateButton({ phase: "installing", version })?.short).toBe("설치 중");
+    expect(updateButton({ phase: "ready", version })?.short).toBe("다시 시작");
+    expect(updateButton({ phase: "failed", version, reason: "verify" })?.short).toBe("실패");
   });
 
   it("설치를 미뤘으면 다시 누를 수 있게 한다", () => {

@@ -3,6 +3,8 @@ import type { UpdateActivity, UpdateStatus } from "./types";
 
 export interface UpdateButtonView {
   label: string;
+  /** 좁은 창에서 아이콘 옆에 대신 보이는 글자(접근 이름은 label 그대로) */
+  short: string;
   /** 마우스를 올리면 보이는 설명 */
   title: string;
   /** highlight: 눌러 달라고 강조, busy: 진행 중(누를 수 없음), failed: 눌러서 이유를 본다 */
@@ -19,6 +21,7 @@ export function updateButton(status: UpdateStatus): UpdateButtonView | null {
       const page = status.delivery === "page";
       return {
         label: `업데이트 ${status.version}`,
+        short: status.version,
         title: page ? "새 버전의 릴리스 페이지를 엽니다" : "새 버전을 설치하고 앱을 다시 시작합니다",
         kind: "highlight",
         icon: page ? "external" : "download",
@@ -26,19 +29,26 @@ export function updateButton(status: UpdateStatus): UpdateButtonView | null {
     }
     case "downloading": {
       const percent = status.percent === null ? "" : ` ${status.percent}%`;
-      return { label: `내려받는 중${percent}`, title: `새 버전 ${status.version}`, kind: "busy", icon: null };
+      return {
+        label: `내려받는 중${percent}`,
+        short: status.percent === null ? "받는 중" : percent.trim(),
+        title: `새 버전 ${status.version}`,
+        kind: "busy",
+        icon: null,
+      };
     }
     case "ready":
       return {
         label: "설치하고 다시 시작",
+        short: "다시 시작",
         title: `새 버전 ${status.version}을 내려받았습니다`,
         kind: "highlight",
         icon: "download",
       };
     case "installing":
-      return { label: "설치하는 중", title: `새 버전 ${status.version}`, kind: "busy", icon: null };
+      return { label: "설치하는 중", short: "설치 중", title: `새 버전 ${status.version}`, kind: "busy", icon: null };
     case "failed":
-      return { label: "업데이트 실패", title: "눌러서 이유를 봅니다", kind: "failed", icon: "alert" };
+      return { label: "업데이트 실패", short: "실패", title: "눌러서 이유를 봅니다", kind: "failed", icon: "alert" };
   }
 }
 

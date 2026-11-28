@@ -58,6 +58,7 @@
     class="btn update {view.kind}"
     class:danger-soft={view.kind === "failed"}
     title={view.title}
+    aria-label={view.label}
     disabled={view.kind === "busy"}
     {onclick}
   >
@@ -66,7 +67,8 @@
     {:else if view.icon}
       <Icon name={view.icon} size={15} />
     {/if}
-    <span class="num">{view.label}</span>
+    <span class="full num">{view.label}</span>
+    <span class="short num">{view.short}</span>
   </button>
 {/if}
 
@@ -120,6 +122,21 @@
   @media (prefers-reduced-motion: reduce) {
     .update.highlight {
       animation: none;
+    }
+  }
+
+  .short {
+    display: none;
+  }
+
+  /* 좁은 창: 방송 중이면 위쪽 바에 송출 방식·방송 시간도 있어 버전(또는 상태)만 보인다. */
+  @media (max-width: 960px) {
+    .full {
+      display: none;
+    }
+
+    .short {
+      display: inline;
     }
   }
 
