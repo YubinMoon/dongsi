@@ -24,12 +24,16 @@
 //! | 어디서 | 버리는 프레임 | 세는 곳 |
 //! |---|---|---|
 //! | WGC 콜백(`capture.rs`) | 콜백 한 번에 쌓여 있던 프레임 중 마지막 것을 뺀 나머지 | 세지 않음 |
-//! | 격자([`FrameGrid::accept`]) | 그 칸이나 앞 칸에 이미 고른 프레임이 있는 프레임 | 세지 않음 |
+//! | 격자([`FrameGrid::accept`]) | 그 칸이나 앞 칸에 이미 고른 프레임이 있는 프레임 | [`VideoPipeline::capture_counts`](받은 수 − 넘긴 수) |
 //! | 메일함 | 워커가 꺼내기 전에 새 프레임에 덮인 프레임 | [`VideoStats::dropped_frames`] |
 //! | 워커 | 바꾸거나 닫은 캡처의 프레임, 출력이 너무 작은 프레임, 다시 열지 못한 출력 크기의 프레임(D-109) | 세지 않음 |
 //! | 송출 큐(`dongsi-net` `Publisher::send_video`) | 큐가 가득 찼을 때 온 인코딩 프레임. 키프레임을 다시 요청한다 | `PublishStats::dropped_frames` |
 //!
 //! [`VideoStats::capture_fps`]는 격자를 통과해 메일함에 넣은 프레임(테스트 패턴은 틱)을 센다.
+//!
+//! 격자에 넣는 캡처 시각은 WGC가 준 합성 시각이다. 그 시각이 콜백이 받은 시각과 [`MAX_CAPTURE_SKEW`]보다 크게 다르면 믿지
+//! 않고 받은 시각을 쓴다([`frame_time`]). 한 번 크게 앞선 시각이 마지막 칸을 미래로 밀거나 뒤처진 시각이 이어지면, 격자가
+//! 그 뒤 프레임을 모두 버려 화면이 멈추기 때문이다(키프레임 요청에 다시 인코딩한 마지막 화면만 나간다).
 //!
 //! ## 프레임이 인코더에 가는 두 가지 길([`FramePath`], D-099·D-105)
 //!
@@ -53,7 +57,7 @@
 //! 방송은 멈추지 않고, 출력 크기가 다시 바뀌면 다시 열어 본다.
 
 use std::collections::{HashSet, VecDeque};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{self, SyncSender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
@@ -335,6 +339,12 @@ struct Shared {
     zero_copy_path: AtomicBool,
     /// zero-copy를 쓰려다 내려간 이유(내려갔을 때만).
     zero_copy_fallback: Mutex<Option<String>>,
+    /// WGC 콜백이 받은 캡처 프레임 수(누적, [`CaptureCounts::arrived`]).
+    arrived: AtomicU64,
+    /// 그중 격자를 지나 메일함에 넣은 수(누적, [`CaptureCounts::accepted`]).
+    accepted: AtomicU64,
+    /// 캡처 시각을 믿지 않고 받은 시각을 쓴 적이 있다(기록을 한 번만 남기려고).
+    skew_logged: AtomicBool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -427,6 +437,9 @@ impl VideoPipeline {
             preview: PreviewSlot::default(),
             zero_copy_path: AtomicBool::new(false),
             zero_copy_fallback: Mutex::new(None),
+            arrived: AtomicU64::new(0),
+            accepted: AtomicU64::new(0),
+            skew_logged: AtomicBool::new(false),
         });
         let (init_tx, init_rx) = mpsc::sync_channel(1);
         let worker_shared = shared.clone();
@@ -566,6 +579,14 @@ impl VideoPipeline {
     /// 대상이 닫혀 새 대상을 기다리는 중인지([`set_hold_on_close`](Self::set_hold_on_close)).
     pub fn is_waiting_source(&self) -> bool {
         self.shared.waiting.load(Ordering::SeqCst)
+    }
+
+    /// 캡처 프레임 수(방송 시작부터 누적, 캡처 대상을 바꿔도 이어 센다). 게임 창 따라가기가 캡처가 멈췄는지 보는 데 쓴다.
+    pub fn capture_counts(&self) -> CaptureCounts {
+        CaptureCounts {
+            arrived: self.shared.arrived.load(Ordering::Relaxed),
+            accepted: self.shared.accepted.load(Ordering::Relaxed),
+        }
     }
 
     /// 지금 적용된 설정. `fps`가 프레임 수 제한·인코더가 쓰는 값이다(30 또는 60).
@@ -1763,9 +1784,44 @@ fn start_wgc(
     )
 }
 
+/// 캡처 프레임 수([`VideoPipeline::capture_counts`]). 받은 수는 그대로인데 넘긴 수만 멈췄으면 격자가 버리는 것이고, 둘 다
+/// 멈췄으면 WGC가 프레임을 주지 않는 것이다.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CaptureCounts {
+    /// WGC 콜백이 받은 프레임(콜백 한 번에 쌓인 것 중 마지막 하나만 센다).
+    pub arrived: u64,
+    /// 그중 격자를 지나 인코더 쪽(메일함)으로 넘긴 프레임.
+    pub accepted: u64,
+}
+
+/// 캡처 시각(WGC 합성 시각)이 콜백이 받은 시각과 이보다 크게 다르면 믿지 않는다([`frame_time`]). 정상이면 화면 주사율 한
+/// 주기쯤 앞선다.
+const MAX_CAPTURE_SKEW: i64 = QPC_PER_SEC;
+
+/// 격자에 넣을 캡처 시각: 보통은 WGC 합성 시각 `qpc`이고, 없거나(0 이하) 받은 시각 `arrival`과 [`MAX_CAPTURE_SKEW`]보다 크게
+/// 다르면 받은 시각이다.
+fn frame_time(qpc: i64, arrival: i64) -> i64 {
+    if qpc <= 0 || (qpc - arrival).abs() > MAX_CAPTURE_SKEW {
+        arrival
+    } else {
+        qpc
+    }
+}
+
 /// WGC 콜백: 프레임 시각 격자로 고르고(D-111), 고른 프레임을 격자 시각과 함께 최신 프레임 칸에 넣는다. 격자가 거른 프레임은
 /// 세지 않고, 칸에 남아 있다 덮인 프레임은 `dropped_frames`로 센다(모듈 문서 "프레임을 버리는 곳과 세는 방식").
-fn on_captured(shared: &Shared, generation: u64, frame: CapturedFrame) {
+fn on_captured(shared: &Shared, generation: u64, mut frame: CapturedFrame) {
+    shared.arrived.fetch_add(1, Ordering::Relaxed);
+    let t = frame_time(frame.qpc, frame.arrival_qpc);
+    if t != frame.qpc {
+        if !shared.skew_logged.swap(true, Ordering::Relaxed) {
+            tracing::warn!(
+                skew_ms = (frame.qpc - frame.arrival_qpc) / (QPC_PER_SEC / 1000),
+                "캡처 프레임 시각이 받은 시각과 크게 달라 받은 시각을 씁니다"
+            );
+        }
+        frame.qpc = t;
+    }
     let dropped = {
         let mut m = lock(&shared.mail);
         if m.stop {
@@ -1785,6 +1841,7 @@ fn on_captured(shared: &Shared, generation: u64, frame: CapturedFrame) {
         shared.cond.notify_all();
         dropped
     };
+    shared.accepted.fetch_add(1, Ordering::Relaxed);
     let mut st = lock(&shared.stats);
     st.captured.push_back(Instant::now());
     if dropped {
@@ -1849,6 +1906,45 @@ mod tests {
             t += (QPC_PER_SEC as f64 / fps) as i64;
         }
         out
+    }
+
+    #[test]
+    fn capture_time_falls_back_to_arrival_when_far_off() {
+        let arrival = 100 * QPC_PER_SEC;
+        // 보통은 WGC 합성 시각(받은 시각보다 조금 앞선다)
+        let composed = arrival - QPC_PER_SEC / 60;
+        assert_eq!(frame_time(composed, arrival), composed);
+        assert_eq!(
+            frame_time(arrival + QPC_PER_SEC / 2, arrival),
+            arrival + QPC_PER_SEC / 2
+        );
+        // 시각이 없거나 1초 넘게 앞서거나 뒤처지면 받은 시각
+        assert_eq!(frame_time(0, arrival), arrival);
+        assert_eq!(frame_time(arrival + 2 * QPC_PER_SEC, arrival), arrival);
+        assert_eq!(frame_time(arrival - 5 * QPC_PER_SEC, arrival), arrival);
+    }
+
+    /// 크게 앞선 시각 하나가 격자의 마지막 칸을 미래로 밀면 그 뒤 프레임이 모두 버려진다(받은 시각으로 바꾸는 까닭).
+    #[test]
+    fn grid_starves_after_a_far_future_time_unless_it_is_replaced() {
+        let start = 1_000 * QPC_PER_SEC;
+        let later = |i: i64| start + (i + 1) * (QPC_PER_SEC / 30);
+        let mut raw = FrameGrid::new(30, false);
+        assert!(raw.accept(start).is_some());
+        assert!(raw.accept(start + 60 * QPC_PER_SEC).is_some());
+        assert!((0..30).all(|i| raw.accept(later(i)).is_none()));
+
+        let mut fixed = FrameGrid::new(30, false);
+        assert!(fixed.accept(frame_time(start, start)).is_some());
+        let bogus = start + 60 * QPC_PER_SEC;
+        let arrival = start + QPC_PER_SEC / 30;
+        assert!(fixed.accept(frame_time(bogus, arrival)).is_some());
+        assert_eq!(
+            (1..30)
+                .filter(|&i| fixed.accept(frame_time(later(i), later(i))).is_some())
+                .count(),
+            29
+        );
     }
 
     #[test]
