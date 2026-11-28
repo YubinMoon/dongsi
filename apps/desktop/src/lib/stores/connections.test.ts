@@ -32,6 +32,7 @@ import {
   disconnect,
   initConnections,
   isConnected,
+  MISMATCH_RETRY_MS,
   resetAutoConnect,
   retryDelay,
   statusOf,
@@ -377,6 +378,46 @@ describe("자동 연결(D-071)", () => {
     autoConnectTick(Date.now() + 3_600_000);
     connectSoon();
     expect(mocks.connectServer).toHaveBeenCalledTimes(1);
+  });
+
+  it("버전 불일치는 closedReason보다 우선하고, 60초 간격으로 느리게 자동 재시도한다", async () => {
+    await initConnections();
+    mocks.connectServer.mockResolvedValue(live("a"));
+    serverStore.list = [saved("a", true)];
+    await connect("a");
+    mocks.handlers["server-closed"]({ payload: { key: "a", reason: "서버가 닫혔습니다" } });
+    expect(statusOf("a").kind).toBe("closed");
+
+    mocks.connectServer.mockRejectedValue({
+      message: "서버(0.3.0)와 앱(0.2.0)의 버전이 달라 연결할 수 없습니다.",
+      code: "protocolMismatch",
+      detail: { appVersion: "0.2.0", appProtocol: 6, serverVersion: "0.3.0", serverProtocol: 7 },
+    });
+    const t0 = Date.now() + 2500;
+    autoConnectTick(t0);
+    await flush();
+    expect(conn.card.a.kind).toBe("version");
+    // closedReason이 남아 있어도 version이 우선해 보인다
+    expect(statusOf("a")).toMatchObject({
+      kind: "version",
+      message: "서버(0.3.0)와 앱(0.2.0)의 버전이 달라 연결할 수 없습니다.",
+      tip: "앱을 업데이트해 보아요.",
+      side: "app",
+    });
+
+    mocks.connectServer.mockClear();
+    // 5초·30초 뒤에는 아직 재시도하지 않는다(60초 간격)
+    autoConnectTick(Date.now() + 5000);
+    autoConnectTick(Date.now() + 30_000);
+    expect(mocks.connectServer).not.toHaveBeenCalled();
+
+    // 60초가 지나면 다시 시도하고, 서버가 업데이트됐으면 자동으로 다시 연결된다
+    mocks.connectServer.mockResolvedValue(live("a"));
+    autoConnectTick(Date.now() + MISMATCH_RETRY_MS + 10);
+    await flush();
+    expect(mocks.connectServer).toHaveBeenCalledTimes(1);
+    expect(isConnected("a")).toBe(true);
+    expect(statusOf("a").kind).toBe("connected");
   });
 
   it("사용자가 끊은 서버는 자동 연결하지 않고, '다시 연결'로 연결하면 다시 대상이 된다", async () => {

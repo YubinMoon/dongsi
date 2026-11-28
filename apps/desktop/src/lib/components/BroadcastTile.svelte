@@ -17,6 +17,7 @@
     mine = false,
     passwordSaved = false,
     live = true,
+    versionMismatch = false,
   }: {
     /** 색조를 뽑는 문자열(방송자 ID). 같은 사람은 늘 같은 색. */
     seed: string;
@@ -36,14 +37,17 @@
     mine?: boolean;
     passwordSaved?: boolean;
     live?: boolean;
+    /** 로컬 감지로 찾은 서버의 프로토콜 버전이 앱과 다르다(접속·썸네일 차단). */
+    versionMismatch?: boolean;
   } = $props();
 
   const style = $derived(tileVars(hueFor(seed)));
-  const tag = $derived(href ? "a" : onclick ? "button" : "div");
+  const tag = $derived(!versionMismatch && href ? "a" : !versionMismatch && onclick ? "button" : "div");
 
   // 방송 목록 썸네일(D-076): 시청 주소(서버 key + 방송자 ID)로 찾는다. 비밀번호 방송은 서버가 그림을 받지 않으므로
   // 묻지 않고 자물쇠 그림을 보인다. 내 방송 타일은 시청 주소가 아니라서(D-065) 그림이 없다.
-  const target = $derived(locked || mine ? null : watchTarget(href));
+  // 버전이 다른 감지 방송도 썸네일을 요청하지 않는다.
+  const target = $derived(locked || mine || versionMismatch ? null : watchTarget(href));
   $effect(() => {
     if (target) return trackThumbnail(target);
   });
@@ -56,6 +60,7 @@
   this={tag}
   class="tile"
   class:interactive={tag !== "div"}
+  class:mismatch={versionMismatch}
   {style}
   href={tag === "a" ? href : undefined}
   type={tag === "button" ? "button" : undefined}
@@ -70,7 +75,11 @@
       <span class="avatar" aria-hidden="true">{initial(name)}</span>
     {/if}
     <span class="top-left">
-      {#if live}<span class="badge live">LIVE</span>{/if}
+      {#if versionMismatch}
+        <span class="badge mismatch-badge">버전 다름</span>
+      {:else if live}
+        <span class="badge live">LIVE</span>
+      {/if}
       {#if via}<span class="badge dark">{via}</span>{/if}
       {#if elapsed}<span class="badge dark">{elapsed}</span>{/if}
     </span>
@@ -241,5 +250,19 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .mismatch .art {
+    opacity: 0.65;
+  }
+
+  .mismatch .info {
+    opacity: 0.72;
+  }
+
+  .mismatch-badge {
+    background: rgba(30, 22, 8, 0.82);
+    color: var(--amber-text);
+    box-shadow: inset 0 0 0 1px rgba(240, 180, 41, 0.5);
   }
 </style>

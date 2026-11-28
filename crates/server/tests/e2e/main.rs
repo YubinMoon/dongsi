@@ -183,8 +183,13 @@ async fn signaling_handshake() {
         Ok(Some(ServerMsg::Error {
             req: None,
             code: ErrorCode::ProtocolMismatch,
+            server_version,
+            server_protocol,
             ..
-        })) => {}
+        })) => {
+            assert_eq!(server_version.as_deref(), Some(env!("CARGO_PKG_VERSION")));
+            assert_eq!(server_protocol, Some(PROTOCOL_VERSION));
+        }
         other => panic!("ProtocolMismatch 오류가 아닙니다: {other:?}"),
     }
     let closed = tokio::time::timeout(Duration::from_secs(10), raw.receiver.recv())
@@ -215,12 +220,65 @@ async fn signaling_handshake() {
             ServerMsg::Error {
                 req: Some(77),
                 code,
+                server_version,
+                server_protocol,
                 ..
-            } => Some(*code),
+            } => {
+                assert_eq!(*server_version, None);
+                assert_eq!(*server_protocol, None);
+                Some(*code)
+            }
             _ => None,
         })
         .await;
     assert_eq!(code, ErrorCode::BadRequest);
+}
+
+/// 옛 프로토콜로 Hello를 보내면 ProtocolMismatch 오류에 서버 버전과 프로토콜을 실어 보내고 끊는다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn protocol_mismatch_reports_server_version_and_protocol() {
+    let t = Target::shared_with(1).await;
+    for client_proto in [PROTOCOL_VERSION.saturating_sub(1), PROTOCOL_VERSION + 1] {
+        let mut raw = signal::connect(&t.addr, Some(t.fp)).await.unwrap();
+        let ip = signal::connected_ip(&raw);
+        raw.sender
+            .send(client::hello(
+                InstallId::generate(),
+                "불일치",
+                client_proto,
+                None,
+                ip,
+            ))
+            .unwrap();
+        match tokio::time::timeout(Duration::from_secs(10), raw.receiver.recv()).await {
+            Ok(Some(ServerMsg::Error {
+                req: None,
+                code: ErrorCode::ProtocolMismatch,
+                server_version,
+                server_protocol,
+                ..
+            })) => {
+                assert_eq!(
+                    server_version.as_deref(),
+                    Some(env!("CARGO_PKG_VERSION")),
+                    "client_proto={client_proto}"
+                );
+                assert_eq!(
+                    server_protocol,
+                    Some(PROTOCOL_VERSION),
+                    "client_proto={client_proto}"
+                );
+            }
+            other => panic!("ProtocolMismatch 오류가 아닙니다(proto={client_proto}): {other:?}"),
+        }
+        let closed = tokio::time::timeout(Duration::from_secs(10), raw.receiver.recv())
+            .await
+            .expect("오류 뒤에 연결이 닫히지 않았습니다(10초)");
+        assert!(
+            closed.is_none(),
+            "오류 뒤에 다른 메시지가 왔습니다: {closed:?}"
+        );
+    }
 }
 
 /// 방송자 offer에 `a=simulcast`가 있으면 방송을 받지 않는다(D-104: 비디오 트랙 하나). 거절한 뒤에도 같은 접속으로 단일

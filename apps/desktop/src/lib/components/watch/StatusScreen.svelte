@@ -3,11 +3,13 @@
   import { ENDED_MESSAGE, endedDescription, OWN_BROADCAST_DETAIL, OWN_BROADCAST_TITLE } from "$lib/watch";
   import Icon from "../Icon.svelte";
   import Spinner from "../Spinner.svelte";
+  import Tip from "../Tip.svelte";
 
   let {
     kind,
     name,
     message = "",
+    tip = null,
     popout = false,
     backHref,
     onretry,
@@ -18,6 +20,8 @@
     name: string;
     /** 오류 문장. 첫 문장은 제목, 나머지는 설명으로 나눈다. */
     message?: string;
+    /** 오류 아래에 붙이는 조언(`Tip`). */
+    tip?: string | null;
     popout?: boolean;
     backHref: string;
     onretry: () => void;
@@ -64,6 +68,7 @@
     <span class="icon danger" aria-hidden="true"><Icon name="alert" size={22} /></span>
     <p class="title">{parts.title}</p>
     {#if parts.detail}<p class="desc">{parts.detail}</p>{/if}
+    {#if tip}<Tip>{tip}</Tip>{/if}
     <div class="actions">
       <button type="button" class="btn primary" onclick={onretry}><Icon name="refresh" size={15} />다시 시도</button>
     </div>

@@ -1,6 +1,6 @@
-import { closedReasonDetail, connectFailure } from "./errors";
+import { closedReasonDetail, connectFailure, versionMismatchCopy } from "./errors";
 import type { IconName } from "./components/icons";
-import type { FingerprintView, ServerView } from "./types";
+import type { FingerprintView, ProtocolMismatchDetail, ServerView } from "./types";
 
 /*
  * 위쪽 바의 서버 탭(D-073): 저장한 서버를 저장 순서대로 모두 탭으로 둔다.
@@ -23,6 +23,12 @@ export type AttemptState =
       message: string;
       stored: FingerprintView | null;
       actual: FingerprintView | null;
+    }
+  /** 서버와 앱의 프로토콜 버전이 다르다(호박색). 60초 간격으로 느리게 다시 시도한다. */
+  | {
+      kind: "version";
+      message: string;
+      detail: ProtocolMismatchDetail | null;
     };
 
 /** 탭·서버 화면이 읽는 연결 상태(`conn`의 일부). */
@@ -53,6 +59,15 @@ export type ServerStatus =
       /** 저장한 지문과 실제 지문을 둘 다 알 때만 있다(없으면 message만 보인다). */
       compare: { stored: FingerprintView; actual: FingerprintView } | null;
     }
+  /** 서버와 앱의 프로토콜 버전이 다르다(`closedReason`보다 먼저 보인다). */
+  | {
+      kind: "version";
+      message: string;
+      tip: string;
+      side: "app" | "server";
+      detail: ProtocolMismatchDetail | null;
+      retrying: boolean;
+    }
   /** `message`는 짧은 문구, `title`은 툴팁에 두는 전체 문장 */
   | { kind: "failed"; message: string; title: string; retrying: boolean }
   /** 연결돼 있다가 끊겼다. `reason`은 기본 문구가 아닐 때만 있다(D-055). */
@@ -74,6 +89,10 @@ export function serverStatus(key: string, s: ConnSnapshot): ServerStatus {
   if (attempt?.kind === "fingerprint") {
     const { stored, actual } = attempt;
     return { kind: "fingerprint", message: attempt.message, compare: stored && actual ? { stored, actual } : null };
+  }
+  if (attempt?.kind === "version") {
+    const { message, tip, side } = versionMismatchCopy(attempt.detail);
+    return { kind: "version", message, tip, side, detail: attempt.detail, retrying };
   }
   if (attempt?.kind === "failed") {
     const { short, full } = connectFailure(attempt.message);
@@ -112,6 +131,8 @@ export function tabTooltip(status: ServerStatus): string | null {
       return "연결하는 중…";
     case "fingerprint":
       return "인증서 지문이 다릅니다. 눌러서 확인하세요.";
+    case "version":
+      return status.message;
     case "failed":
     case "offline":
       return status.title;
@@ -131,6 +152,8 @@ export function tabStatusText(status: ServerStatus): string | null {
       return "연결하는 중";
     case "fingerprint":
       return "인증서 지문이 다름";
+    case "version":
+      return "버전 다름";
     case "failed":
       return "연결 실패";
     case "closed":

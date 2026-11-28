@@ -178,6 +178,7 @@ export function buildFixtures(nowMs = Date.now()) {
       via: "lan",
       hostOnly: true,
       saved: false,
+      protocolMismatch: false,
       broadcasts: [
         {
           broadcasterId: "Qm6nB2vC8xZ4lK1jH7gFdS",
@@ -197,6 +198,7 @@ export function buildFixtures(nowMs = Date.now()) {
       via: "tailscale",
       hostOnly: true,
       saved: false,
+      protocolMismatch: false,
       broadcasts: [
         {
           broadcasterId: "Rt3yU9iO5pA1sD7fG2hJkL",

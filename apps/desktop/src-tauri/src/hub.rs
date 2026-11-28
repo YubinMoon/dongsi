@@ -473,12 +473,18 @@ impl Hub {
                 broadcasts,
                 ..
             } => (server_name, can_publish, host_only, broadcasts),
-            ServerMsg::Error { code, message, .. } => {
+            ServerMsg::Error {
+                code,
+                message,
+                server_version,
+                server_protocol,
+                ..
+            } => {
                 conn.sender.close();
                 return Err(match code {
-                    ErrorCode::ProtocolMismatch => CmdError::new(
-                        "서버와 앱의 버전이 맞지 않습니다. 앱이나 서버를 업데이트해 주세요.",
-                    ),
+                    ErrorCode::ProtocolMismatch => {
+                        protocol_mismatch_error(server_version, server_protocol)
+                    }
                     _ => CmdError::new(message),
                 });
             }
@@ -575,6 +581,41 @@ fn net_error(e: NetError) -> CmdError {
 struct FingerprintMismatchDetail {
     stored: FingerprintView,
     actual: FingerprintView,
+}
+
+/// `protocolMismatch` 오류의 `detail`.
+/// `server_version`·`server_protocol`이 `None`이면 0.1.x 같은 옛 서버다.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProtocolMismatchDetail {
+    app_version: &'static str,
+    app_protocol: u32,
+    server_version: Option<String>,
+    server_protocol: Option<u32>,
+}
+
+fn protocol_mismatch_error(
+    server_version: Option<String>,
+    server_protocol: Option<u32>,
+) -> CmdError {
+    let app_version = env!("CARGO_PKG_VERSION");
+    let server_version = server_version
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty());
+    let message = match &server_version {
+        Some(sv) => format!("서버({sv})와 앱({app_version})의 버전이 달라 연결할 수 없습니다."),
+        None => "서버와 앱의 버전이 달라 연결할 수 없습니다.".to_owned(),
+    };
+    CmdError::with_detail(
+        message,
+        "protocolMismatch",
+        ProtocolMismatchDetail {
+            app_version,
+            app_protocol: PROTOCOL_VERSION,
+            server_version,
+            server_protocol,
+        },
+    )
 }
 
 fn deliver(sc: &ServerConn, req: u32, msg: ServerMsg) {
@@ -1304,5 +1345,33 @@ mod tests {
             .disconnect_unless_broadcasting(&f.hub, HOST_KEY)
             .unwrap();
         assert_eq!(f.next_closed().await.0, HOST_KEY);
+    }
+
+    #[test]
+    fn protocol_mismatch_error_includes_versions_or_handles_legacy() {
+        let newer = json(&protocol_mismatch_error(Some("0.3.0".into()), Some(7)));
+        assert_eq!(newer["code"], "protocolMismatch");
+        assert_eq!(
+            newer["message"],
+            format!(
+                "서버(0.3.0)와 앱({})의 버전이 달라 연결할 수 없습니다.",
+                env!("CARGO_PKG_VERSION")
+            )
+        );
+        assert_eq!(newer["detail"]["appVersion"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(newer["detail"]["appProtocol"], PROTOCOL_VERSION);
+        assert_eq!(newer["detail"]["serverVersion"], "0.3.0");
+        assert_eq!(newer["detail"]["serverProtocol"], 7);
+
+        let legacy = json(&protocol_mismatch_error(None, None));
+        assert_eq!(legacy["code"], "protocolMismatch");
+        assert_eq!(
+            legacy["message"],
+            "서버와 앱의 버전이 달라 연결할 수 없습니다."
+        );
+        assert_eq!(legacy["detail"]["appVersion"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(legacy["detail"]["appProtocol"], PROTOCOL_VERSION);
+        assert!(legacy["detail"]["serverVersion"].is_null());
+        assert!(legacy["detail"]["serverProtocol"].is_null());
     }
 }

@@ -7,8 +7,10 @@ import {
   errorDetail,
   errorMessage,
   fingerprintMismatch,
+  protocolMismatch,
   splitMessage,
   stripOsError,
+  versionMismatchCopy,
 } from "./errors";
 
 const fp = (n: string) => ({ short: n.slice(0, 4), full: n });
@@ -60,6 +62,86 @@ describe("fingerprintMismatch", () => {
     expect(
       fingerprintMismatch({ message: "m", code: "fingerprintMismatch", detail: { stored: "s", actual: "a" } }),
     ).toBeNull();
+  });
+});
+
+describe("protocolMismatch · versionMismatchCopy", () => {
+  it("코드와 detail이 맞으면 버전·프로토콜 정보를 돌려준다", () => {
+    const err = {
+      message: "버전 다름",
+      code: "protocolMismatch",
+      detail: { appVersion: "0.2.0", appProtocol: 6, serverVersion: "0.3.0", serverProtocol: 7 },
+    };
+    expect(protocolMismatch(err)).toEqual({
+      appVersion: "0.2.0",
+      appProtocol: 6,
+      serverVersion: "0.3.0",
+      serverProtocol: 7,
+    });
+  });
+
+  it("옛 서버(serverVersion·serverProtocol 없음 또는 null)도 읽는다", () => {
+    const err = {
+      message: "버전 다름",
+      code: "protocolMismatch",
+      detail: { appVersion: "0.2.0", appProtocol: 6, serverVersion: null, serverProtocol: null },
+    };
+    expect(protocolMismatch(err)).toEqual({
+      appVersion: "0.2.0",
+      appProtocol: 6,
+      serverVersion: null,
+      serverProtocol: null,
+    });
+    expect(
+      protocolMismatch({ message: "m", code: "protocolMismatch", detail: { appVersion: "0.2.0", appProtocol: 6 } }),
+    ).toEqual({
+      appVersion: "0.2.0",
+      appProtocol: 6,
+      serverVersion: null,
+      serverProtocol: null,
+    });
+  });
+
+  it("다른 코드거나 detail 모양이 틀리면 null", () => {
+    expect(protocolMismatch({ message: "m", code: "other", detail: { appVersion: "0.2.0", appProtocol: 6 } })).toBeNull();
+    expect(protocolMismatch({ message: "m", code: "protocolMismatch" })).toBeNull();
+    expect(protocolMismatch({ message: "m", code: "protocolMismatch", detail: { appVersion: "0.2.0" } })).toBeNull();
+    expect(
+      protocolMismatch({
+        message: "m",
+        code: "protocolMismatch",
+        detail: { appVersion: "0.2.0", appProtocol: 6, serverProtocol: "7" },
+      }),
+    ).toBeNull();
+  });
+
+  it("서버가 더 새것이면 앱 업데이트 Tip, 앱이 더 새것이거나 옛 서버면 서버 업데이트 Tip", () => {
+    expect(
+      versionMismatchCopy({ appVersion: "0.2.0", appProtocol: 6, serverVersion: "0.3.0", serverProtocol: 7 }),
+    ).toEqual({
+      message: "서버(0.3.0)와 앱(0.2.0)의 버전이 달라 연결할 수 없습니다.",
+      tip: "앱을 업데이트해 보아요.",
+      side: "app",
+    });
+    expect(
+      versionMismatchCopy({ appVersion: "0.3.0", appProtocol: 7, serverVersion: "0.2.0", serverProtocol: 6 }),
+    ).toEqual({
+      message: "서버(0.2.0)와 앱(0.3.0)의 버전이 달라 연결할 수 없습니다.",
+      tip: "서버를 운영하는 사람에게 서버 업데이트를 부탁해 보아요.",
+      side: "server",
+    });
+    expect(
+      versionMismatchCopy({ appVersion: "0.2.0", appProtocol: 6, serverVersion: null, serverProtocol: null }),
+    ).toEqual({
+      message: "서버와 앱의 버전이 달라 연결할 수 없습니다.",
+      tip: "서버를 운영하는 사람에게 서버 업데이트를 부탁해 보아요.",
+      side: "server",
+    });
+    expect(versionMismatchCopy(null)).toEqual({
+      message: "서버와 앱의 버전이 달라 연결할 수 없습니다.",
+      tip: "서버를 운영하는 사람에게 서버 업데이트를 부탁해 보아요.",
+      side: "server",
+    });
   });
 });
 

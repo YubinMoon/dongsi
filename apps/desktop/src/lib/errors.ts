@@ -1,4 +1,4 @@
-import type { FingerprintMismatchDetail, FingerprintView } from "./types";
+import type { FingerprintMismatchDetail, FingerprintView, ProtocolMismatchDetail } from "./types";
 
 /** Rust 명령이 돌려준 오류(`{ message }`)나 그 밖의 예외에서 보여 줄 문장을 꺼낸다. */
 export function errorMessage(err: unknown): string {
@@ -45,6 +45,68 @@ export function fingerprintMismatch(err: unknown): FingerprintMismatchDetail | n
   const { stored, actual } = detail as { stored?: unknown; actual?: unknown };
   if (!isFingerprintView(stored) || !isFingerprintView(actual)) return null;
   return { stored, actual };
+}
+
+/**
+ * 프로토콜 버전 불일치 오류면 앱·서버 버전과 프로토콜 정보를 돌려준다.
+ * 코드가 맞아도 detail 모양이 틀리거나 없으면 null이다(옛 서버 문구로 처리한다).
+ */
+export function protocolMismatch(err: unknown): ProtocolMismatchDetail | null {
+  if (errorCode(err) !== "protocolMismatch") return null;
+  const detail = errorDetail(err);
+  if (typeof detail !== "object" || detail === null) return null;
+  const d = detail as {
+    appVersion?: unknown;
+    appProtocol?: unknown;
+    serverVersion?: unknown;
+    serverProtocol?: unknown;
+  };
+  if (typeof d.appVersion !== "string" || typeof d.appProtocol !== "number" || !Number.isFinite(d.appProtocol)) {
+    return null;
+  }
+  let serverVersion: string | null = null;
+  if (d.serverVersion !== undefined && d.serverVersion !== null) {
+    if (typeof d.serverVersion !== "string") return null;
+    serverVersion = d.serverVersion.trim() || null;
+  }
+  let serverProtocol: number | null = null;
+  if (d.serverProtocol !== undefined && d.serverProtocol !== null) {
+    if (typeof d.serverProtocol !== "number" || !Number.isFinite(d.serverProtocol)) return null;
+    serverProtocol = d.serverProtocol;
+  }
+  return {
+    appVersion: d.appVersion,
+    appProtocol: d.appProtocol,
+    serverVersion,
+    serverProtocol,
+  };
+}
+
+export interface VersionMismatchCopy {
+  /** 짧은 평서문 오류 */
+  message: string;
+  /** 아래에 붙이는 조언(`Tip`) */
+  tip: string;
+  /** 어느 쪽을 업데이트해야 하는지. 서버 프로토콜이 더 크면 앱, 아니면 서버(옛 서버 포함). */
+  side: "app" | "server";
+}
+
+/** 서버·앱 버전 불일치 문구와 Tip. `detail`이 없거나 서버 버전을 모르면 옛 서버로 본다. */
+export function versionMismatchCopy(detail: ProtocolMismatchDetail | null): VersionMismatchCopy {
+  const serverVersion = detail?.serverVersion?.trim() || null;
+  const message =
+    serverVersion && detail?.appVersion
+      ? `서버(${serverVersion})와 앱(${detail.appVersion})의 버전이 달라 연결할 수 없습니다.`
+      : "서버와 앱의 버전이 달라 연결할 수 없습니다.";
+  const side =
+    detail !== null && detail.serverProtocol !== null && detail.serverProtocol > detail.appProtocol
+      ? "app"
+      : "server";
+  const tip =
+    side === "app"
+      ? "앱을 업데이트해 보아요."
+      : "서버를 운영하는 사람에게 서버 업데이트를 부탁해 보아요.";
+  return { message, tip, side };
 }
 
 /**

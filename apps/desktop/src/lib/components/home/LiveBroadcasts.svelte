@@ -39,7 +39,8 @@
     try {
       local = await api.scanLocal();
       // 저장한 서버가 같은 네트워크에서 새로 보이면(방송을 켠 친구 PC 등) 자동 연결을 기다리지 않고 바로 연결해 본다.
-      const saved = new Set(local.filter((s) => s.saved).map((s) => s.key));
+      // 버전이 다른 서버는 자동 재시도(60초)에 맡긴다.
+      const saved = new Set(local.filter((s) => s.saved && !s.protocolMismatch).map((s) => s.key));
       const fresh = [...saved].filter((key) => !seenSaved.has(key));
       seenSaved = saved;
       if (fresh.length > 0) connectSoon(fresh);
@@ -88,12 +89,13 @@
         <BroadcastTile
           seed={tile.seed}
           name={tile.name}
-          href={tile.href}
+          href={tile.href ?? undefined}
           via={tile.via}
           elapsed={tile.elapsed}
           viewers={tile.viewers}
           locked={tile.locked}
           passwordSaved={tile.locked && tile.passwordSaved}
+          versionMismatch={tile.versionMismatch}
           meta={tile.meta}
         />
       {/each}
