@@ -271,7 +271,6 @@ export interface BroadcastStatus {
   viewers: ViewerInfo[];
   startedAt: number;
   invite: string;
-  inviteWithoutPassword: string | null;
   port: number | null;
   /** 내장 서버가 열려고 한 포트(`DONGSI_PORT` 또는 7884). 전용 서버로 하는 방송이면 null. */
   requestedPort: number | null;

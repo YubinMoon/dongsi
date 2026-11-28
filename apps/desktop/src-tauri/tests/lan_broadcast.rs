@@ -356,7 +356,7 @@ async fn invite_with_password_leads_to_the_pinned_server_and_a_remembered_passwo
     .await;
     let port = lan.port();
     let ifaces = ipv4_interfaces();
-    let (code, without) =
+    let code =
         embedded_broadcast_invite(&lan.embedded, &ifaces, HOST, lan.id(), Some("열쇠")).unwrap();
     let invite = Invite::decode(&code).unwrap();
     assert_eq!(invite.fingerprint(), &lan.embedded.fingerprint());
@@ -377,9 +377,8 @@ async fn invite_with_password_leads_to_the_pinned_server_and_a_remembered_passwo
             invite.addrs()
         );
     }
-    // 비밀번호를 뺀 코드
-    let stripped =
-        Invite::decode(&without.expect("비밀번호 있는 코드는 뺀 코드도 만든다")).unwrap();
+    // 비밀번호를 뺀 초대(Discord "참가"가 쓰는 모양)
+    let stripped = invite.without_password();
     assert_eq!(stripped.password(), None);
     assert_eq!(stripped.broadcaster(), Some(&lan.id()));
     assert_eq!(stripped.addrs(), invite.addrs());
@@ -422,9 +421,8 @@ async fn invite_with_password_leads_to_the_pinned_server_and_a_remembered_passwo
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn invite_without_password_has_no_password_and_is_watchable() {
     let lan = Lan::start(HOST, LanOptions::new(8221), unused_mapper()).await;
-    let (code, without) =
+    let code =
         embedded_broadcast_invite(&lan.embedded, &ipv4_interfaces(), HOST, lan.id(), None).unwrap();
-    assert!(without.is_none());
     let invite = Invite::decode(&code).unwrap();
     assert_eq!(invite.password(), None);
     assert_eq!(invite.broadcaster(), Some(&lan.id()));
@@ -543,11 +541,12 @@ async fn password_flow_on_a_saved_server_required_wrong_right_remembered_and_cha
     let port = 8231;
     let lan = Lan::start(HOST, LanOptions::new(port).password("A"), unused_mapper()).await;
     let host_id = lan.id();
-    let (_, without) =
+    let code =
         embedded_broadcast_invite(&lan.embedded, &ipv4_interfaces(), HOST, host_id, Some("A"))
             .unwrap();
     let app = TestApp::new("시청자");
-    let invite = Invite::decode(&without.unwrap()).unwrap();
+    // 비밀번호를 뺀 초대로 추가해, 비밀번호를 직접 넣는 흐름부터 시험한다.
+    let invite = Invite::decode(&code).unwrap().without_password();
     let id = app
         .state
         .lock()
@@ -1234,7 +1233,7 @@ async fn direct_hosting_without_a_router_still_broadcasts_and_explains_the_failu
     assert_eq!(view.external, None);
     assert!(!view.double_nat);
     // 초대 코드에는 외부 주소가 없다(LAN 주소만).
-    let (code, _) =
+    let code =
         embedded_broadcast_invite(&lan.embedded, &ipv4_interfaces(), HOST, lan.id(), None).unwrap();
     let invite = Invite::decode(&code).unwrap();
     assert_eq!(
@@ -1289,7 +1288,7 @@ async fn direct_hosting_behind_double_nat_is_flagged_and_the_invite_leads_with_t
     assert_eq!(json["doubleNat"], true);
     assert_eq!(json["external"], "10.0.0.2:48884");
     // 초대 코드의 첫 주소가 외부 주소다.
-    let (code, _) =
+    let code =
         embedded_broadcast_invite(&lan.embedded, &ipv4_interfaces(), HOST, lan.id(), None).unwrap();
     let invite = Invite::decode(&code).unwrap();
     assert_eq!(

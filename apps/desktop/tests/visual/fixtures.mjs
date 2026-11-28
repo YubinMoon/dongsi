@@ -332,14 +332,11 @@ export function buildFixtures(nowMs = Date.now()) {
   };
   const inviteLive = (port, host) =>
     inviteCode({ a: [host + ":" + port], f: fpHome.full.replaceAll(":", "").slice(0, 43), b: settings.installId, n: "지우", p: "demo-pass" });
-  const inviteLiveNoPassword = (port, host) =>
-    inviteCode({ a: [host + ":" + port], f: fpHome.full.replaceAll(":", "").slice(0, 43), b: settings.installId, n: "지우" });
 
   /** b-live: 직접 호스팅, 포트 7884, UPnP 열림, Discord 소리 빼는 중 */
   const broadcastLive = {
     ...liveBase,
     invite: inviteLive(7884, "203.0.113.7"),
-    inviteWithoutPassword: inviteLiveNoPassword(7884, "203.0.113.7"),
     port: 7884,
     requestedPort: 7884,
     portFallback: false,
@@ -350,7 +347,6 @@ export function buildFixtures(nowMs = Date.now()) {
   const broadcastNotices = {
     ...liveBase,
     invite: inviteLive(7885, "100.64.12.7"),
-    inviteWithoutPassword: inviteLiveNoPassword(7885, "100.64.12.7"),
     port: 7885,
     requestedPort: 7884,
     portFallback: true,

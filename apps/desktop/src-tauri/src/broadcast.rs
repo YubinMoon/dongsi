@@ -81,8 +81,9 @@ struct Active {
     audio_boost: u32,
     /// 게임 창 따라가기(롤 창을 방송할 때만). 감시 스레드와 화면 전환이 같이 쓴다.
     follower: FollowerSlot,
+    /// 방송 초대 코드(화면의 "공유 코드"). 비밀번호 방송이면 비밀번호가 들어 있다.
     invite: String,
-    invite_without_password: Option<String>,
+    locked: bool,
     started_at: u64,
     stop_flag: Arc<AtomicBool>,
     monitor: Option<JoinHandle<()>>,
@@ -338,7 +339,6 @@ pub struct BroadcastStatus {
     viewers: Vec<ViewerInfo>,
     started_at: u64,
     invite: String,
-    invite_without_password: Option<String>,
     port: Option<u16>,
     /// 내장 서버가 열려고 한 포트(`DONGSI_PORT` 또는 7884). 전용 서버 방송이면 `None`.
     requested_port: Option<u16>,
@@ -641,7 +641,7 @@ async fn start_impl(
     *publisher_slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(publisher.clone());
 
     // 4) 초대 코드
-    let (invite, invite_without_password) = make_invite(
+    let invite = make_invite(
         app,
         &key,
         &conn,
@@ -725,7 +725,7 @@ async fn start_impl(
         audio_boost,
         follower,
         invite,
-        invite_without_password,
+        locked: password.is_some(),
         started_at,
         stop_flag,
         monitor: Some(monitor),
@@ -1009,7 +1009,7 @@ async fn drop_pipelines(video: Arc<VideoPipeline>, audio: Option<AudioPipeline>)
     .await;
 }
 
-/// 방송 초대 코드(비밀번호 있음, 비밀번호를 뺀 것). 주소 후보는 내장 서버면 외부 주소·LAN·Tailscale,
+/// 방송 초대 코드(비밀번호 방송이면 비밀번호를 담는다). 주소 후보는 내장 서버면 외부 주소·LAN·Tailscale,
 /// 전용 서버면 저장한 서버의 주소다.
 fn make_invite(
     app: &AppHandle,
@@ -1018,7 +1018,7 @@ fn make_invite(
     embedded: Option<&Embedded>,
     install_id: InstallId,
     password: Option<&str>,
-) -> CmdResult<(String, Option<String>)> {
+) -> CmdResult<String> {
     if let Some(emb) = embedded {
         return embedded_broadcast_invite(
             emb,
@@ -1081,11 +1081,10 @@ fn status_of(a: &Active) -> BroadcastStatus {
             a.info().height
         },
         fps: a.video.settings().fps,
-        locked: a.invite_without_password.is_some(),
+        locked: a.locked,
         viewers: a.conn.viewers(),
         started_at: a.started_at,
         invite: a.invite.clone(),
-        invite_without_password: a.invite_without_password.clone(),
         port: a.embedded.as_ref().map(Embedded::port),
         requested_port: a.embedded.as_ref().map(Embedded::requested_port),
         port_fallback: a.embedded.as_ref().is_some_and(Embedded::port_fallback),
