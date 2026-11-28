@@ -26,6 +26,14 @@ export interface FingerprintMismatchDetail {
   actual: FingerprintView;
 }
 
+/** `code: "protocolMismatch"` 오류의 `detail`. `serverVersion`·`serverProtocol`이 null이면 0.1.x 같은 옛 서버. */
+export interface ProtocolMismatchDetail {
+  appVersion: string;
+  appProtocol: number;
+  serverVersion: string | null;
+  serverProtocol: number | null;
+}
+
 export interface ServerView {
   id: string;
   name: string;
@@ -109,6 +117,8 @@ export interface LocalServerView {
   via: "lan" | "tailscale" | "local";
   hostOnly: boolean;
   saved: boolean;
+  /** 서버 프로토콜이 이 앱과 달라 연결할 수 없다(옛 서버 포함). */
+  protocolMismatch: boolean;
   broadcasts: LocalBroadcastItem[];
 }
 

@@ -22,7 +22,7 @@ describe("serverScreen", () => {
     expect(serverScreen(base)).toBe("connecting");
   });
   it("그 밖의 연결 안 된 상태는 down", () => {
-    for (const status of ["closed", "offline", "failed", "fingerprint", "paused"] as const) {
+    for (const status of ["closed", "offline", "failed", "fingerprint", "version", "paused"] as const) {
       expect(serverScreen({ ...base, status })).toBe("down");
     }
   });
@@ -50,6 +50,24 @@ describe("downView", () => {
       detail: "전체 문장",
     });
     expect(downView({ kind: "failed", message: "짧게", title: "전체 문장", retrying: false })?.tone).toBe("danger");
+  });
+  it("버전 불일치: 호박색 경고 톤 + 평서문 + Tip", () => {
+    expect(
+      downView({
+        kind: "version",
+        message: "서버(0.3.0)와 앱(0.2.0)의 버전이 달라 연결할 수 없습니다.",
+        tip: "앱을 업데이트해 보아요.",
+        side: "app",
+        detail: null,
+        retrying: false,
+      }),
+    ).toEqual({
+      tone: "warn",
+      icon: "alert",
+      title: "서버(0.3.0)와 앱(0.2.0)의 버전이 달라 연결할 수 없습니다.",
+      detail: null,
+      tip: "앱을 업데이트해 보아요.",
+    });
   });
   it("사용자가 끊음", () => {
     expect(downView({ kind: "paused" })).toMatchObject({ title: "연결을 끊었습니다." });

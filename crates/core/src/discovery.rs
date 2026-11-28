@@ -72,6 +72,9 @@ pub struct DiscoveryResponse {
     pub port: u16,
     /// 내장 서버(호스트만 방송)인지.
     pub host_only: bool,
+    /// 서버의 시그널링 프로토콜 버전([`crate::proto::PROTOCOL_VERSION`]). 없으면 0.1.x 같은 옛 서버.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<u32>,
     pub broadcasts: Vec<DiscoveredBroadcast>,
 }
 
@@ -105,6 +108,8 @@ struct WireOut<'a> {
     name: &'a str,
     port: u16,
     host_only: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    protocol: Option<u32>,
     part: u8,
     parts: u8,
     broadcasts: &'a [&'a DiscoveredBroadcast],
@@ -119,6 +124,8 @@ struct WireIn {
     name: String,
     port: u16,
     host_only: bool,
+    #[serde(default)]
+    protocol: Option<u32>,
     part: u8,
     parts: u8,
     broadcasts: Vec<DiscoveredBroadcast>,
@@ -145,6 +152,7 @@ fn encode_part(
         name,
         port: resp.port,
         host_only: resp.host_only,
+        protocol: resp.protocol,
         part,
         parts,
         broadcasts,
@@ -213,6 +221,7 @@ pub fn decode_part(buf: &[u8]) -> Option<ResponsePart> {
             name: wire.name,
             port: wire.port,
             host_only: wire.host_only,
+            protocol: wire.protocol,
             broadcasts: wire.broadcasts,
         },
         part: wire.part,
@@ -340,6 +349,7 @@ mod tests {
             name: "거실 PC".into(),
             port: 7884,
             host_only: false,
+            protocol: Some(crate::proto::PROTOCOL_VERSION),
             broadcasts: names
                 .into_iter()
                 .enumerate()
@@ -549,6 +559,31 @@ mod tests {
         );
         assert!(decode_part(b"dsr1not json").is_none());
         assert!(decode_part(b"xxxx{}").is_none());
+    }
+
+    #[test]
+    fn legacy_response_without_protocol_decodes_as_none() {
+        let mut r = sample(1);
+        r.protocol = None;
+        let packets = encode_response(&r);
+        assert_eq!(packets.len(), 1);
+        let text = std::str::from_utf8(&packets[0][4..]).unwrap();
+        assert!(
+            !text.contains("protocol"),
+            "None이면 생략해야 합니다: {text}"
+        );
+        let part = decode_part(&packets[0]).unwrap();
+        assert_eq!(part.response.protocol, None);
+
+        // protocol 필드가 아예 없는 옛 서버 패킷 JSON도 읽힌다.
+        let mut buf = RESPONSE_MAGIC.to_vec();
+        let mut v = serde_json::to_value(sample(1)).unwrap();
+        v.as_object_mut().unwrap().remove("protocol");
+        v["part"] = 0.into();
+        v["parts"] = 1.into();
+        serde_json::to_writer(&mut buf, &v).unwrap();
+        let part = decode_part(&buf).unwrap();
+        assert_eq!(part.response.protocol, None);
     }
 
     #[test]

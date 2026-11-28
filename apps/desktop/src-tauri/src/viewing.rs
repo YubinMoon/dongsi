@@ -3,7 +3,9 @@
 //!
 //! 시청 명령·감지 명령(`live.rs`)과 통합 시험이 같은 함수를 쓴다. 상태 저장소는 `AppState`를 그대로 쓴다.
 
-use dongsi_core::proto::{BroadcastInfo, ClientMsg, ErrorCode, MAX_SDP_BYTES, ServerMsg};
+use dongsi_core::proto::{
+    BroadcastInfo, ClientMsg, ErrorCode, MAX_SDP_BYTES, PROTOCOL_VERSION, ServerMsg,
+};
 use dongsi_core::{Fingerprint, Host, InstallId, Invite, ServerAddr, ServerId};
 use dongsi_net::discovery::{Discovered, Via};
 use serde::Serialize;
@@ -337,6 +339,8 @@ pub struct LocalServerView {
     pub via: &'static str,
     pub host_only: bool,
     pub saved: bool,
+    /// 서버 프로토콜이 이 앱([`PROTOCOL_VERSION`])과 달라 연결할 수 없다(옛 서버 포함).
+    pub protocol_mismatch: bool,
     pub broadcasts: Vec<LocalBroadcastItem>,
 }
 
@@ -434,6 +438,7 @@ pub fn local_server_views(
             },
             host_only: d.response.host_only,
             saved: saved_id.is_some(),
+            protocol_mismatch: d.response.protocol != Some(PROTOCOL_VERSION),
             broadcasts,
         });
     }
@@ -463,5 +468,65 @@ mod tests {
             serde_json::to_value(&saved).unwrap(),
             serde_json::json!({ "session": 3, "answer": "sdp", "savedServerId": "abc" })
         );
+    }
+
+    #[test]
+    fn local_server_views_marks_protocol_mismatch() {
+        use std::net::{IpAddr, Ipv4Addr};
+        use std::sync::Arc;
+
+        use dongsi_core::discovery::{DiscoveredBroadcast, DiscoveryResponse};
+
+        use crate::hub::{HubEvent, HubHost};
+
+        struct DummyHost;
+        impl HubHost for DummyHost {
+            fn identity(&self) -> (InstallId, String) {
+                (InstallId::from_bytes([1; 16]), "나".into())
+            }
+            fn saved_target(&self, _: ServerId) -> Option<Target> {
+                None
+            }
+            fn confirm_fingerprint(&self, _: ServerId, _: Fingerprint) {}
+            fn emit(&self, _: HubEvent) {}
+        }
+
+        let mk = |byte: u8, protocol: Option<u32>| Discovered {
+            ip: IpAddr::V4(Ipv4Addr::new(192, 168, 0, byte)),
+            via: Via::Lan,
+            complete: true,
+            response: DiscoveryResponse {
+                nonce: 1,
+                fingerprint: Fingerprint::from_bytes([byte; 32]),
+                name: format!("서버{byte}"),
+                port: 7884,
+                host_only: true,
+                protocol,
+                broadcasts: vec![DiscoveredBroadcast {
+                    broadcaster: InstallId::from_bytes([byte + 10; 16]),
+                    name: format!("방송{byte}"),
+                    width: 1920,
+                    height: 1080,
+                    fps: 60,
+                    locked: false,
+                }],
+            },
+        };
+
+        let hub = Hub::new(Arc::new(DummyHost));
+        let views = local_server_views(
+            &hub,
+            vec![
+                mk(1, Some(PROTOCOL_VERSION)),
+                mk(2, None),
+                mk(3, Some(PROTOCOL_VERSION + 1)),
+            ],
+            InstallId::from_bytes([1; 16]),
+            &[],
+        );
+        assert_eq!(views.len(), 3);
+        assert!(!views[0].protocol_mismatch);
+        assert!(views[1].protocol_mismatch, "옛 서버(protocol 없음)");
+        assert!(views[2].protocol_mismatch, "다른 프로토콜");
     }
 }

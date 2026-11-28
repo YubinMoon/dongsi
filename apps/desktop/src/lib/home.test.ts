@@ -15,6 +15,7 @@ describe("liveTiles", () => {
       via: "lan",
       hostOnly: true,
       saved: false,
+      protocolMismatch: false,
       broadcasts: [
         { broadcasterId: "b1", broadcasterName: "준호", width: 1920, height: 1080, fps: 60, locked: false, passwordSaved: false },
       ],
@@ -26,6 +27,7 @@ describe("liveTiles", () => {
       via: "tailscale",
       hostOnly: false,
       saved: true,
+      protocolMismatch: false,
       broadcasts: [
         { broadcasterId: "b2", broadcasterName: "유나", width: 2560, height: 1440, fps: 60, locked: true, passwordSaved: true },
         { broadcasterId: "b3", broadcasterName: "민수", width: 1920, height: 1080, fps: 30, locked: false, passwordSaved: false },
@@ -74,6 +76,7 @@ describe("liveTiles", () => {
       passwordSaved: false,
       meta: "준호의 PC · 1080p · 60fps",
       href: "#/watch/local-1/b1",
+      versionMismatch: false,
     });
     expect(tiles[0]).toMatchObject({ via: "Tailscale", locked: true, passwordSaved: true, meta: "유나 노트북 · 1440p · 60fps" });
     expect(tiles[1].meta).toBe("유나 노트북 · 1080p · 30fps");
@@ -101,6 +104,7 @@ describe("liveTiles", () => {
       passwordSaved: true,
       meta: "우리집 서버 · 1080p · 60fps",
       href: "#/watch/s0/h1",
+      versionMismatch: false,
     });
     // 감지 결과의 b3(민수)는 서버 목록에 없으니 보이지 않는다(서버 목록이 기준)
     expect(tiles[1]).toMatchObject({ via: "Tailscale", viewers: 2, meta: "유나 노트북 · 1440p · 60fps" });
@@ -115,5 +119,16 @@ describe("liveTiles", () => {
     expect(liveTiles(saved, {}, null, NOW)).toEqual([]);
     expect(liveTiles(saved, {}, [{ ...local[0], broadcasts: [] }], NOW)).toEqual([]);
     expect(liveTiles([], { s9: live("s9", [view("x", "엑스")]) }, null, NOW)).toEqual([]);
+  });
+
+  it("감지 서버의 프로토콜이 다르면 versionMismatch=true, href=null(클릭·썸네일 차단)", () => {
+    const tiles = liveTiles(saved, {}, [{ ...local[0], protocolMismatch: true }], NOW);
+    expect(tiles).toHaveLength(1);
+    expect(tiles[0]).toMatchObject({
+      key: "local-1/b1",
+      name: "준호",
+      href: null,
+      versionMismatch: true,
+    });
   });
 });

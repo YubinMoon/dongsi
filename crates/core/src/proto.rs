@@ -16,7 +16,11 @@
 //!    요청해 [`ServerMsg::Thumbnail`]로 받는다.
 //!
 //! 버전: 서버는 [`ClientMsg::Hello`]의 `protocol`이 [`PROTOCOL_VERSION`]과 다르면 `ProtocolMismatch`로 끊는다.
-//! 정식 릴리스 전에는 이전 버전과 섞어 쓰는 경우를 고려하지 않는다(D-078). 메시지를 호환되지 않게 바꾸면 버전만 올린다.
+//! 같은 `a.b` 안의 서버·앱은 `c`가 달라도 서로 붙어야 하므로, 호환되지 않는 변경과 [`PROTOCOL_VERSION`] 올리기는
+//! `a.b`를 올릴 때만 한다(`AGENTS.md` 버전 호환성).
+//! 단, 옛 앱과 새 서버(또는 새 앱과 옛 서버)가 서로 버전 불일치 오류를 읽을 수 있어야 하므로
+//! [`ClientMsg::Hello`]와 [`ServerMsg::Error`]의 기본 모양(`type`, `protocol`, `appVersion` / `type`, `req`, `code`, `message`,
+//! `serverVersion`, `serverProtocol`)은 앞으로 `a.b`가 바뀌어도 유지한다.
 
 use std::net::IpAddr;
 
@@ -61,6 +65,9 @@ pub const MAX_THUMBNAIL_BYTES: usize = 64 * 1024;
 )]
 pub enum ClientMsg {
     /// 접속 직후 한 번 보낸다.
+    ///
+    /// 옛 앱과 새 서버가 서로 `ProtocolMismatch`를 주고받을 수 있어야 하므로,
+    /// `Hello`의 기본 모양(`type`, `protocol`, `appVersion` 등)은 앞으로 `a.b`가 바뀌어도 유지한다.
     Hello {
         protocol: u32,
         app_version: String,
@@ -156,10 +163,21 @@ pub enum ServerMsg {
     Viewers {
         viewers: Vec<ViewerInfo>,
     },
+    /// 오류 응답.
+    ///
+    /// 옛 앱과 새 서버가 서로 `ProtocolMismatch`를 읽을 수 있어야 하므로,
+    /// `Error`의 기본 모양(`type`, `req`, `code`, `message`, `serverVersion`, `serverProtocol`)은
+    /// 앞으로 `a.b`가 바뀌어도 유지한다.
     Error {
         req: Option<u32>,
         code: ErrorCode,
         message: String,
+        /// 서버 앱 버전(`ErrorCode::ProtocolMismatch`일 때만 채운다). 없으면 0.1.x 같은 옛 서버.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        server_version: Option<String>,
+        /// 서버의 [`PROTOCOL_VERSION`](`ErrorCode::ProtocolMismatch`일 때만 채운다). 없으면 0.1.x 같은 옛 서버.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        server_protocol: Option<u32>,
     },
     Pong {
         nonce: u64,
@@ -327,10 +345,14 @@ mod tests {
             req: Some(1),
             code: ErrorCode::WrongPassword,
             message: "x".into(),
+            server_version: None,
+            server_protocol: None,
         };
         let json = serde_json::to_value(&msg).unwrap();
         assert_eq!(json["type"], "error");
         assert_eq!(json["code"], "wrongPassword");
+        assert!(json.get("serverVersion").is_none());
+        assert!(json.get("serverProtocol").is_none());
         let msg = ServerMsg::Watching {
             req: 1,
             session: 9,
@@ -340,6 +362,38 @@ mod tests {
         assert!(json.contains("\"type\":\"watching\""));
         let back: ServerMsg = serde_json::from_str(&json).unwrap();
         assert_eq!(back, msg);
+    }
+
+    #[test]
+    fn protocol_mismatch_error_json_shape_and_legacy_compat() {
+        // 새 서버의 ProtocolMismatch 오류: serverVersion·serverProtocol을 camelCase로 싣는다.
+        let msg = ServerMsg::Error {
+            req: None,
+            code: ErrorCode::ProtocolMismatch,
+            message: ErrorCode::ProtocolMismatch.default_message().into(),
+            server_version: Some("0.3.0".into()),
+            server_protocol: Some(7),
+        };
+        let json = serde_json::to_value(&msg).unwrap();
+        assert_eq!(json["type"], "error");
+        assert_eq!(json["code"], "protocolMismatch");
+        assert_eq!(json["serverVersion"], "0.3.0");
+        assert_eq!(json["serverProtocol"], 7);
+        assert_eq!(serde_json::from_value::<ServerMsg>(json).unwrap(), msg);
+
+        // 옛 서버(0.1.x)가 보내는 새 필드 없는 JSON도 그대로 읽힌다.
+        let legacy = r#"{"type":"error","req":null,"code":"protocolMismatch","message":"앱 버전이 서버와 맞지 않습니다"}"#;
+        let parsed: ServerMsg = serde_json::from_str(legacy).unwrap();
+        assert_eq!(
+            parsed,
+            ServerMsg::Error {
+                req: None,
+                code: ErrorCode::ProtocolMismatch,
+                message: "앱 버전이 서버와 맞지 않습니다".into(),
+                server_version: None,
+                server_protocol: None,
+            }
+        );
     }
 
     #[test]

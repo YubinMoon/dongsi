@@ -104,7 +104,7 @@
         >
           {#if kind === "connecting"}
             <span class="spin" aria-hidden="true"></span>
-          {:else if kind === "fingerprint"}
+          {:else if kind === "fingerprint" || kind === "version"}
             <span class="warn" aria-hidden="true"><Icon name="alert" size={13} strokeWidth={2} /></span>
           {:else if kind === "failed"}
             <span class="state-dot red" aria-hidden="true"></span>

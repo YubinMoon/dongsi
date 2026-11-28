@@ -3,7 +3,7 @@
   import { page } from "$app/state";
   import { listen, type UnlistenFn } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
-  import { api, errorCode, errorMessage } from "$lib/api";
+  import { api, errorCode, errorDetail, errorMessage } from "$lib/api";
   import { hueFor } from "$lib/hue";
   import { conn, connect, dismissCard } from "$lib/stores/connections.svelte";
   import { serverById } from "$lib/stores/servers.svelte";
@@ -11,7 +11,7 @@
   import type { BroadcastEndedEvent, BroadcastView, KeyEvent, ServerClosedEvent } from "$lib/types";
   import {
     backHref as backHrefFor,
-    cardFailureMessage,
+    cardFailure,
     checkFrozen,
     checkStreamChange,
     classifyStartError,
@@ -61,6 +61,8 @@
   let status = $state<WatchStatus>("connecting");
   /** 오류 화면의 문장 */
   let message = $state("");
+  /** 오류 화면 아래에 붙이는 조언(`Tip`) */
+  let errorTip = $state<string | null>(null);
   /** 비밀번호 폼 입력란 아래 오류 줄 */
   let passwordError = $state<string | null>(null);
   /** 비밀번호를 보내는 중(폼에 머문 채 단추만 바쁨 표시) */
@@ -142,8 +144,10 @@
     const live = await connect(key);
     if (!live) {
       if (status === "connecting") {
+        const failure = cardFailure(conn.card[key]);
         status = "error";
-        message = cardFailureMessage(conn.card[key]);
+        message = failure.message;
+        errorTip = failure.tip;
       }
       // 저장한 서버가 아니면(내 방송·로컬 감지) 홈 카드가 없으니 실패 기록을 남기지 않는다.
       if (!serverById(key)) dismissCard(key);
@@ -159,6 +163,7 @@
   async function begin() {
     status = "connecting";
     message = "";
+    errorTip = null;
     passwordError = null;
     await loadInfo();
     // loadInfo 안에서 status가 바뀔 수 있다(TypeScript는 위의 대입만 보고 좁힌다).
@@ -238,6 +243,7 @@
     } else {
       status = "connecting";
       message = "";
+      errorTip = null;
       passwordError = null;
     }
     const pc = new RTCPeerConnection({ bundlePolicy: "max-bundle", rtcpMuxPolicy: "require" });
@@ -294,9 +300,13 @@
       if (peer !== pc) return;
       pc.close();
       peer = null;
-      const failure = classifyStartError({ code: errorCode(e), message: errorMessage(e) }, submitted);
+      const failure = classifyStartError(
+        { code: errorCode(e), message: errorMessage(e), detail: errorDetail(e) },
+        submitted,
+      );
       status = failure.status;
       message = failure.message;
+      errorTip = failure.tip ?? null;
       passwordError = failure.passwordError;
       passwordBusy = false;
     }
@@ -673,6 +683,7 @@
           passwordBusy = false;
           status = "error";
           message = e.payload.reason;
+          errorTip = null;
         }
       }),
       listen<KeyEvent>("server-changed", (e) => {
@@ -733,6 +744,7 @@
           kind={status}
           {name}
           {message}
+          tip={errorTip}
           {popout}
           {backHref}
           onretry={begin}

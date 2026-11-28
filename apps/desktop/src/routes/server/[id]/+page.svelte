@@ -170,8 +170,8 @@
         </div>
       {:else if down}
         <!-- 연결 안 됨: 머리는 그대로 두고 방송 목록 자리에 이유와 다시 연결(D-055, D-073) -->
-        <div role={down.tone === "danger" || status.kind === "paused" ? undefined : "alert"}>
-          <EmptyState icon={down.icon} tone={down.tone} title={down.title} description={down.detail ?? undefined}>
+        <div role={down.tone === "danger" || down.tone === "warn" || status.kind === "paused" ? undefined : "alert"}>
+          <EmptyState icon={down.icon} tone={down.tone} title={down.title} description={down.detail ?? undefined} tip={down.tip}>
             {#snippet actions()}
               <button type="button" class="btn primary" disabled={busy} aria-busy={busy} onclick={reconnect}>
                 <Icon name="refresh" size={15} />다시 연결

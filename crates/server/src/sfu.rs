@@ -2153,6 +2153,7 @@ mod tests {
             name: "시험".into(),
             port: addr.port(),
             host_only: false,
+            protocol: Some(dongsi_core::proto::PROTOCOL_VERSION),
             broadcasts: (0..12)
                 .map(|i| dongsi_core::discovery::DiscoveredBroadcast {
                     broadcaster: InstallId::from_bytes([i + 1; 16]),

@@ -143,6 +143,11 @@ export function createScenarios(fx = buildFixtures()) {
     detail: { stored, actual },
   });
   const homeFingerprintError = fingerprintError(fx.fingerprints.home, fx.fingerprints.actual, "3A:9F:12:C4", "B7:0E:5D:1C");
+  const versionMismatchNewerServer = {
+    message: "서버(0.3.0)와 앱(0.2.0)의 버전이 달라 연결할 수 없습니다.",
+    code: "protocolMismatch",
+    detail: { appVersion: "0.2.0", appProtocol: 6, serverVersion: "0.3.0", serverProtocol: 7 },
+  };
   const corpRefused = {
     message:
       "100.88.12.7:7900에 접속하지 못했습니다: 대상 컴퓨터에서 연결을 거부했으므로 연결하지 못했습니다. (os error 10061)",
@@ -465,6 +470,28 @@ export function createScenarios(fx = buildFixtures()) {
       connected: [minsu],
       mock: { connect_server: connectPerServer(fx.live, { [home.id]: { error: homeFingerprintError } }) },
       steps: [{ waitFor: { text: "인증서 지문이 다릅니다" } }, { waitFor: tabIn(home, "fingerprint") }, { wait: 200 }],
+    }),
+    s("b-server-version", {
+      note: "우리집 서버: 서버(0.3.0)가 앱(0.2.0)보다 새 버전이라 연결 불가. 탭은 호박색 경고(version), 서버 화면은 평서문 + Tip + 다시 연결",
+      hash: "#/server/" + home.id,
+      connected: [minsu],
+      mock: { connect_server: connectPerServer(fx.live, { [home.id]: { error: versionMismatchNewerServer } }) },
+      steps: [
+        { waitFor: { text: "버전이 달라 연결할 수 없습니다." } },
+        { waitFor: { text: "앱을 업데이트해 보아요." } },
+        { waitFor: tabIn(home, "version") },
+        { wait: 200 },
+      ],
+    }),
+    s("b-home-version-mismatch", {
+      note: "홈 화면: 같은 네트워크 LAN 타일 중 버전이 다른 방송('버전 다름' 배지, 클릭·썸네일 차단)",
+      mock: {
+        scan_local: [
+          { ...fx.localServers[0], protocolMismatch: true },
+          fx.localServers[1],
+        ],
+      },
+      steps: [...homeReady, { waitFor: { text: "버전 다름" } }, { wait: 200 }],
     }),
     s("b-server-connecting", {
       note: "회사 테일넷 서버 화면: connect_server가 끝나지 않는 '연결하는 중'(탭은 스피너)",

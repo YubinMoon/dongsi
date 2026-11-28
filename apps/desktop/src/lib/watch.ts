@@ -1,4 +1,5 @@
-import { stripOsError } from "./errors";
+import { protocolMismatch, stripOsError, versionMismatchCopy } from "./errors";
+import type { AttemptState } from "./tabs";
 import { fmtMbps } from "./bitrate";
 import { fmt, qualityLabel } from "./format";
 import { josa } from "./josa";
@@ -75,6 +76,15 @@ export function cardFailureMessage(card: { kind: string; message?: string } | un
   return CONNECT_FAILED_MESSAGE;
 }
 
+/** 서버 연결 실패 카드(`conn.card[key]`)에서 보여 줄 문장과 선택적 `Tip` */
+export function cardFailure(card: AttemptState | undefined): { message: string; tip: string | null } {
+  if (card?.kind === "version") {
+    const { message, tip } = versionMismatchCopy(card.detail);
+    return { message, tip };
+  }
+  return { message: cardFailureMessage(card), tip: null };
+}
+
 // ---------- 상태 전이 ----------
 
 export interface StartFailure {
@@ -82,6 +92,8 @@ export interface StartFailure {
   message: string;
   /** 비밀번호 폼 입력란 아래 오류 줄. null이면 보이지 않는다. */
   passwordError: string | null;
+  /** 오류 화면 아래에 붙이는 조언(`Tip`). */
+  tip?: string;
 }
 
 /**
@@ -90,10 +102,11 @@ export interface StartFailure {
  * - wrongPassword: 폼으로 돌아와 오류 줄을 보인다.
  * - notFound: 방송이 끝났다.
  * - ownBroadcast: 내 방송이다(D-065). 다시 시도 없이 안내만 한다.
+ * - protocolMismatch: 버전 불일치 오류 문구와 `Tip`을 돌려준다.
  * - 그 밖: 오류 화면(폼에서 보낸 경우도 같다).
  */
 export function classifyStartError(
-  err: { code: string | null; message: string },
+  err: { code: string | null; message: string; detail?: unknown },
   submitted: boolean,
 ): StartFailure {
   switch (err.code) {
@@ -109,6 +122,10 @@ export function classifyStartError(
       return { status: "ended", message: ENDED_MESSAGE, passwordError: null };
     case "ownBroadcast":
       return { status: "own", message: err.message, passwordError: null };
+    case "protocolMismatch": {
+      const copy = versionMismatchCopy(protocolMismatch(err));
+      return { status: "error", message: copy.message, passwordError: null, tip: copy.tip };
+    }
     default:
       return { status: "error", message: stripOsError(err.message), passwordError: null };
   }

@@ -102,6 +102,7 @@ async fn broadcast_to_viewers(port: u16, n: usize) -> (Lan, Vec<(TestApp, Watchi
         assert_eq!(server.name, HOST);
         assert!(server.host_only);
         assert!(!server.saved);
+        assert!(!server.protocol_mismatch);
         assert!(["lan", "local"].contains(&server.via), "via {}", server.via);
         assert_eq!(server.broadcasts.len(), 1);
         let b = &server.broadcasts[0];

@@ -379,6 +379,8 @@ async fn handle_conn(
             req: None,
             code: ErrorCode::ProtocolMismatch,
             message: ErrorCode::ProtocolMismatch.default_message().into(),
+            server_version: Some(env!("CARGO_PKG_VERSION").into()),
+            server_protocol: Some(PROTOCOL_VERSION),
         };
         let _ = sink
             .send(Message::text(
@@ -611,6 +613,8 @@ impl ConnCtx {
             req,
             code,
             message: code.default_message().into(),
+            server_version: None,
+            server_protocol: None,
         });
     }
 

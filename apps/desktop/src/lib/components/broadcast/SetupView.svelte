@@ -2,7 +2,9 @@
   import { onMount } from "svelte";
   import Icon from "../Icon.svelte";
   import Segmented from "../Segmented.svelte";
-  import { api, errorMessage } from "$lib/api";
+  import Tip from "../Tip.svelte";
+  import { api, errorCode, errorMessage } from "$lib/api";
+  import { protocolMismatch, versionMismatchCopy } from "$lib/errors";
   import {
     audioForSource,
     followNote,
@@ -54,6 +56,7 @@
   let password = $state("");
   let busy = $state(false);
   let formError = $state<string | null>(null);
+  let formTip = $state<string | null>(null);
   /** 하드웨어 H.264 인코더(D-103). undefined는 확인하는 중, null이면 없어서 방송할 수 없다. */
   let encoder = $state<EncoderCheck>(undefined);
 
@@ -98,6 +101,7 @@
       void loadThumbnails();
     } catch (e) {
       formError = errorMessage(e);
+      formTip = null;
     } finally {
       loadingSources = false;
     }
@@ -125,6 +129,7 @@
 
   async function start() {
     formError = startError(sourceId, hosting, serverId);
+    formTip = null;
     if (formError) return;
     busy = true;
     try {
@@ -138,7 +143,14 @@
       setBroadcastStatus(status);
       toast("방송을 시작했습니다", "success");
     } catch (e) {
-      formError = errorMessage(e);
+      if (errorCode(e) === "protocolMismatch") {
+        const copy = versionMismatchCopy(protocolMismatch(e));
+        formError = copy.message;
+        formTip = copy.tip;
+      } else {
+        formError = errorMessage(e);
+        formTip = null;
+      }
     } finally {
       busy = false;
     }
@@ -149,6 +161,7 @@
     const test = sources.find((s) => s.kind === "test");
     if (!test) {
       formError = "테스트 패턴이 없습니다";
+      formTip = null;
       return;
     }
     sourceId = test.id;
@@ -255,6 +268,7 @@
         <p class="error" role="alert">{blocked}</p>
       {:else if formError}
         <p class="error" role="alert">{formError}</p>
+        {#if formTip}<Tip>{formTip}</Tip>{/if}
       {/if}
     </div>
     {#if isDev}

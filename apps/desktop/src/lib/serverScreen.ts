@@ -23,15 +23,19 @@ export function serverScreen(input: { listLoaded: boolean; exists: boolean; stat
 
 /** 연결 안 된 서버 화면의 안내(방송 목록 자리). 지문 경고는 따로 그린다(저장·실제 지문 비교). */
 export interface DownView {
-  tone: "neutral" | "danger";
+  tone: "neutral" | "danger" | "warn";
   icon: IconName;
   title: string;
   /** 설명 줄. 없으면 null. */
   detail: string | null;
+  /** 아래에 붙이는 조언(`Tip`). */
+  tip?: string;
 }
 
 export function downView(status: ServerStatus): DownView | null {
   switch (status.kind) {
+    case "version":
+      return { tone: "warn", icon: "alert", title: status.message, detail: null, tip: status.tip };
     case "closed":
       // D-055: 한 줄 + 서버가 알린 이유(기본 문구면 없음) + 다시 연결
       return { tone: "neutral", icon: "alert", title: "서버와 연결이 끊어졌습니다.", detail: status.reason };
