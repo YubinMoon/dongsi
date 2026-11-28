@@ -62,6 +62,8 @@ impl AppState {
 #[serde(rename_all = "camelCase")]
 pub struct SettingsView {
     display_name: String,
+    /// 앱을 쓰기 전에 이름을 물어야 한다(정한 적이 없거나 저장된 이름이 규칙에 맞지 않음).
+    needs_display_name: bool,
     install_id: String,
 }
 
@@ -169,6 +171,7 @@ fn settings_view(store: &Store) -> SettingsView {
     let state = store.state();
     SettingsView {
         display_name: state.display_name.clone(),
+        needs_display_name: state.needs_display_name(),
         install_id: state.install_id.to_string(),
     }
 }

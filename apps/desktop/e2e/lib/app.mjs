@@ -4,7 +4,7 @@ import path from "node:path";
 import { chromium } from "playwright-core";
 import { GUARD_CHECK, GUARD_SCRIPT, INVOKE_PATCH, INVOKE_RE, SELFTEST_FN } from "./page-scripts.mjs";
 import { killTree, spawnLogged } from "./proc.mjs";
-import { dismissToasts } from "./ui.mjs";
+import { dismissToasts, NAME_SETUP, passNameSetup } from "./ui.mjs";
 import { pngSize, sleep, tcpProbe, waitUntil } from "./util.mjs";
 
 export const DEV_URL_PREFIX = "http://localhost:1420";
@@ -58,6 +58,8 @@ export class App {
     this.main = null;
     this.launches = 0;
     this.logPrefix = null;
+    /** 이번 launch에서 이름 입력 화면을 거쳤는가 */
+    this.passedNameSetup = false;
   }
 
   /** 처음 실행 화면을 위해 state.json 파일 하나만 지운다(폴더·인증서는 그대로). */
@@ -81,6 +83,7 @@ export class App {
     }
     if (probe !== "refused") throw new Error(`CDP 포트 ${this.cdpPort}가 이미 쓰이고 있습니다(${probe}). 다른 앱 인스턴스가 떠 있는지 확인하세요.`);
     this.launches++;
+    this.passedNameSetup = false;
     const env = { ...process.env };
     const pathKey = Object.keys(env).find((k) => k.toLowerCase() === "path") ?? "PATH";
     env[pathKey] = this.ffmpegBin + ";" + (env[pathKey] ?? "");
@@ -148,12 +151,17 @@ export class App {
     return r;
   }
 
-  /** 화면이 다 뜨고(위쪽 바) vite의 의존성 최적화 새로 고침이 끝날 때까지 기다린다. */
+  /**
+   * 화면이 다 뜨고(위쪽 바) vite의 의존성 최적화 새로 고침이 끝날 때까지 기다린다.
+   * 이름을 정하지 않은 프로필이면 이름 입력 화면에 시험 이름(`시험A`·`시험B`)을 넣고 넘어간다.
+   */
   async settle() {
     const page = this.main;
     for (let i = 0; i < 8; i++) {
       await page.waitForLoadState("load", { timeout: 60000 });
-      await page.locator("header nav").waitFor({ timeout: 60000 });
+      await page.locator(`header nav, ${NAME_SETUP}`).first().waitFor({ timeout: 60000 });
+      await this.ensure(page);
+      if (await passNameSetup(page, "시험" + this.label)) this.passedNameSetup = true;
       const o1 = await page.evaluate(() => performance.timeOrigin);
       await sleep(2000);
       const o2 = await page.evaluate(() => performance.timeOrigin).catch(() => -1);
