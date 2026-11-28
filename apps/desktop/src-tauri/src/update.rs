@@ -2,14 +2,15 @@
 //!
 //! - 앱 시작 직후와 [`CHECK_INTERVAL`]마다 GitHub 최신 릴리스의 `latest.json`을 확인한다(주소·공개 키는
 //!   `tauri.conf.json`의 `plugins.updater`, 만드는 법은 `docs/licensing.md` 5절). 확인에 실패하면(오프라인, 릴리스에
-//!   `latest.json` 없음) 로그만 남기고 이미 찾은 새 버전은 그대로 둔다.
+//!   `latest.json` 없음) 로그만 남기고 이미 찾은 새 버전은 그대로 둔다. 서버가 앱보다 새 버전인 것을 본 화면은
+//!   [`check_update`]로 바로 한 번 더 확인한다([`RECHECK_INTERVAL`]에 한 번까지).
 //! - 설치 파일로 설치한 앱은 새 설치 파일을 내려받아 서명을 확인하고, NSIS 설치 프로그램을 띄운 뒤 끝난다(설치 프로그램이
 //!   새 앱을 다시 띄운다). 포터블 폴더처럼 스스로 바꿀 수 없으면 릴리스 페이지를 연다([`Delivery`]).
 //! - 방송·시청 중이면 먼저 확인을 받는다([`Activity`]). 내려받는 사이에 시작한 방송·시청은 끊지 않고
 //!   [`UpdateStatus::Ready`]에서 단추를 다시 누를 때까지 기다린다.
 
 use std::sync::{Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tauri::utils::config::BundleType;
@@ -20,11 +21,15 @@ use tracing::{debug, info, warn};
 
 use crate::broadcast::{self, Broadcaster};
 use crate::error::{CmdError, CmdResult};
+use crate::paths::AppEnv;
+use crate::viewing::WatchSessions;
 
 /// 상태가 바뀔 때마다 [`UpdateStatus`]를 싣고 보내는 이벤트.
 const EVENT: &str = "update-status";
 /// 앱을 켜 둔 동안 다시 확인하는 간격.
 pub const CHECK_INTERVAL: Duration = Duration::from_secs(4 * 60 * 60);
+/// [`check_update`]는 마지막 확인을 시작하고 이만큼 지나야 다시 확인한다.
+const RECHECK_INTERVAL: Duration = Duration::from_secs(60);
 const CHECK_TIMEOUT: Duration = Duration::from_secs(20);
 /// 설치 파일 하나를 내려받는 데 쓸 수 있는 시간. 넘으면 실패로 보이고 다시 시도할 수 있다.
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(10 * 60);
@@ -212,13 +217,38 @@ impl<U: Clone> Machine<U> {
     }
 }
 
+/// 마지막으로 확인을 시작한 때.
+#[derive(Default)]
+struct LastCheck(Option<Instant>);
+
+impl LastCheck {
+    /// 요청받은 확인([`check_update`])을 해도 되면 `now`를 적고 `true`.
+    fn recheck(&mut self, now: Instant) -> bool {
+        if self
+            .0
+            .is_some_and(|last| now.duration_since(last) < RECHECK_INTERVAL)
+        {
+            return false;
+        }
+        self.0 = Some(now);
+        true
+    }
+}
+
 /// 업데이트 상태(managed state).
 #[derive(Default)]
-pub struct Updates(Mutex<Machine<Update>>);
+pub struct Updates {
+    machine: Mutex<Machine<Update>>,
+    last_check: Mutex<LastCheck>,
+}
 
 impl Updates {
     fn lock(&self) -> MutexGuard<'_, Machine<Update>> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
+        self.machine.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn last_check(&self) -> MutexGuard<'_, LastCheck> {
+        self.last_check.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
 
@@ -240,26 +270,37 @@ fn modify<T>(app: &AppHandle, f: impl FnOnce(&mut Machine<Update>) -> T) -> T {
 
 /// 새 버전 확인을 시작한다(`setup`에서 한 번). 개발 빌드는 확인 주소(`DONGSI_UPDATE_ENDPOINT`)를 줬을 때만 확인한다.
 pub fn start(app: &AppHandle, endpoint: Option<Url>) {
-    if cfg!(debug_assertions) && endpoint.is_none() {
+    if !checks(endpoint.as_ref()) {
         return;
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let delivery = delivery(bundle_type(), pubkey(&app));
         loop {
-            match check(&app, endpoint.as_ref()).await {
-                Ok(found) => {
-                    if let Some(update) = &found {
-                        info!(?delivery, "새 버전 {}이 있습니다", update.version);
-                    }
-                    let found = found.map(|u| (u.version.clone(), u));
-                    modify(&app, |m| m.checked(found, delivery));
-                }
-                Err(e) => debug!("새 버전을 확인하지 못했습니다: {e}"),
-            }
+            app.state::<Updates>().last_check().0 = Some(Instant::now());
+            refresh(&app, endpoint.as_ref()).await;
             tokio::time::sleep(CHECK_INTERVAL).await;
         }
     });
+}
+
+/// 이 빌드가 새 버전을 확인하는가.
+fn checks(endpoint: Option<&Url>) -> bool {
+    !cfg!(debug_assertions) || endpoint.is_some()
+}
+
+/// 새 버전을 한 번 확인해 상태에 반영한다.
+async fn refresh(app: &AppHandle, endpoint: Option<&Url>) {
+    let delivery = delivery(bundle_type(), pubkey(app));
+    match check(app, endpoint).await {
+        Ok(found) => {
+            if let Some(update) = &found {
+                info!(?delivery, "새 버전 {}이 있습니다", update.version);
+            }
+            let found = found.map(|u| (u.version.clone(), u));
+            modify(app, |m| m.checked(found, delivery));
+        }
+        Err(e) => debug!("새 버전을 확인하지 못했습니다: {e}"),
+    }
 }
 
 fn pubkey<R: Runtime>(app: &AppHandle<R>) -> &str {
@@ -335,15 +376,14 @@ fn fail_reason(error: &UpdaterError) -> FailReason {
     }
 }
 
-/// 지금 앱을 다시 시작하면 끊기는 일. 시청은 분리 시청 창이 있거나 메인 창이 시청 화면일 때다.
-/// 창 주소를 물어보므로 메인 스레드(동기 명령)에서 부르지 않는다.
+/// 지금 앱을 다시 시작하면 끊기는 일. 시청은 열려 있는 창에서 서버가 받아들인 시청 세션이 있을 때다
+/// (시청 화면이 떠 있어도 연결하지 못했거나 끝났으면 아니다).
 fn current_activity(app: &AppHandle) -> Option<Activity> {
     let windows = app.webview_windows();
-    let popout = windows.keys().any(|label| label.starts_with("watch-"));
-    let main = windows.get("main").and_then(|w| w.url().ok());
     activity(
         app.state::<Broadcaster>().is_broadcasting(),
-        popout || main.is_some_and(|url| is_watch_route(&url)),
+        app.state::<WatchSessions>()
+            .any(|window| windows.contains_key(window)),
     )
 }
 
@@ -355,14 +395,19 @@ fn activity(broadcasting: bool, watching: bool) -> Option<Activity> {
     }
 }
 
-/// 해시 라우터의 시청 화면(`#/watch/<서버 key>/<방송자 ID>`)인가.
-fn is_watch_route(url: &Url) -> bool {
-    url.fragment().is_some_and(|f| f.starts_with("/watch/"))
-}
-
 #[tauri::command]
 pub fn update_status(updates: State<'_, Updates>) -> UpdateStatus {
     updates.lock().status.clone()
+}
+
+/// 서버가 앱보다 새 버전이라 연결하지 못한 화면이 부른다: 다음 정기 확인을 기다리지 않고 한 번 더 확인한다.
+/// 결과는 `update-status` 이벤트로 간다. [`RECHECK_INTERVAL`] 안에 확인했거나 확인하지 않는 빌드면 아무것도 하지 않는다.
+#[tauri::command]
+pub async fn check_update(app: AppHandle) {
+    let endpoint = app.state::<AppEnv>().update_endpoint.clone();
+    if checks(endpoint.as_ref()) && app.state::<Updates>().last_check().recheck(Instant::now()) {
+        refresh(&app, endpoint.as_ref()).await;
+    }
 }
 
 /// 업데이트 단추. 방송·시청이 끊기는 것을 확인받아야 하면 그 일을 돌려주고 아무것도 하지 않는다

@@ -4,12 +4,14 @@
   import Icon from "../Icon.svelte";
   import Spinner from "../Spinner.svelte";
   import Tip from "../Tip.svelte";
+  import UpdateAction from "../UpdateAction.svelte";
 
   let {
     kind,
     name,
     message = "",
     tip = null,
+    appUpdate = false,
     popout = false,
     backHref,
     onretry,
@@ -22,6 +24,8 @@
     message?: string;
     /** 오류 아래에 붙이는 조언(`Tip`). */
     tip?: string | null;
+    /** 앱을 업데이트해야 풀리는 오류: 업데이트 단추를 둔다. */
+    appUpdate?: boolean;
     popout?: boolean;
     backHref: string;
     onretry: () => void;
@@ -70,7 +74,10 @@
     {#if parts.detail}<p class="desc">{parts.detail}</p>{/if}
     {#if tip}<Tip>{tip}</Tip>{/if}
     <div class="actions">
-      <button type="button" class="btn primary" onclick={onretry}><Icon name="refresh" size={15} />다시 시도</button>
+      {#if appUpdate}<UpdateAction />{/if}
+      <button type="button" class="btn" class:primary={!appUpdate} onclick={onretry}>
+        <Icon name="refresh" size={15} />다시 시도
+      </button>
     </div>
   </div>
 {/if}

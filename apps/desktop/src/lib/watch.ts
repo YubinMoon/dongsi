@@ -77,10 +77,15 @@ export function cardFailureMessage(card: { kind: string; message?: string } | un
 }
 
 /** 서버 연결 실패 카드(`conn.card[key]`)에서 보여 줄 문장과 선택적 `Tip` */
-export function cardFailure(card: AttemptState | undefined): { message: string; tip: string | null } {
+export function cardFailure(card: AttemptState | undefined): {
+  message: string;
+  tip: string | null;
+  /** 앱을 업데이트해야 풀린다: 업데이트 단추를 둔다. */
+  appUpdate?: boolean;
+} {
   if (card?.kind === "version") {
-    const { message, tip } = versionMismatchCopy(card.detail);
-    return { message, tip };
+    const { message, tip, side } = versionMismatchCopy(card.detail);
+    return { message, tip, appUpdate: side === "app" };
   }
   return { message: cardFailureMessage(card), tip: null };
 }
@@ -94,6 +99,8 @@ export interface StartFailure {
   passwordError: string | null;
   /** 오류 화면 아래에 붙이는 조언(`Tip`). */
   tip?: string;
+  /** 앱을 업데이트해야 풀린다: 오류 화면에 업데이트 단추를 둔다. */
+  appUpdate?: boolean;
 }
 
 /**
@@ -124,7 +131,13 @@ export function classifyStartError(
       return { status: "own", message: err.message, passwordError: null };
     case "protocolMismatch": {
       const copy = versionMismatchCopy(protocolMismatch(err));
-      return { status: "error", message: copy.message, passwordError: null, tip: copy.tip };
+      return {
+        status: "error",
+        message: copy.message,
+        passwordError: null,
+        tip: copy.tip,
+        appUpdate: copy.side === "app",
+      };
     }
     default:
       return { status: "error", message: stripOsError(err.message), passwordError: null };

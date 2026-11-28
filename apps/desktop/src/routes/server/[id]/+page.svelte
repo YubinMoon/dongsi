@@ -19,6 +19,7 @@
   import EmptyState from "$lib/components/EmptyState.svelte";
   import Icon from "$lib/components/Icon.svelte";
   import Spinner from "$lib/components/Spinner.svelte";
+  import UpdateAction from "$lib/components/UpdateAction.svelte";
 
   const id = $derived(page.params.id ?? "");
   const server = $derived(serverById(id));
@@ -173,7 +174,15 @@
         <div role={down.tone === "danger" || down.tone === "warn" || status.kind === "paused" ? undefined : "alert"}>
           <EmptyState icon={down.icon} tone={down.tone} title={down.title} description={down.detail ?? undefined} tip={down.tip}>
             {#snippet actions()}
-              <button type="button" class="btn primary" disabled={busy} aria-busy={busy} onclick={reconnect}>
+              {#if down.appUpdate}<UpdateAction />{/if}
+              <button
+                type="button"
+                class="btn"
+                class:primary={!down.appUpdate}
+                disabled={busy}
+                aria-busy={busy}
+                onclick={reconnect}
+              >
                 <Icon name="refresh" size={15} />다시 연결
               </button>
             {/snippet}

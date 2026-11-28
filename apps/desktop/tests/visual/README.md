@@ -62,6 +62,7 @@ npm run shots -- --out <출력 폴더> [--design <기준 PNG 폴더>]
 - 위쪽 바 + 단추 aria-label "서버 추가".
 - 방송 시작 화면 최종 단추 "방송 시작", 개발용 단추 "개발용: 테스트 패턴으로 바로 시작".
 - 위쪽 바 업데이트 단추(새 버전이 있을 때만): 접근 이름 "업데이트 <버전>", "내려받는 중 <퍼센트>%", "업데이트 실패".
+- 버전 불일치 화면(서버가 앱보다 새 버전)의 업데이트 단추: 속성 `[data-update-action]`. 새 버전을 모르면 "릴리스 페이지 열기", 알면 위쪽 바 단추와 같은 이름.
 - 처음 실행의 이름 입력 화면: 요소 `[data-name-setup]`, 입력란 label "사용자 이름", 확인 단추 "확인". 설정 화면의 이름 입력란 label은 "표시 이름".
 
 ## 시나리오 더하는 법
@@ -92,7 +93,7 @@ s("b-server-empty", {
 
 기본 `get_settings`는 이름을 정한 상태(`needsDisplayName: false`)라 시나리오가 이름 입력 화면에 막히지 않는다. 이름 입력 화면 시나리오(`b-name-setup*`)는 `fx.newSettings`를 돌려주게 덮어쓰고 `set_display_name`을 더한다.
 
-표에 없는 명령을 앱이 부르면 콘솔 경고(`[mock] 처리하지 않은 명령`) + 거절하고, 그 시나리오는 실패로 표시된다(표에 명령을 더하라는 뜻). 기본 표(`baseTable`)에는 `get_settings`, `list_servers`, `scan_local`, `connected_servers`, `disconnect_server`, `connect_server`, `broadcast_status`, `list_capture_sources`, `capture_source_thumbnails`, `video_encoder`(`"h264_nvenc"`), `stop_watch`, `request_keyframe`, `update_status`(새 버전 없음)가 있고, `plugin:app|version`(0.1.0)·`watch_log`·`app_ready`·`take_discord_join`(null)은 내장이다. `add_server`·`rename_server`·`watch_broadcast` 등은 시나리오가 직접 준다.
+표에 없는 명령을 앱이 부르면 콘솔 경고(`[mock] 처리하지 않은 명령`) + 거절하고, 그 시나리오는 실패로 표시된다(표에 명령을 더하라는 뜻). 기본 표(`baseTable`)에는 `get_settings`, `list_servers`, `scan_local`, `connected_servers`, `disconnect_server`, `connect_server`, `broadcast_status`, `list_capture_sources`, `capture_source_thumbnails`, `video_encoder`(`"h264_nvenc"`), `stop_watch`, `request_keyframe`, `update_status`(새 버전 없음), `check_update`(아무 일 없음)가 있고, `plugin:app|version`(0.1.0)·`watch_log`·`app_ready`·`take_discord_join`(null)은 내장이다. `add_server`·`rename_server`·`watch_broadcast` 등은 시나리오가 직접 준다.
 
 앱은 저장한 서버 모두에 자동으로 연결한다. 그래서 기본 `connect_server`(`connectPerServer(fx.live, {})`)는 `fx.live`에 있는 서버면 성공하고 그 key를 `ctx.state.connectedNow`에 적으며, 기본 `connected_servers`는 시나리오의 `connected`와 `connectedNow`를 합쳐 돌려준다(실제 백엔드처럼). 한 서버만 실패·대기시키려면 `connectPerServer(fx.live, { [id]: { error } | { pending: true } })`를 쓴다. 기본 `disconnect_server`는 그 key를 `ctx.state.disconnected`에 적어 `connected_servers`에서 뺀다. 서버가 꺼진 것을 흉내 내려면 `{ eval: "window.__mock.state.down = [id]" }`: 그 서버는 `connect_server`가 거절하고 `connected_servers`에서 빠진다(`b-server-disconnected`).
 

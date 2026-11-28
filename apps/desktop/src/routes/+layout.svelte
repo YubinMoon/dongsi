@@ -10,6 +10,7 @@
   import AddServerDialog from "$lib/components/AddServerDialog.svelte";
   import NameSetup from "$lib/components/NameSetup.svelte";
   import TopBar from "$lib/components/shell/TopBar.svelte";
+  import UpdateDialogs from "$lib/components/shell/UpdateDialogs.svelte";
   import Toasts from "$lib/components/Toasts.svelte";
   import { warmUpWebRtc } from "$lib/rtcWarmup";
   import { initBroadcastState, refreshBroadcastStatus } from "$lib/stores/broadcast.svelte";
@@ -142,6 +143,7 @@
   </div>
 
   <AddServerDialog bind:open={ui.addServerOpen} />
+  <UpdateDialogs />
 {/if}
 <Toasts />
 

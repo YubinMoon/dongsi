@@ -91,6 +91,8 @@ function baseTable(fx, { connected }) {
     request_keyframe: null,
     // 새 버전 확인(update.rs). 기본은 새 버전 없음(위쪽 바에 업데이트 단추가 없다).
     update_status: { phase: "idle" },
+    // 버전 불일치 화면에서 새 버전을 모를 때 다시 확인한다. 기본은 아무 일도 없다.
+    check_update: null,
   };
 }
 
@@ -158,6 +160,18 @@ export function createScenarios(fx = buildFixtures()) {
     code: "protocolMismatch",
     detail: { appVersion: "0.2.0", appProtocol: 6, serverVersion: "0.3.0", serverProtocol: 7 },
   };
+  const versionMismatchOlderServer = {
+    message: "서버(0.1.0)와 앱(0.2.0)의 버전이 달라 연결할 수 없습니다.",
+    code: "protocolMismatch",
+    detail: { appVersion: "0.2.0", appProtocol: 6, serverVersion: "0.1.0", serverProtocol: 5 },
+  };
+  /** 우리집 서버만 앱보다 새 버전이라 연결할 수 없다. */
+  const serverIsNewer = {
+    connect_server: connectPerServer(fx.live, { [home.id]: { error: versionMismatchNewerServer } }),
+  };
+  const updateAvailable = { phase: "available", version: "0.3.0", delivery: "install" };
+  /** 버전 불일치 화면의 업데이트 단추(위쪽 바 단추와 이름이 같아 속성으로 고른다) */
+  const updateActionIs = (label) => ({ css: '[data-update-action]:has-text("' + label + '")' });
   const corpRefused = {
     message:
       "100.88.12.7:7900에 접속하지 못했습니다: 대상 컴퓨터에서 연결을 거부했으므로 연결하지 못했습니다. (os error 10061)",
@@ -243,6 +257,13 @@ export function createScenarios(fx = buildFixtures()) {
     "(() => { const hit = window.__mock.calls.filter((c) => " +
     JSON.stringify(cmds) +
     ".includes(c.cmd)); if (hit.length) throw new Error('부르면 안 되는 명령: ' + hit.map((c) => c.cmd).join(', ')); })()";
+
+  const calledOnce = (cmd) =>
+    "(() => { const n = window.__mock.calls.filter((c) => c.cmd === " +
+    JSON.stringify(cmd) +
+    ").length; if (n !== 1) throw new Error(" +
+    JSON.stringify(cmd) +
+    " + ' 호출 ' + n + '번'); })()";
 
   const watchHash = (b) => "#/watch/" + home.id + "/" + b.broadcasterId;
   /** 시청 화면: connect_server는 성공(방송 정보를 읽는다), watch_broadcast만 시나리오마다 다르다. */
@@ -525,14 +546,104 @@ export function createScenarios(fx = buildFixtures()) {
       steps: [{ waitFor: { text: "인증서 지문이 다릅니다" } }, { waitFor: tabIn(home, "fingerprint") }, { wait: 200 }],
     }),
     s("b-server-version", {
-      note: "우리집 서버: 서버(0.3.0)가 앱(0.2.0)보다 새 버전이라 연결 불가. 탭은 호박색 경고(version), 서버 화면은 평서문 + Tip + 다시 연결",
+      note: "우리집 서버: 서버(0.3.0)가 앱(0.2.0)보다 새 버전이라 연결 불가. 탭은 호박색 경고(version), 서버 화면은 평서문 + Tip + 릴리스 페이지 열기(새 버전 확인 전·실패) + 다시 연결",
       hash: "#/server/" + home.id,
       connected: [minsu],
       mock: { connect_server: connectPerServer(fx.live, { [home.id]: { error: versionMismatchNewerServer } }) },
       steps: [
         { waitFor: { text: "버전이 달라 연결할 수 없습니다." } },
         { waitFor: { text: "앱을 업데이트해 보아요." } },
+        { waitFor: updateActionIs("릴리스 페이지 열기") },
         { waitFor: tabIn(home, "version") },
+        { wait: 200 },
+        { eval: calledOnce("check_update") },
+      ],
+    }),
+
+    // ---------- 버전 불일치 화면의 업데이트 단추(서버가 앱보다 새 버전일 때) ----------
+    s("b-server-version-update", {
+      note: "서버 화면 버전 불일치 + 새 버전 있음: Tip 아래 '업데이트 0.3.0'(위쪽 바 단추와 함께), '다시 연결'은 보조",
+      hash: "#/server/" + home.id,
+      connected: [minsu],
+      mock: { ...serverIsNewer, update_status: updateAvailable },
+      steps: [{ waitFor: updateActionIs("업데이트 0.3.0") }, { wait: 200 }],
+    }),
+    s("b-server-version-checked", {
+      note: "서버 화면 버전 불일치: 확인 전이라 다시 확인했더니 새 버전 발견(포터블이라 delivery=page, 릴리스 페이지 아이콘)",
+      hash: "#/server/" + home.id,
+      connected: [minsu],
+      mock: {
+        ...serverIsNewer,
+        check_update: fn((_args, ctx) => {
+          ctx.emit("update-status", { phase: "available", version: "0.3.0", delivery: "page" });
+          return null;
+        }),
+      },
+      steps: [{ waitFor: updateActionIs("업데이트 0.3.0") }, { wait: 200 }],
+    }),
+    s("b-server-version-downloading", {
+      note: "서버 화면 버전 불일치에서 업데이트를 누른 뒤: 화면 단추와 위쪽 바가 같이 '내려받는 중 42%'(누를 수 없음)",
+      hash: "#/server/" + home.id,
+      connected: [minsu],
+      mock: {
+        ...serverIsNewer,
+        update_status: updateAvailable,
+        install_update: fn((_args, ctx) => {
+          ctx.emit("update-status", { phase: "downloading", version: "0.3.0", percent: 42 });
+          return null;
+        }),
+      },
+      steps: [
+        { click: updateActionIs("업데이트 0.3.0") },
+        { waitFor: { css: "[data-update-action]:disabled:has-text('내려받는 중 42%')" } },
+        { wait: 200 },
+      ],
+    }),
+    s("b-server-version-old", {
+      note: "서버가 앱보다 옛 버전: 운영자에게 부탁하는 Tip만 있고 업데이트 단추는 없다",
+      hash: "#/server/" + home.id,
+      connected: [minsu],
+      mock: {
+        connect_server: connectPerServer(fx.live, { [home.id]: { error: versionMismatchOlderServer } }),
+        update_status: updateAvailable,
+      },
+      steps: [
+        { waitFor: { text: "서버를 운영하는 사람에게 서버 업데이트를 부탁해 보아요." } },
+        { wait: 200 },
+        { eval: "if (document.querySelector('[data-update-action]')) throw new Error('업데이트 단추가 있다')" },
+        { eval: notCalled("check_update") },
+      ],
+    }),
+    s("b-watch-version-update", {
+      note: "시청 화면 버전 불일치 + 새 버전 있음: Tip 아래 '업데이트 0.3.0'과 보조 '다시 시도'",
+      hash: watchHash(harin),
+      connected: [minsu],
+      mock: { ...serverIsNewer, update_status: updateAvailable },
+      steps: [{ waitFor: updateActionIs("업데이트 0.3.0") }, { wait: 200 }],
+    }),
+    s("b-watch-version-popout-failed", {
+      note: "분리 시청 창(위쪽 바 없음) 버전 불일치: '업데이트 실패'를 누르면 같은 실패 대화 상자",
+      viewport: { width: 1280, height: 760 },
+      hash: watchHash(harin) + "?popout=1",
+      connected: [minsu],
+      mock: { ...serverIsNewer, update_status: { phase: "failed", version: "0.3.0", reason: "download" } },
+      steps: [
+        { click: updateActionIs("업데이트 실패") },
+        { waitFor: { text: "새 버전을 내려받지 못했습니다." } },
+        { wait: 200 },
+      ],
+    }),
+    s("b-broadcast-setup-version", {
+      note: "방송 시작이 버전 불일치로 실패(창 최소 크기 800×560): 아래 막대에 오류 + Tip + '업데이트 0.3.0'",
+      viewport: { width: 800, height: 560 },
+      hash: "#/broadcast",
+      mock: { start_broadcast: reject(versionMismatchNewerServer), update_status: updateAvailable },
+      steps: [
+        { waitFor: { text: "ELDEN RING™" } },
+        { click: { text: "ELDEN RING™" } },
+        { click: { role: "button", name: "방송 시작", exact: true } },
+        { waitFor: updateActionIs("업데이트 0.3.0") },
+        { waitFor: { text: "앱을 업데이트해 보아요." } },
         { wait: 200 },
       ],
     }),

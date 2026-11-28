@@ -63,6 +63,8 @@
   let message = $state("");
   /** 오류 화면 아래에 붙이는 조언(`Tip`) */
   let errorTip = $state<string | null>(null);
+  /** 오류 화면에 업데이트 단추를 둔다(서버가 앱보다 새 버전) */
+  let errorAppUpdate = $state(false);
   /** 비밀번호 폼 입력란 아래 오류 줄 */
   let passwordError = $state<string | null>(null);
   /** 비밀번호를 보내는 중(폼에 머문 채 단추만 바쁨 표시) */
@@ -148,6 +150,7 @@
         status = "error";
         message = failure.message;
         errorTip = failure.tip;
+        errorAppUpdate = failure.appUpdate === true;
       }
       // 저장한 서버가 아니면(내 방송·로컬 감지) 홈 카드가 없으니 실패 기록을 남기지 않는다.
       if (!serverById(key)) dismissCard(key);
@@ -164,6 +167,7 @@
     status = "connecting";
     message = "";
     errorTip = null;
+    errorAppUpdate = false;
     passwordError = null;
     await loadInfo();
     // loadInfo 안에서 status가 바뀔 수 있다(TypeScript는 위의 대입만 보고 좁힌다).
@@ -244,6 +248,7 @@
       status = "connecting";
       message = "";
       errorTip = null;
+      errorAppUpdate = false;
       passwordError = null;
     }
     const pc = new RTCPeerConnection({ bundlePolicy: "max-bundle", rtcpMuxPolicy: "require" });
@@ -268,7 +273,11 @@
       const next = statusFromConnectionState(pc.connectionState);
       if (!next) return;
       status = next.status;
-      if (next.status === "error") message = next.message;
+      if (next.status === "error") {
+        message = next.message;
+        // 끝난 시청은 서버에도 끝났다고 알린다(백엔드가 시청 중으로 보지 않게, update.rs).
+        stop();
+      }
     };
 
     try {
@@ -307,6 +316,7 @@
       status = failure.status;
       message = failure.message;
       errorTip = failure.tip ?? null;
+      errorAppUpdate = failure.appUpdate === true;
       passwordError = failure.passwordError;
       passwordBusy = false;
     }
@@ -684,6 +694,7 @@
           status = "error";
           message = e.payload.reason;
           errorTip = null;
+          errorAppUpdate = false;
         }
       }),
       listen<KeyEvent>("server-changed", (e) => {
@@ -745,6 +756,7 @@
           {name}
           {message}
           tip={errorTip}
+          appUpdate={errorAppUpdate}
           {popout}
           {backHref}
           onretry={begin}

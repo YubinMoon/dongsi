@@ -3,6 +3,9 @@
 //!
 //! 시청 명령·감지 명령(`live.rs`)과 통합 시험이 같은 함수를 쓴다. 상태 저장소는 `AppState`를 그대로 쓴다.
 
+use std::collections::HashSet;
+use std::sync::{Mutex, MutexGuard};
+
 use dongsi_core::proto::{
     BroadcastInfo, ClientMsg, ErrorCode, MAX_SDP_BYTES, PROTOCOL_VERSION, ServerMsg,
 };
@@ -120,6 +123,39 @@ pub struct WatchResult {
     pub answer: WatchAnswer,
     /// 저장한 서버 목록(서버 또는 기억한 비밀번호)이 바뀌었다. 명령은 `servers-changed` 이벤트를 보낸다.
     pub servers_changed: bool,
+}
+
+// ---------- 열려 있는 시청 ----------
+
+/// 서버가 받아들였고 아직 끝내지 않은 시청(`(창, 서버 key, 세션)`). 업데이트로 앱을 다시 시작하면 끊기는 시청이
+/// 있는지 본다(update.rs). 화면은 시청이 끝나면(나가기, 방송 끝남, 연결 끊김·실패) `stop_watch`를 부르고,
+/// 그러지 못하고 닫힌 창의 것은 창이 없어질 때 지운다.
+#[derive(Default)]
+pub struct WatchSessions(Mutex<HashSet<(String, String, u64)>>);
+
+impl WatchSessions {
+    fn lock(&self) -> MutexGuard<'_, HashSet<(String, String, u64)>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn started(&self, window: &str, key: &str, session: u64) {
+        self.lock()
+            .insert((window.to_owned(), key.to_owned(), session));
+    }
+
+    pub fn stopped(&self, key: &str, session: u64) {
+        self.lock()
+            .retain(|(_, k, s)| (k.as_str(), *s) != (key, session));
+    }
+
+    pub fn window_closed(&self, window: &str) {
+        self.lock().retain(|(w, _, _)| w != window);
+    }
+
+    /// `open`인 창의 시청이 하나라도 있는가.
+    pub fn any(&self, open: impl Fn(&str) -> bool) -> bool {
+        self.lock().iter().any(|(w, _, _)| open(w))
+    }
 }
 
 /// 시청을 시작한다(`Watch` 요청). `password`가 없으면 기억한 비밀번호를 쓴다.
@@ -468,6 +504,26 @@ mod tests {
             serde_json::to_value(&saved).unwrap(),
             serde_json::json!({ "session": 3, "answer": "sdp", "savedServerId": "abc" })
         );
+    }
+
+    #[test]
+    fn watch_sessions_count_only_unfinished_watches_of_open_windows() {
+        let sessions = WatchSessions::default();
+        assert!(!sessions.any(|_| true));
+        sessions.started("main", "a", 1);
+        sessions.started("watch-a", "a", 2);
+        sessions.started("watch-b", "b", 2);
+        assert!(sessions.any(|w| w == "main"));
+        // 닫힌 창의 시청은 세지 않는다.
+        assert!(!sessions.any(|w| w == "other"));
+        // 서버와 세션이 모두 같은 시청만 끝낸다.
+        sessions.stopped("a", 2);
+        assert!(!sessions.any(|w| w == "watch-a"));
+        assert!(sessions.any(|w| w == "watch-b"));
+        sessions.window_closed("watch-b");
+        assert!(!sessions.any(|w| w == "watch-b"));
+        sessions.stopped("a", 1);
+        assert!(!sessions.any(|_| true));
     }
 
     #[test]

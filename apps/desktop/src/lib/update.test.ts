@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { UpdateStatus } from "./types";
-import { failureText, restartWarning, updateButton } from "./update";
+import { failureText, restartWarning, updateAction, updateButton } from "./update";
 
 const version = "9.8.7";
 
@@ -51,6 +51,28 @@ describe("업데이트 단추", () => {
   it("실패를 알린다", () => {
     const status: UpdateStatus = { phase: "failed", version, reason: "download" };
     expect(updateButton(status)).toMatchObject({ label: "업데이트 실패", kind: "failed" });
+  });
+});
+
+describe("버전 불일치 화면의 업데이트 단추", () => {
+  it("새 버전을 모르면 릴리스 페이지를 연다", () => {
+    expect(updateAction({ phase: "idle" })).toMatchObject({
+      label: "릴리스 페이지 열기",
+      kind: "highlight",
+      icon: "external",
+    });
+  });
+
+  it("그 밖의 상태는 위쪽 바 단추와 같다", () => {
+    const statuses: UpdateStatus[] = [
+      { phase: "available", version, delivery: "install" },
+      { phase: "available", version, delivery: "page" },
+      { phase: "downloading", version, percent: 42 },
+      { phase: "ready", version },
+      { phase: "installing", version },
+      { phase: "failed", version, reason: "download" },
+    ];
+    for (const status of statuses) expect(updateAction(status)).toEqual(updateButton(status));
   });
 });
 

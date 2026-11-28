@@ -7,14 +7,19 @@ use std::time::Duration;
 
 use dongsi_core::proto::ClientMsg;
 use dongsi_net::discovery;
-use tauri::{AppHandle, Emitter, EventTarget, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{
+    AppHandle, Emitter, EventTarget, Manager, State, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder,
+};
 
 use crate::broadcast::Broadcaster;
 use crate::commands::AppState;
 use crate::error::{CmdError, CmdResult};
 use crate::hub::{Hub, parse_broadcaster};
 use crate::paths::{AppEnv, AppPaths};
-use crate::viewing::{self, BroadcastThumbnail, LocalServerView, ServerLive, WatchAnswer};
+use crate::viewing::{
+    self, BroadcastThumbnail, LocalServerView, ServerLive, WatchAnswer, WatchSessions,
+};
 
 const SCAN_WAIT: Duration = Duration::from_millis(700);
 
@@ -52,6 +57,7 @@ pub fn connected_servers(hub: State<'_, Hub>) -> Vec<String> {
 #[allow(clippy::too_many_arguments)]
 pub async fn watch_broadcast(
     app: AppHandle,
+    window: WebviewWindow,
     hub: State<'_, Hub>,
     state: State<'_, AppState>,
     key: String,
@@ -73,11 +79,19 @@ pub async fn watch_broadcast(
     if result.servers_changed {
         let _ = app.emit("servers-changed", serde_json::json!({}));
     }
+    app.state::<WatchSessions>()
+        .started(window.label(), &key, result.answer.session);
     Ok(result.answer)
 }
 
 #[tauri::command]
-pub async fn stop_watch(hub: State<'_, Hub>, key: String, session: u64) -> CmdResult<()> {
+pub async fn stop_watch(
+    hub: State<'_, Hub>,
+    sessions: State<'_, WatchSessions>,
+    key: String,
+    session: u64,
+) -> CmdResult<()> {
+    sessions.stopped(&key, session);
     if let Some(conn) = hub.get(&key).await {
         let _ = conn.send(ClientMsg::StopWatch { session });
     }

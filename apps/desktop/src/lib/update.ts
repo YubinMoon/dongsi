@@ -1,4 +1,4 @@
-// 위쪽 바 업데이트 단추(shell/UpdateButton.svelte)의 문구와 모양.
+// 업데이트 단추(위쪽 바 shell/UpdateButton.svelte, 버전 불일치 화면 components/UpdateAction.svelte)의 문구와 모양.
 import type { UpdateActivity, UpdateStatus } from "./types";
 
 export interface UpdateButtonView {
@@ -50,6 +50,22 @@ export function updateButton(status: UpdateStatus): UpdateButtonView | null {
     case "failed":
       return { label: "업데이트 실패", short: "실패", title: "눌러서 이유를 봅니다", kind: "failed", icon: "alert" };
   }
+}
+
+/**
+ * 버전 불일치 화면의 단추. 새 버전을 알면 위쪽 바 단추와 같고, 모르면(확인 전, 확인 실패, 새 릴리스 없음)
+ * 릴리스 페이지를 여는 단추다.
+ */
+export function updateAction(status: UpdateStatus): UpdateButtonView {
+  return (
+    updateButton(status) ?? {
+      label: "릴리스 페이지 열기",
+      short: "릴리스",
+      title: "릴리스 페이지에서 새 버전을 확인합니다",
+      kind: "highlight",
+      icon: "external",
+    }
+  );
 }
 
 /** 방송·시청 중에 업데이트를 누르면 먼저 묻는 말 */

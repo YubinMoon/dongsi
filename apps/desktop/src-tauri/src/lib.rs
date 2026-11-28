@@ -143,6 +143,7 @@ pub fn run() {
                 discord::register_launch_command();
             }
             app.manage(dev_probe::ToneProbeState::default());
+            app.manage(viewing::WatchSessions::default());
             app.manage(update::Updates::default());
             create_main_window(app.handle(), &paths)?;
             update::start(app.handle(), env.update_endpoint.clone());
@@ -155,6 +156,14 @@ pub fn run() {
             app.manage(paths);
             app.manage(env);
             Ok(())
+        })
+        // 닫힌 창의 시청은 화면이 끝낼 수 없으니 여기서 지운다.
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Destroyed = event
+                && let Some(sessions) = window.try_state::<viewing::WatchSessions>()
+            {
+                sessions.window_closed(window.label());
+            }
         })
         .invoke_handler(tauri::generate_handler![
             splash::app_ready,
@@ -194,6 +203,7 @@ pub fn run() {
             broadcast::set_broadcast_audio_boost,
             broadcast::stop_broadcast,
             update::update_status,
+            update::check_update,
             update::install_update,
             update::open_release_page,
         ])

@@ -30,12 +30,21 @@ export interface DownView {
   detail: string | null;
   /** 아래에 붙이는 조언(`Tip`). */
   tip?: string;
+  /** 앱을 업데이트해야 풀린다: 업데이트 단추(`UpdateAction`)를 둔다. */
+  appUpdate?: boolean;
 }
 
 export function downView(status: ServerStatus): DownView | null {
   switch (status.kind) {
     case "version":
-      return { tone: "warn", icon: "alert", title: status.message, detail: null, tip: status.tip };
+      return {
+        tone: "warn",
+        icon: "alert",
+        title: status.message,
+        detail: null,
+        tip: status.tip,
+        appUpdate: status.side === "app",
+      };
     case "closed":
       // D-055: 한 줄 + 서버가 알린 이유(기본 문구면 없음) + 다시 연결
       return { tone: "neutral", icon: "alert", title: "서버와 연결이 끊어졌습니다.", detail: status.reason };

@@ -185,14 +185,22 @@ fn restart_cuts_off_broadcasting_before_watching() {
 }
 
 #[test]
-fn watch_route() {
-    let url = |s: &str| Url::parse(s).unwrap();
-    assert!(is_watch_route(&url(
-        "http://tauri.localhost/#/watch/abc/b1"
-    )));
-    assert!(!is_watch_route(&url("http://tauri.localhost/#/broadcast")));
-    assert!(!is_watch_route(&url("http://tauri.localhost/#/")));
-    assert!(!is_watch_route(&url("http://tauri.localhost/")));
+fn requested_checks_are_spaced_out() {
+    let mut last = LastCheck::default();
+    let start = Instant::now();
+    assert!(last.recheck(start), "한 번도 확인하지 않았다");
+    assert!(!last.recheck(start));
+    assert!(!last.recheck(start + RECHECK_INTERVAL - Duration::from_millis(1)));
+    assert!(last.recheck(start + RECHECK_INTERVAL));
+    // 거절한 요청은 간격을 늘리지 않고, 받아들인 요청부터 다시 센다.
+    assert!(!last.recheck(start + RECHECK_INTERVAL + Duration::from_secs(1)));
+}
+
+#[test]
+fn development_builds_check_only_with_an_endpoint() {
+    let url = Url::parse("http://127.0.0.1:1/latest.json").unwrap();
+    assert!(checks(Some(&url)));
+    assert_eq!(checks(None), !cfg!(debug_assertions));
 }
 
 #[test]

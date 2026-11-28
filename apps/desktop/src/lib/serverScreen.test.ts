@@ -67,7 +67,20 @@ describe("downView", () => {
       title: "서버(0.3.0)와 앱(0.2.0)의 버전이 달라 연결할 수 없습니다.",
       detail: null,
       tip: "앱을 업데이트해 보아요.",
+      appUpdate: true,
     });
+  });
+  it("버전 불일치: 서버를 올려야 하면 업데이트 단추가 없다", () => {
+    expect(
+      downView({
+        kind: "version",
+        message: "불일치",
+        tip: "서버를 운영하는 사람에게 서버 업데이트를 부탁해 보아요.",
+        side: "server",
+        detail: null,
+        retrying: false,
+      })?.appUpdate,
+    ).toBe(false);
   });
   it("사용자가 끊음", () => {
     expect(downView({ kind: "paused" })).toMatchObject({ title: "연결을 끊었습니다." });

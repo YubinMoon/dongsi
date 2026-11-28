@@ -3,8 +3,9 @@
   import Icon from "../Icon.svelte";
   import Segmented from "../Segmented.svelte";
   import Tip from "../Tip.svelte";
+  import UpdateAction from "../UpdateAction.svelte";
   import { api, errorCode, errorMessage } from "$lib/api";
-  import { protocolMismatch, versionMismatchCopy } from "$lib/errors";
+  import { protocolMismatch, versionMismatchCopy, type VersionMismatchCopy } from "$lib/errors";
   import {
     audioForSource,
     followNote,
@@ -56,7 +57,8 @@
   let password = $state("");
   let busy = $state(false);
   let formError = $state<string | null>(null);
-  let formTip = $state<string | null>(null);
+  /** 버전 불일치면 오류 아래에 조언(과 업데이트 단추)을 둔다. */
+  let mismatch = $state<VersionMismatchCopy | null>(null);
   /** 하드웨어 H.264 인코더(D-103). undefined는 확인하는 중, null이면 없어서 방송할 수 없다. */
   let encoder = $state<EncoderCheck>(undefined);
 
@@ -101,7 +103,7 @@
       void loadThumbnails();
     } catch (e) {
       formError = errorMessage(e);
-      formTip = null;
+      mismatch = null;
     } finally {
       loadingSources = false;
     }
@@ -129,7 +131,7 @@
 
   async function start() {
     formError = startError(sourceId, hosting, serverId);
-    formTip = null;
+    mismatch = null;
     if (formError) return;
     busy = true;
     try {
@@ -146,10 +148,10 @@
       if (errorCode(e) === "protocolMismatch") {
         const copy = versionMismatchCopy(protocolMismatch(e));
         formError = copy.message;
-        formTip = copy.tip;
+        mismatch = copy;
       } else {
         formError = errorMessage(e);
-        formTip = null;
+        mismatch = null;
       }
     } finally {
       busy = false;
@@ -161,7 +163,7 @@
     const test = sources.find((s) => s.kind === "test");
     if (!test) {
       formError = "테스트 패턴이 없습니다";
-      formTip = null;
+      mismatch = null;
       return;
     }
     sourceId = test.id;
@@ -268,7 +270,12 @@
         <p class="error" role="alert">{blocked}</p>
       {:else if formError}
         <p class="error" role="alert">{formError}</p>
-        {#if formTip}<Tip>{formTip}</Tip>{/if}
+        {#if mismatch}
+          <Tip>{mismatch.tip}</Tip>
+          {#if mismatch.side === "app"}
+            <div><UpdateAction small /></div>
+          {/if}
+        {/if}
       {/if}
     </div>
     {#if isDev}

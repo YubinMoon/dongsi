@@ -83,6 +83,8 @@ export const api = {
     invoke<BroadcastStatus>("set_broadcast_audio_boost", { percent }),
   stopBroadcast: () => invoke<void>("stop_broadcast"),
   updateStatus: () => invoke<UpdateStatus>("update_status"),
+  /** 새 버전을 지금 한 번 더 확인한다(최소 간격은 백엔드가 지킨다). 결과는 `update-status` 이벤트로 온다. */
+  checkUpdate: () => invoke<void>("check_update"),
   /** 업데이트 단추. 방송·시청이 끊기는 것을 먼저 확인받아야 하면 그 일을 돌려준다(아무것도 하지 않은 채). */
   installUpdate: (acknowledged: UpdateActivity | null) =>
     invoke<UpdateActivity | null>("install_update", { acknowledged }),
