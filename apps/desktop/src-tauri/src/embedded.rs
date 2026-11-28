@@ -310,15 +310,14 @@ pub fn embedded_addrs(embedded: &Embedded, ifaces: &[Ipv4Iface]) -> Vec<ServerAd
     addrs
 }
 
-/// 내장 서버의 방송 초대 코드(비밀번호 있음)와 비밀번호를 뺀 코드. 주소 후보는 [`embedded_addrs`],
-/// 이름은 서버 이름이다.
+/// 내장 서버의 방송 초대 코드(방송에 비밀번호가 있으면 담는다). 주소 후보는 [`embedded_addrs`], 이름은 서버 이름이다.
 pub fn embedded_broadcast_invite(
     embedded: &Embedded,
     ifaces: &[Ipv4Iface],
     server_name: &str,
     broadcaster: InstallId,
     password: Option<&str>,
-) -> CmdResult<(String, Option<String>)> {
+) -> CmdResult<String> {
     broadcast_invite(
         embedded_addrs(embedded, ifaces),
         embedded.port(),
@@ -329,7 +328,7 @@ pub fn embedded_broadcast_invite(
     )
 }
 
-/// 방송 초대 코드와 비밀번호를 뺀 코드를 만든다. 주소가 없으면 `fallback_port`의 루프백을 넣는다.
+/// 방송 초대 코드를 만든다. 주소가 없으면 `fallback_port`의 루프백을 넣는다.
 pub fn broadcast_invite(
     mut addrs: Vec<ServerAddr>,
     fallback_port: u16,
@@ -337,7 +336,7 @@ pub fn broadcast_invite(
     name: Option<String>,
     broadcaster: InstallId,
     password: Option<&str>,
-) -> CmdResult<(String, Option<String>)> {
+) -> CmdResult<String> {
     if addrs.is_empty() {
         addrs.push(ServerAddr::new(
             Host::Ip(IpAddr::V4(Ipv4Addr::LOCALHOST)),
@@ -353,6 +352,5 @@ pub fn broadcast_invite(
         password.map(str::to_owned),
     )
     .map_err(|e| CmdError::new(format!("초대 코드를 만들지 못했습니다: {e}")))?;
-    let without = password.map(|_| invite.without_password().encode());
-    Ok((invite.encode(), without))
+    Ok(invite.encode())
 }

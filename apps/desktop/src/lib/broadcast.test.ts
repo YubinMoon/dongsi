@@ -25,11 +25,12 @@ import {
   FRAME_RATES,
   networkLimitHint,
   NO_ENCODER_MESSAGE,
+  onAirRoute,
   normalizeAudioBoost,
   sendRows,
   settingsFor,
   setupSummary,
-  shareLine,
+  shareCopiedText,
   shareNotices,
   sourceSub,
   startError,
@@ -37,6 +38,7 @@ import {
   switchNotes,
   thumbnailIds,
   videoRows,
+  viewerRows,
 } from "./broadcast";
 import type { BroadcastStatus, SourceThumbnail, SourceView } from "./types";
 
@@ -381,9 +383,64 @@ describe("공유 안내", () => {
     ).toEqual(["upnp"]);
     expect(shareNotices({ port: 7884, requestedPort: 7884, portFallback: false, upnp: { external: null, doubleNat: false, error: null } })).toEqual([]);
   });
-  it("shareLine", () => {
-    expect(shareLine({ hosting: "direct", serverName: "지우", port: 7884 })).toBe("PC 직접 호스팅 · 지우 · 포트 7884");
-    expect(shareLine({ hosting: "server", serverName: "우리집 서버", port: null })).toBe("추가한 서버 · 우리집 서버");
+});
+
+describe("시청자 목록", () => {
+  it("들어온 순서를 지키고 같은 이름은 번호로 구분한다", () => {
+    const viewers = [
+      { id: 3, name: "철수" },
+      { id: 5, name: "영희" },
+      { id: 8, name: "철수" },
+      { id: 9, name: "철수" },
+    ];
+    expect(viewerRows(viewers)).toEqual([
+      { id: 3, label: "철수" },
+      { id: 5, label: "영희" },
+      { id: 8, label: "철수 (2)" },
+      { id: 9, label: "철수 (3)" },
+    ]);
+    // 먼저 들어온 같은 이름이 나가면 번호를 다시 매긴다.
+    expect(viewerRows(viewers.slice(1)).map((v) => v.label)).toEqual(["영희", "철수", "철수 (2)"]);
+  });
+  it("아무도 없으면 빈 목록", () => {
+    expect(viewerRows([])).toEqual([]);
+  });
+});
+
+describe("송출 방식 표시", () => {
+  it("내장 서버: 짧은 이름과 포트 설명", () => {
+    expect(onAirRoute({ hosting: "lan", serverName: "지우", port: 7884 }, undefined)).toEqual({
+      icon: "lan",
+      text: "LAN",
+      title: "로컬 랜 · 포트 7884",
+    });
+    expect(onAirRoute({ hosting: "direct", serverName: "지우", port: 7885 }, undefined)).toEqual({
+      icon: "globe",
+      text: "직접 호스팅",
+      title: "PC 직접 호스팅 · 포트 7885",
+    });
+  });
+  it("추가한 서버: 사용자가 붙인 이름과 주소", () => {
+    const status = { hosting: "server" as const, serverName: "서버가 알린 이름", port: null };
+    expect(onAirRoute(status, { name: "우리집 서버", addrs: ["dongsi.example.net", "100.101.102.103"] })).toEqual({
+      icon: "server",
+      text: "우리집 서버",
+      title: "추가한 서버 · 우리집 서버 · dongsi.example.net, 100.101.102.103",
+    });
+  });
+  it("목록에 없는 서버는 서버가 알린 이름", () => {
+    expect(onAirRoute({ hosting: "server", serverName: "서버가 알린 이름", port: null }, undefined)).toEqual({
+      icon: "server",
+      text: "서버가 알린 이름",
+      title: "추가한 서버 · 서버가 알린 이름",
+    });
+  });
+});
+
+describe("공유 코드", () => {
+  it("비밀번호 방송이면 비밀번호가 들어 있다고 알린다", () => {
+    expect(shareCopiedText(false)).toBe("공유 코드를 복사했습니다");
+    expect(shareCopiedText(true)).toBe("공유 코드를 복사했습니다 (비밀번호 포함)");
   });
 });
 

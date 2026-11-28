@@ -321,21 +321,22 @@ export function buildFixtures(nowMs = Date.now()) {
     height: 1080,
     fps: 60,
     locked: true,
-    viewers: 2,
+    // 같은 이름이 둘이면 방송 화면이 번호로 구분한다.
+    viewers: [
+      { id: 41, name: "민수" },
+      { id: 57, name: "민수" },
+    ],
     // 시안: 위쪽 바 "12:34", 타일 "12분"
     startedAt: ago(12 * 60 + 34),
     videoError: null,
   };
   const inviteLive = (port, host) =>
     inviteCode({ a: [host + ":" + port], f: fpHome.full.replaceAll(":", "").slice(0, 43), b: settings.installId, n: "지우", p: "demo-pass" });
-  const inviteLiveNoPassword = (port, host) =>
-    inviteCode({ a: [host + ":" + port], f: fpHome.full.replaceAll(":", "").slice(0, 43), b: settings.installId, n: "지우" });
 
   /** b-live: 직접 호스팅, 포트 7884, UPnP 열림, Discord 소리 빼는 중 */
   const broadcastLive = {
     ...liveBase,
     invite: inviteLive(7884, "203.0.113.7"),
-    inviteWithoutPassword: inviteLiveNoPassword(7884, "203.0.113.7"),
     port: 7884,
     requestedPort: 7884,
     portFallback: false,
@@ -346,7 +347,6 @@ export function buildFixtures(nowMs = Date.now()) {
   const broadcastNotices = {
     ...liveBase,
     invite: inviteLive(7885, "100.64.12.7"),
-    inviteWithoutPassword: inviteLiveNoPassword(7885, "100.64.12.7"),
     port: 7885,
     requestedPort: 7884,
     portFallback: true,

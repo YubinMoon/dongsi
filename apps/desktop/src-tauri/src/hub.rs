@@ -1,7 +1,7 @@
 //! 서버 연결 관리: 서버마다 시그널링 연결 하나를 열어 두고 방송 목록을 받는다.
 //!
 //! - 키: 저장한 서버는 서버 ID, 로컬 감지로 찾은 서버는 `local-<지문>`, 내장 서버는 `host`.
-//! - 서버가 보내는 변화(방송 목록, 방송 종료, 시청자 수, 연결 끊김, 썸네일 번호)는 [`HubHost::emit`]으로 알린다.
+//! - 서버가 보내는 변화(방송 목록, 방송 종료, 시청자 목록, 연결 끊김, 썸네일 번호)는 [`HubHost::emit`]으로 알린다.
 //!   화면은 이벤트를 받으면 필요한 명령을 다시 불러 최신 상태를 가져온다.
 //! - 방송 목록 썸네일(D-076): 목록 항목에는 그림 번호만 오고, 그림은 화면이 원할 때 [`ServerConn::thumbnail`]이
 //!   서버에 요청한다(`GetThumbnail`). 받은 그림은 번호가 바뀔 때까지 연결마다 기억한다.
@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use dongsi_core::proto::{
-    BroadcastInfo, ClientMsg, ErrorCode, PROTOCOL_VERSION, ServerMsg, decode_thumbnail,
+    BroadcastInfo, ClientMsg, ErrorCode, PROTOCOL_VERSION, ServerMsg, ViewerInfo, decode_thumbnail,
 };
 use dongsi_core::{Fingerprint, InstallId, ServerAddr, ServerId};
 use dongsi_net::NetError;
@@ -65,12 +65,12 @@ pub enum HubEvent {
         key: String,
         broadcaster_id: String,
     },
-    /// 서버가 내 방송의 시청자 수를 알렸다(값은 [`ServerConn::viewer_count`]에도 있다). 서버는 방송 목록이 바뀔 때마다
-    /// 보내므로 같은 값이 반복해서 올 수 있다. 화면에는 `viewer-count` 이벤트로 알린다(입장·퇴장 알림음 판정).
+    /// 서버가 내 방송의 시청자 목록을 알렸다(값은 [`ServerConn::viewers`]에도 있다). 서버는 방송 목록이 바뀔 때마다
+    /// 보내므로 같은 값이 반복해서 올 수 있다. 화면에는 `viewers` 이벤트로 알린다(목록 갱신, 입장·퇴장 알림음 판정).
     /// 허브 시험(`tests/lan_broadcast.rs`)도 이 변화를 기다린다.
-    ViewerCount {
+    Viewers {
         key: String,
-        count: u32,
+        viewers: Vec<ViewerInfo>,
     },
     /// 연결이 닫혔다. 같은 연결에 대해 한 번만 온다.
     ServerClosed {
@@ -116,7 +116,8 @@ pub struct ServerConn {
     closed: Arc<AtomicBool>,
     /// 닫힌 이유(`ServerClosed`로 알린 것과 같은 값). `closed`를 올릴 때 같은 잠금 안에서 넣는다.
     close_reason: Arc<Mutex<Option<String>>>,
-    pub viewer_count: AtomicU32,
+    /// 내 방송의 시청자 목록(방송자일 때만 서버가 보낸다).
+    viewers: Mutex<Vec<ViewerInfo>>,
 }
 
 /// 닫힘을 한 번만 표시하고 이유를 남긴다. 이번 호출이 처음이면 true.
@@ -139,6 +140,29 @@ impl ServerConn {
 
     pub fn is_closed(&self) -> bool {
         self.closed.load(Ordering::Relaxed) || self.sender.is_closed()
+    }
+
+    /// 내 방송의 시청자 목록(들어온 순서).
+    pub fn viewers(&self) -> Vec<ViewerInfo> {
+        self.viewers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    /// 내 방송의 시청자 수.
+    pub fn viewer_count(&self) -> u32 {
+        let viewers = self.viewers.lock().unwrap_or_else(|e| e.into_inner());
+        u32::try_from(viewers.len()).unwrap_or(u32::MAX)
+    }
+
+    fn set_viewers(&self, viewers: Vec<ViewerInfo>) {
+        *self.viewers.lock().unwrap_or_else(|e| e.into_inner()) = viewers;
+    }
+
+    /// 방송을 끝내거나 새로 시작할 때 지난 시청자 목록을 비운다.
+    pub fn clear_viewers(&self) {
+        self.set_viewers(Vec::new());
     }
 
     /// 방송자의 썸네일(번호, base64 JPEG). 목록에 그림 번호가 없으면(아직 안 올림, 비밀번호 방송)
@@ -490,7 +514,7 @@ impl Hub {
             next_req: AtomicU32::new(0),
             closed: closed.clone(),
             close_reason: close_reason.clone(),
-            viewer_count: AtomicU32::new(0),
+            viewers: Mutex::new(Vec::new()),
         });
 
         // 그림이 있는 방송을 알린다(연결 전에 타일을 그린 화면이 그림을 받아 가게).
@@ -632,11 +656,11 @@ fn handle_server_msg(host: &dyn HubHost, sc: &ServerConn, msg: ServerMsg, reason
                 broadcaster_id: broadcaster.to_string(),
             });
         }
-        ServerMsg::ViewerCount { count } => {
-            sc.viewer_count.store(count, Ordering::Relaxed);
-            host.emit(HubEvent::ViewerCount {
+        ServerMsg::Viewers { viewers } => {
+            sc.set_viewers(viewers.clone());
+            host.emit(HubEvent::Viewers {
                 key: key.into(),
-                count,
+                viewers,
             });
         }
         ServerMsg::Closing { reason: r } => *reason = r,
@@ -682,9 +706,9 @@ struct ThumbnailEvent<'a> {
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ViewerCountEvent<'a> {
+struct ViewersEvent<'a> {
     key: &'a str,
-    count: u32,
+    viewers: &'a [ViewerInfo],
 }
 
 /// 앱의 상태 저장소를 읽고 Tauri 이벤트로 알리는 [`HubHost`].
@@ -727,8 +751,8 @@ impl HubHost for TauriHubHost {
                     broadcaster_id,
                 },
             ),
-            HubEvent::ViewerCount { key, count } => {
-                app.emit("viewer-count", ViewerCountEvent { key, count: *count })
+            HubEvent::Viewers { key, viewers } => {
+                app.emit("viewers", ViewersEvent { key, viewers })
             }
             HubEvent::ServerClosed { key, reason } => {
                 app.emit("server-closed", ClosedEvent { key, reason })

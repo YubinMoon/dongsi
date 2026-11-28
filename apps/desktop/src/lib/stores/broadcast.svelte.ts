@@ -1,7 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { api } from "$lib/api";
 import { playViewerChime } from "$lib/chime";
-import type { BroadcastStatus, ViewerCountEvent } from "$lib/types";
+import type { BroadcastStatus, ViewersEvent } from "$lib/types";
 import { initialChimeState, observeViewers, settleViewers } from "$lib/viewerChime";
 import { isPopoutWindow } from "$lib/watch";
 
@@ -40,17 +40,17 @@ function trackChimeBroadcast(status: BroadcastStatus | null) {
   if (chimeTimer !== null) clearTimeout(chimeTimer);
   chimeTimer = null;
   chime = initialChimeState();
-  // 방송 시작 직후의 `viewer-count`는 상태보다 먼저 와서 버려질 수 있어, 기준값을 여기서 잡는다.
-  if (status) chime = observeViewers(chime, status.viewers, Date.now());
+  // 방송 시작 직후의 `viewers`는 상태보다 먼저 와서 버려질 수 있어, 기준값을 여기서 잡는다.
+  if (status) chime = observeViewers(chime, status.viewers.length, Date.now());
 }
 
-function onViewerCount({ key, count }: ViewerCountEvent) {
+function onViewers({ key, viewers }: ViewersEvent) {
   const status = onAir.status;
   if (!status || status.key !== key) return;
-  // 방송 화면의 숫자는 다음 폴링을 기다리지 않고 바로 고친다.
-  status.viewers = count;
+  // 방송 화면의 시청자 목록·수는 다음 폴링을 기다리지 않고 바로 고친다.
+  status.viewers = viewers;
   const now = Date.now();
-  chime = observeViewers(chime, count, now);
+  chime = observeViewers(chime, viewers.length, now);
   if (chime.windowEnd === null || chimeTimer !== null) return;
   chimeTimer = setTimeout(() => {
     chimeTimer = null;
@@ -75,7 +75,7 @@ export async function refreshBroadcastStatus(): Promise<void> {
   }
 }
 
-/** 앱 시작 때 한 번: 상태를 읽고 `broadcast-stopped`·`viewer-count` 이벤트를 듣는다. */
+/** 앱 시작 때 한 번: 상태를 읽고 `broadcast-stopped`·`viewers` 이벤트를 듣는다. */
 export async function initBroadcastState(): Promise<void> {
   if (inited) return;
   inited = true;
@@ -83,7 +83,7 @@ export async function initBroadcastState(): Promise<void> {
     await listen("broadcast-stopped", () => setBroadcastStatus(null));
     // 이벤트는 모든 창에 간다. 알림음이 두 번 나지 않게 분리 시청 창은 듣지 않는다.
     if (!isPopoutWindow()) {
-      await listen<ViewerCountEvent>("viewer-count", (e) => onViewerCount(e.payload));
+      await listen<ViewersEvent>("viewers", (e) => onViewers(e.payload));
     }
   } catch (e) {
     // Tauri 밖(브라우저에서 화면만 볼 때)에서는 이벤트를 들을 수 없다.

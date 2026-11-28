@@ -78,7 +78,7 @@ export async function run(ctx) {
       const page = await A.p();
       await waitUntil(async () => (await bodyText(page)).includes("시청자 1명"), { timeout: 10000, desc: "시청자 1명" });
       const st = await A.invoke("broadcast_status");
-      rec.check("broadcast_status.viewers === 1", st.viewers === 1, st.viewers);
+      rec.check("broadcast_status.viewers가 한 명(표시 이름 있음)", st.viewers.length === 1 && st.viewers[0].name.length > 0, JSON.stringify(st.viewers));
       rec.check("방송 중 화면 글자가 '시청자 1명'", (await bodyText(page)).includes("시청자 1명"));
     }, opts(["a4"]));
 

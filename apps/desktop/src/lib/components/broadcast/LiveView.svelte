@@ -2,9 +2,10 @@
   import Icon from "../Icon.svelte";
   import LiveQualityPanel from "./LiveQualityPanel.svelte";
   import LookPanel from "./LookPanel.svelte";
-  import SharePanel from "./SharePanel.svelte";
   import StatusPanel from "./StatusPanel.svelte";
+  import ViewerPanel from "./ViewerPanel.svelte";
   import { api, errorMessage } from "$lib/api";
+  import { shareCopiedText } from "$lib/broadcast";
   import { formatClock, secondsSince } from "$lib/format";
   import { onAir, setBroadcastStatus } from "$lib/stores/broadcast.svelte";
   import { toast } from "$lib/toast.svelte";
@@ -13,6 +14,15 @@
   let { status }: { status: BroadcastStatus } = $props();
 
   let busy = $state(false);
+
+  async function copyShareCode() {
+    try {
+      await navigator.clipboard.writeText(status.invite);
+      toast(shareCopiedText(status.locked), "success");
+    } catch {
+      toast("공유 코드를 복사하지 못했습니다", "error");
+    }
+  }
 
   async function stop() {
     busy = true;
@@ -32,13 +42,16 @@
   <div class="head">
     <h1><span class="dot" aria-hidden="true"></span>방송 중</h1>
     <span class="clock mono">{formatClock(secondsSince(status.startedAt, onAir.now))}</span>
-    <span class="viewers"><Icon name="eye" size={16} />시청자 {status.viewers}명</span>
+    <span class="viewers"><Icon name="eye" size={16} />시청자 {status.viewers.length}명</span>
     {#if status.locked}
       <span class="badge lock"><Icon name="lock" size={12} />비밀번호 걸림</span>
     {/if}
     <span class="spacer"></span>
     <!-- 내 방송 미리 보기(시청 화면)는 두지 않는다: 이 PC에서 소리를 틀면 에코가 쌓인다(D-065). -->
     <div class="actions">
+      <button type="button" class="btn primary" onclick={copyShareCode}>
+        <Icon name="copy" size={15} />공유 코드 복사
+      </button>
       <button type="button" class="btn danger-soft" onclick={stop} disabled={busy}>
         <Icon name="square" size={15} />방송 끝내기
       </button>
@@ -46,8 +59,8 @@
   </div>
 
   <div class="row">
-    <LookPanel {status} style="flex: 1 1 340px" />
-    <SharePanel {status} style="flex: 1.5 1 420px" />
+    <LookPanel {status} style="flex: 1.5 1 420px" />
+    <ViewerPanel {status} style="flex: 1 1 280px" />
   </div>
   <div class="row">
     <LiveQualityPanel {status} style="flex: 1 1 420px" />
