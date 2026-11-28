@@ -188,6 +188,29 @@ export function createScenarios(fx = buildFixtures()) {
     ],
   };
 
+  /** 탭이 넘칠 때 + 단추는 탭의 가로 스크롤 밖, 탭 목록 오른쪽에 그대로 보여야 한다. */
+  const addButtonPinned = {
+    eval: `(() => {
+      const add = document.querySelector('header nav button[aria-label="서버 추가"]');
+      const strip = add.previousElementSibling;
+      const fail = (why) => {
+        throw new Error("+ 단추: " + why);
+      };
+      if (!strip || strip.scrollWidth <= strip.clientWidth) fail("탭만 스크롤되는 칸이 넘치지 않음");
+      const check = () => {
+        const r = add.getBoundingClientRect();
+        if (!add.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) fail("보이지 않음");
+        const gap = r.x - strip.getBoundingClientRect().right;
+        if (gap < 0 || gap > 8 || r.right > innerWidth) fail("탭 목록 오른쪽 끝이 아님: 간격 " + gap);
+        return r.x;
+      };
+      const start = check();
+      strip.scrollLeft = strip.scrollWidth;
+      if (strip.scrollLeft === 0 || check() !== start) fail("탭을 스크롤하면 움직임");
+      strip.scrollLeft = 0;
+    })()`,
+  };
+
   const openAddServer = [
     { click: { role: "button", name: "서버 추가" } },
     {
@@ -341,6 +364,7 @@ export function createScenarios(fx = buildFixtures()) {
       note: "b-tabs를 좁은 창(760px)에서: 탭이 넘치면 가로 스크롤",
       viewport: { width: 760, height: 560 },
       ...mixedTabs,
+      steps: [...mixedTabs.steps, addButtonPinned],
     }),
     s("b-first-run", {
       note: "서버 0개(탭 없음), 방송 중 없음(찾는 중…)",
@@ -745,9 +769,10 @@ export function createScenarios(fx = buildFixtures()) {
       steps: [...homeReady, { waitFor: { role: "button", name: "업데이트 0.2.0" } }, { wait: 200 }, topBarOneRow],
     }),
     s("b-update-narrow", {
-      note: "창 최소 너비 800에서 위쪽 바가 가장 붐빌 때: 이름이 긴 서버로 10시간째 방송 중, 설치를 기다리는 업데이트 단추. 한 줄이어야 한다.",
+      note: "창 최소 너비 800에서 위쪽 바가 가장 붐빌 때: 탭 여럿, 이름이 긴 서버로 10시간째 방송 중, 설치를 기다리는 업데이트 단추. 한 줄이고 + 단추가 보여야 한다.",
       viewport: { width: 800, height: 560 },
       mock: {
+        ...mixedTabs.mock,
         broadcast_status: {
           ...fx.broadcastLive,
           hosting: "server",
@@ -760,7 +785,14 @@ export function createScenarios(fx = buildFixtures()) {
         },
         update_status: { phase: "ready", version: "10.20.30" },
       },
-      steps: [...homeReady, { waitFor: { role: "button", name: "설치하고 다시 시작" } }, { wait: 200 }, topBarOneRow],
+      steps: [
+        ...homeReady,
+        { waitFor: tabIn(club, "fingerprint") },
+        { waitFor: { role: "button", name: "설치하고 다시 시작" } },
+        { wait: 200 },
+        topBarOneRow,
+        addButtonPinned,
+      ],
     }),
     s("b-update-confirm", {
       note: "방송 중에 업데이트를 누름: 다시 시작하면 끊긴다는 확인",
