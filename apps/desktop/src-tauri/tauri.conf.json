@@ -29,6 +29,16 @@
       "csp": null
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEU3NEUwQ0FDRUVDNzI4NEYKUldSUEtNZnVyQXhPNTN5Vi8vTHR2ckFHZXEzY2VzdmhoQ1lIZ0JLUHRnelYrNTNOZW5yTmFZMGcK",
+      "endpoints": ["https://github.com/YubinMoon/dongsi/releases/latest/download/latest.json"],
+      "requireSignedVersion": true,
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  },
   "bundle": {
     "active": false,
     "targets": [

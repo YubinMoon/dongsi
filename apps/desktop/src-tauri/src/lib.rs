@@ -20,6 +20,7 @@ mod sample;
 pub mod session;
 pub mod splash;
 pub mod store;
+pub mod update;
 pub mod viewing;
 
 use std::sync::Arc;
@@ -111,6 +112,8 @@ pub fn run() {
     splash::show();
 
     tauri::Builder::default()
+        // 새 버전 확인·설치(update.rs). 화면에는 이 플러그인의 명령 권한을 주지 않는다(capabilities).
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             let paths = AppPaths::new(
                 &app.path().app_data_dir()?,
@@ -140,7 +143,9 @@ pub fn run() {
                 discord::register_launch_command();
             }
             app.manage(dev_probe::ToneProbeState::default());
+            app.manage(update::Updates::default());
             create_main_window(app.handle(), &paths)?;
+            update::start(app.handle(), env.update_endpoint.clone());
             // 프런트엔드가 app_ready를 부르지 못해도(스크립트 오류 등) 메인 창은 보이게 한다.
             let handle = app.handle().clone();
             std::thread::spawn(move || {
@@ -188,6 +193,9 @@ pub fn run() {
             broadcast::switch_broadcast_source,
             broadcast::set_broadcast_audio_boost,
             broadcast::stop_broadcast,
+            update::update_status,
+            update::install_update,
+            update::open_release_page,
         ])
         .build(tauri::generate_context!())
         .expect("앱을 실행하지 못했습니다")

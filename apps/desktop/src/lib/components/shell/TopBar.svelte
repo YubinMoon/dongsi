@@ -14,6 +14,7 @@
   import RemoveServerDialog from "../RemoveServerDialog.svelte";
   import RenameServerDialog from "../RenameServerDialog.svelte";
   import OnAirRoute from "./OnAirRoute.svelte";
+  import UpdateButton from "./UpdateButton.svelte";
 
   const routeId = $derived(page.route.id);
   /** 지금 보는 서버 화면의 서버 ID */
@@ -21,7 +22,8 @@
   // 탭 = 저장한 서버 전부(D-073). 연결 안 된 서버도 흐리게 남고 상태를 점·아이콘으로 보인다.
   const tabs = $derived(computeTabs(serverStore.list, conn, activeId));
 
-  let nav: HTMLElement | undefined = $state();
+  /** 가로로 스크롤하는 탭 목록 */
+  let strip: HTMLElement | undefined = $state();
   /** 탭마다의 ⋯ 메뉴(오른쪽 클릭으로 열 때 쓴다) */
   const menus: Record<string, ReturnType<typeof Menu> | undefined> = {};
   let renameOpen = $state(false);
@@ -67,9 +69,9 @@
   // 탭이 많아 가로로 넘치면 지금 보는 서버의 탭이 보이게 스크롤한다.
   $effect(() => {
     const id = activeId;
-    if (!id || !nav) return;
+    if (!id || !strip) return;
     void tick().then(() => {
-      nav?.querySelector(`[data-server-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      strip?.querySelector(`[data-server-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
     });
   });
   const onHome = $derived(routeId === "/");
@@ -84,45 +86,47 @@
     dongsi
   </a>
 
-  <nav aria-label="서버" bind:this={nav}>
-    <a class="tab home" class:active={onHome} href="#/" aria-current={onHome ? "page" : undefined}>홈</a>
-    {#each tabs as tab (tab.id)}
-      {@const kind = tab.status.kind}
-      <span
-        class="tab server"
-        class:active={tab.active}
-        class:dim={kind !== "connected"}
-        data-server-id={tab.id}
-        data-status={kind}
-      >
-        <a
-          class="name"
-          href="#/server/{tab.id}"
-          aria-current={tab.active ? "page" : undefined}
-          title={tab.tooltip ?? undefined}
-          oncontextmenu={(e) => onContextMenu(e, tab.id)}
+  <nav aria-label="서버">
+    <div class="strip" bind:this={strip}>
+      <a class="tab home" class:active={onHome} href="#/" aria-current={onHome ? "page" : undefined}>홈</a>
+      {#each tabs as tab (tab.id)}
+        {@const kind = tab.status.kind}
+        <span
+          class="tab server"
+          class:active={tab.active}
+          class:dim={kind !== "connected"}
+          data-server-id={tab.id}
+          data-status={kind}
         >
-          {#if kind === "connecting"}
-            <span class="spin" aria-hidden="true"></span>
-          {:else if kind === "fingerprint" || kind === "version"}
-            <span class="warn" aria-hidden="true"><Icon name="alert" size={13} strokeWidth={2} /></span>
-          {:else if kind === "failed"}
-            <span class="state-dot red" aria-hidden="true"></span>
-          {:else if kind === "offline" || kind === "closed"}
-            <span class="state-dot gray" aria-hidden="true"></span>
-          {/if}
-          <span class="label">{tab.name}</span>
-          {#if tab.statusText}<span class="sr-only">({tab.statusText})</span>{/if}
-        </a>
-        <Menu
-          bind:this={menus[tab.id]}
-          label="'{tab.name}' 서버 메뉴"
-          size="xs"
-          align="start"
-          items={menuItems(tab.id, tab.status)}
-        />
-      </span>
-    {/each}
+          <a
+            class="name"
+            href="#/server/{tab.id}"
+            aria-current={tab.active ? "page" : undefined}
+            title={tab.tooltip ?? undefined}
+            oncontextmenu={(e) => onContextMenu(e, tab.id)}
+          >
+            {#if kind === "connecting"}
+              <span class="spin" aria-hidden="true"></span>
+            {:else if kind === "fingerprint" || kind === "version"}
+              <span class="warn" aria-hidden="true"><Icon name="alert" size={13} strokeWidth={2} /></span>
+            {:else if kind === "failed"}
+              <span class="state-dot red" aria-hidden="true"></span>
+            {:else if kind === "offline" || kind === "closed"}
+              <span class="state-dot gray" aria-hidden="true"></span>
+            {/if}
+            <span class="label">{tab.name}</span>
+            {#if tab.statusText}<span class="sr-only">({tab.statusText})</span>{/if}
+          </a>
+          <Menu
+            bind:this={menus[tab.id]}
+            label="'{tab.name}' 서버 메뉴"
+            size="xs"
+            align="start"
+            items={menuItems(tab.id, tab.status)}
+          />
+        </span>
+      {/each}
+    </div>
     <button type="button" class="icon-btn sm add" aria-label="서버 추가" onclick={openAddServer}>
       <Icon name="plus" />
     </button>
@@ -140,6 +144,7 @@
         <span class="dot" aria-hidden="true"></span>방송 시작
       </a>
     {/if}
+    <UpdateButton />
     <a class="icon-btn" href="#/settings" aria-label="설정" aria-current={onSettings ? "page" : undefined}>
       <Icon name="gear" size={17} />
     </a>
@@ -171,7 +176,16 @@
   }
 
   nav {
-    flex: 1 1 320px;
+    /* 가장 좁은 창(800px)에서 오른쪽에 송출 방식·방송 중·업데이트가 모두 있어도 한 줄이게, 탭 칸이 줄어 가로로 스크롤한다. */
+    flex: 1 1 160px;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  /* 탭만 스크롤한다. + 단추는 이 칸 밖, 바로 오른쪽에 늘 보인다. */
+  .strip {
     min-width: 0;
     display: flex;
     align-items: center;

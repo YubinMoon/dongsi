@@ -135,6 +135,14 @@ impl Broadcaster {
         remove()
     }
 
+    /// 방송 중이거나 시작하는 중인가.
+    pub fn is_broadcasting(&self) -> bool {
+        self.busy_key
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_some()
+    }
+
     pub(crate) fn set_busy(&self, key: Option<String>) {
         *self.busy_key.lock().unwrap_or_else(|e| e.into_inner()) = key;
     }
@@ -1322,12 +1330,15 @@ async fn stop_active(broadcaster: &Broadcaster, hub: &Hub) {
 
 /// 앱을 닫을 때 방송을 정리한다(UPnP 매핑 제거 등).
 pub fn shutdown_on_exit(app: &AppHandle) {
-    let app = app.clone();
-    tauri::async_runtime::block_on(async move {
-        let broadcaster = app.state::<Broadcaster>();
-        let hub = app.state::<Hub>();
-        let _ = tokio::time::timeout(Duration::from_secs(3), stop_active(&broadcaster, &hub)).await;
-    });
+    tauri::async_runtime::block_on(stop_before_exit(app));
+}
+
+/// 프로세스가 끝나기 전에 방송을 정리한다(최대 3초). 업데이트 설치(`update.rs`)는 종료 이벤트 없이 프로세스를 끝내므로
+/// 직접 부른다.
+pub async fn stop_before_exit(app: &AppHandle) {
+    let broadcaster = app.state::<Broadcaster>();
+    let hub = app.state::<Hub>();
+    let _ = tokio::time::timeout(Duration::from_secs(3), stop_active(&broadcaster, &hub)).await;
 }
 
 #[cfg(test)]

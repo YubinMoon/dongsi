@@ -89,6 +89,8 @@ function baseTable(fx, { connected }) {
     video_encoder: fx.videoEncoder,
     stop_watch: null,
     request_keyframe: null,
+    // 새 버전 확인(update.rs). 기본은 새 버전 없음(위쪽 바에 업데이트 단추가 없다).
+    update_status: { phase: "idle" },
   };
 }
 
@@ -131,6 +133,14 @@ export function createScenarios(fx = buildFixtures()) {
 
   /** 홈 화면이 떴는지: 우리집 서버 탭과 "방송 중"의 같은 네트워크 타일 */
   const homeReady = [{ waitFor: tab(home) }, { waitFor: { text: "준호" } }];
+  /** 위쪽 바가 두 줄로 접히거나 창 너비를 넘으면 실패한다. */
+  const topBarOneRow = {
+    eval: `(() => {
+      const bar = document.querySelector("header");
+      const width = document.documentElement.scrollWidth;
+      if (bar.offsetHeight > 60 || width > innerWidth) throw new Error("위쪽 바가 넘침: 높이 " + bar.offsetHeight + ", 너비 " + width);
+    })()`,
+  };
 
   const fingerprintError = (stored, actual, storedShort, actualShort) => ({
     message:
@@ -181,6 +191,29 @@ export function createScenarios(fx = buildFixtures()) {
       { waitFor: tabIn(study, "failed") },
       { waitFor: tabIn(minsu, "connecting") },
     ],
+  };
+
+  /** 탭이 넘칠 때 + 단추는 탭의 가로 스크롤 밖, 탭 목록 오른쪽에 그대로 보여야 한다. */
+  const addButtonPinned = {
+    eval: `(() => {
+      const add = document.querySelector('header nav button[aria-label="서버 추가"]');
+      const strip = add.previousElementSibling;
+      const fail = (why) => {
+        throw new Error("+ 단추: " + why);
+      };
+      if (!strip || strip.scrollWidth <= strip.clientWidth) fail("탭만 스크롤되는 칸이 넘치지 않음");
+      const check = () => {
+        const r = add.getBoundingClientRect();
+        if (!add.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) fail("보이지 않음");
+        const gap = r.x - strip.getBoundingClientRect().right;
+        if (gap < 0 || gap > 8 || r.right > innerWidth) fail("탭 목록 오른쪽 끝이 아님: 간격 " + gap);
+        return r.x;
+      };
+      const start = check();
+      strip.scrollLeft = strip.scrollWidth;
+      if (strip.scrollLeft === 0 || check() !== start) fail("탭을 스크롤하면 움직임");
+      strip.scrollLeft = 0;
+    })()`,
   };
 
   const openAddServer = [
@@ -355,6 +388,7 @@ export function createScenarios(fx = buildFixtures()) {
       note: "b-tabs를 좁은 창(760px)에서: 탭이 넘치면 가로 스크롤",
       viewport: { width: 760, height: 560 },
       ...mixedTabs,
+      steps: [...mixedTabs.steps, addButtonPinned],
     }),
     s("b-first-run", {
       note: "서버 0개(탭 없음), 방송 중 없음(찾는 중…)",
@@ -846,6 +880,81 @@ export function createScenarios(fx = buildFixtures()) {
       hash: "#/broadcast",
       mock: { broadcast_status: fx.broadcastNotices },
       steps: [{ waitFor: { text: "공유 코드 복사" } }, { wait: 300 }],
+    }),
+    s("b-update-available", {
+      note: "새 버전 있음: 위쪽 바에 강조한 업데이트 단추(창 최소 너비 800, 방송 중)",
+      viewport: { width: 800, height: 560 },
+      mock: {
+        broadcast_status: fx.broadcastLive,
+        update_status: { phase: "available", version: "0.2.0", delivery: "install" },
+      },
+      steps: [...homeReady, { waitFor: { role: "button", name: "업데이트 0.2.0" } }, { wait: 200 }, topBarOneRow],
+    }),
+    s("b-update-narrow", {
+      note: "창 최소 너비 800에서 위쪽 바가 가장 붐빌 때: 탭 여럿, 이름이 긴 서버로 10시간째 방송 중, 설치를 기다리는 업데이트 단추. 한 줄이고 + 단추가 보여야 한다.",
+      viewport: { width: 800, height: 560 },
+      mock: {
+        ...mixedTabs.mock,
+        broadcast_status: {
+          ...fx.broadcastLive,
+          hosting: "server",
+          key: "unsaved",
+          serverName: "이름이 아주 아주 긴 우리 동아리 방송 서버",
+          startedAt: fx.broadcastLive.startedAt - 36_000,
+          port: null,
+          requestedPort: null,
+          upnp: null,
+        },
+        update_status: { phase: "ready", version: "10.20.30" },
+      },
+      steps: [
+        ...homeReady,
+        { waitFor: tabIn(club, "fingerprint") },
+        { waitFor: { role: "button", name: "설치하고 다시 시작" } },
+        { wait: 200 },
+        topBarOneRow,
+        addButtonPinned,
+      ],
+    }),
+    s("b-update-confirm", {
+      note: "방송 중에 업데이트를 누름: 다시 시작하면 끊긴다는 확인",
+      mock: {
+        broadcast_status: fx.broadcastLive,
+        update_status: { phase: "available", version: "0.2.0", delivery: "install" },
+        install_update: fn((args) => (args.acknowledged === "broadcast" ? null : "broadcast")),
+      },
+      steps: [
+        ...homeReady,
+        { click: { role: "button", name: "업데이트 0.2.0" } },
+        { waitFor: { text: "앱이 다시 시작되어 방송이 끊깁니다." } },
+        { wait: 200 },
+      ],
+    }),
+    s("b-update-downloading", {
+      note: "업데이트를 누른 뒤: 내려받는 중 42%",
+      mock: {
+        update_status: { phase: "available", version: "0.2.0", delivery: "install" },
+        install_update: fn((_args, ctx) => {
+          ctx.emit("update-status", { phase: "downloading", version: "0.2.0", percent: 42 });
+          return null;
+        }),
+      },
+      steps: [
+        ...homeReady,
+        { click: { role: "button", name: "업데이트 0.2.0" } },
+        { waitFor: { role: "button", name: "내려받는 중 42%" } },
+        { wait: 200 },
+      ],
+    }),
+    s("b-update-failed", {
+      note: "업데이트 실패 대화 상자: 서명이 맞지 않음, 조언(Tip)과 릴리스 페이지·다시 시도",
+      mock: { update_status: { phase: "failed", version: "0.2.0", reason: "verify" } },
+      steps: [
+        ...homeReady,
+        { click: { role: "button", name: "업데이트 실패" } },
+        { waitFor: { text: "내려받은 파일의 서명이 맞지 않아 설치하지 않았습니다." } },
+        { wait: 200 },
+      ],
     }),
   ];
 }

@@ -75,11 +75,23 @@ Rust 빌드는 이 폴더를 `FFMPEG_DIR`(또는 `third_party/ffmpeg` 정션, AG
 
 릴리스·태그는 사용자가 요청할 때만 만든다. 0.1.0부터 클라이언트는 **설치 파일**(NSIS), 서버는 **Docker 이미지**(GHCR)로 배포한다. 포터블 zip은 지금 릴리스에 올리지 않는다(만들 수는 있다).
 
+### 업데이트 서명 키
+
+설치한 앱은 `https://github.com/YubinMoon/dongsi/releases/latest/download/latest.json`으로 새 버전을 확인하고, `tauri.conf.json`의 공개 키(`plugins.updater.pubkey`)로 서명이 맞는 설치 파일만 설치한다(`apps/desktop/src-tauri/src/update.rs`).
+
+- **키 위치**: 릴리스를 만드는 PC의 `%USERPROFILE%\.tauri\dongsi.key`(개인 키)와 `dongsi.key.pub`(공개 키, 내용이 `pubkey`와 같다). 설치 파일 스크립트(아래 5번)가 이 개인 키를 기본으로 쓴다.
+- **암호가 없다.** 서명할 때 묻지 않는 대신 개인 키 파일을 가진 사람은 누구나 업데이트에 서명할 수 있다. 저장소에 넣지 않고, 메신저·메일 등으로 보내지 않는다.
+- **백업은 릴리스하는 사람의 몫이다.** 개인 키 파일을 이 PC 밖의 안전한 곳(비밀번호 관리자 등)에 보관한다. 잃으면 이미 설치한 앱은 자동 업데이트를 받을 수 없다(새 키로 만든 설치 파일을 사용자가 직접 받아 설치해야 한다).
+- 키를 잃었거나 새어 나갔을 때만 새로 만든다(`apps/desktop`에서, PowerShell): `npx tauri signer generate --ci -w "$env:USERPROFILE\.tauri\dongsi.key"`(`--ci`: 암호 없음. 남아 있는 파일을 덮어쓰려면 `-f`). 새 `dongsi.key.pub`의 내용(한 줄)을 `pubkey`에 넣어 커밋하고 백업한다.
+- 포터블 폴더(와 `pubkey`가 비어 있는 빌드)는 업데이트 단추가 릴리스 페이지를 열기만 한다.
+- 자동 업데이트가 없는 버전(0.1.x)을 쓰는 사람은 새 설치 파일을 한 번 직접 받아 설치해야 한다.
+
 1. **FFmpeg 빌드**: `bash scripts/ffmpeg/build.sh …`로 결과 폴더(`<FFmpeg 폴더>`)를 만든다. `licenses/components.json`과 `source/`의 소스 묶음·`.sha256`이 있는지 본다.
 2. **버전 올리기**: 워크스페이스 `Cargo.toml`의 `[workspace.package] version`, `apps/desktop/src-tauri/tauri.conf.json`의 `version`, `apps/desktop/package.json`의 `version`을 같이 올린다(`Cargo.lock`도 바뀐다).
 3. **시험**: `FFMPEG_DIR=<FFmpeg 폴더>`로 전체 시험 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test-full.ps1`(`cargo fmt --all --check`, `cargo clippy --workspace --all-targets --features full-tests`, `cargo test-full`, `apps/desktop`의 `npm run check`, `npm test`, `npm run build`, `npm run shots`. AGENTS.md "시험"). 서버 이미지는 4번의 E2E로 시험한다.
 4. **고지 다시 생성**: `node scripts/licenses/generate.mjs --ffmpeg <FFmpeg 폴더>` → `THIRD_PARTY_NOTICES.md`를 커밋한다(`--check`로 최신인지 본다). 이미지와 설치 파일이 이 파일을 담으므로 둘을 만들기 전에 한다.
-5. **설치 파일**: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package-installer.ps1 -FfmpegDir <FFmpeg 폴더>` → `dist\dongsi-<버전>-windows-x64-setup.exe`와 `.sha256`. `LIBCLANG_PATH`에 LLVM bin을 주면 exe·DLL의 DLL 요구도 점검한다.
+5. **설치 파일**: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package-installer.ps1 -FfmpegDir <FFmpeg 폴더>` → `dist\dongsi-<버전>-windows-x64-setup.exe`와 `.sha256`, `dist\latest.json`. `LIBCLANG_PATH`에 LLVM bin을 주면 exe·DLL의 DLL 요구도 점검한다.
+   - 개인 키는 `-SigningKey`, 환경 변수 `TAURI_SIGNING_PRIVATE_KEY`, `%USERPROFILE%\.tauri\dongsi.key` 순서로 찾는다. 암호는 묻지 않는다(암호가 있는 키를 쓰면 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`로 준다). 스크립트는 서명한 키가 `pubkey`와 짝인지, 서명에 버전이 들었는지 확인한다. `-Unsigned`는 설치 파일만 만드는 시험용이고 릴리스에 올리지 않는다.
    - `tauri.conf.json`은 `bundle.active = false`라서 `npm run tauri build`만으로는 설치 파일이 만들어지지 않는다(FFmpeg DLL이 빠진 설치 파일을 막는다). 스크립트가 `--config`로 `bundle.resources`(DLL·라이선스 파일)와 `active = true`를 덧붙인다.
    - 설치는 사용자별(`installMode: currentUser`, 관리자 권한 없음, 기본 `%LOCALAPPDATA%\dongsi`)이다. 코드 서명이 없어 SmartScreen 경고가 뜬다.
    - 시작 메뉴 바로 가기 이름은 `동시`다(윈도우 검색에 "동시"로 나오게). Tauri는 `dongsi.lnk`를 만들므로 설치 프로그램 hook(`apps/desktop/src-tauri/windows/installer-hooks.nsh`, UTF-8 BOM)이 설치 뒤 이름을 바꾸고 제거 때 지운다. 바탕 화면 바로 가기는 `dongsi.lnk` 그대로다.
@@ -109,16 +121,18 @@ Rust 빌드는 이 폴더를 `FFMPEG_DIR`(또는 `third_party/ffmpeg` 정션, AG
    gh api users/<사용자>/packages/container/dongsi-server --jq .visibility      # public
    DOCKER_CONFIG=$(mktemp -d) docker pull ghcr.io/yubinmoon/dongsi-server:<버전>   # 로그인 정보 없이 받아진다
    ```
-8. **GitHub 릴리스**(`gh`): 태그를 만들고 릴리스에 다음을 첨부한다 — 설치 파일과 `.sha256`, **FFmpeg 소스 묶음**(`<FFmpeg 폴더>\source\dongsi-ffmpeg-lgpl-<버전>-<빌드 id>-src.tar`)과 그 `.sha256`. 예:
+8. **GitHub 릴리스**(`gh`): 태그를 만들고 릴리스에 다음을 첨부한다 — 설치 파일과 `.sha256`, **`latest.json`**(같은 실행에서 만든 것), **FFmpeg 소스 묶음**(`<FFmpeg 폴더>\source\dongsi-ffmpeg-lgpl-<버전>-<빌드 id>-src.tar`)과 그 `.sha256`. 예:
    ```text
    gh release create v<버전> --title "dongsi <버전>" --notes-file <릴리스 노트> ^
      dist\dongsi-<버전>-windows-x64-setup.exe ^
      dist\dongsi-<버전>-windows-x64-setup.exe.sha256 ^
+     dist\latest.json ^
      <FFmpeg 폴더>\source\dongsi-ffmpeg-lgpl-<버전>-<빌드 id>-src.tar ^
      <FFmpeg 폴더>\source\dongsi-ffmpeg-lgpl-<버전>-<빌드 id>-src.tar.sha256
    ```
    소스 묶음 파일 이름과 SHA-256은 `THIRD_PARTY_NOTICES.md`, `README.txt`, `components.json`에 적힌 것과 같아야 한다(같은 빌드 결과로 만든 것).
-9. 릴리스 페이지에서 첨부 파일이 모두 내려받아지는지, 해시가 맞는지, 로그인하지 않은 상태(다른 PC나 빈 `DOCKER_CONFIG`)에서 `docker pull`이 되는지 확인한다.
+   - 앱은 GitHub의 **Latest** 릴리스에 있는 `latest.json`만 본다. draft·pre-release는 Latest가 아니라서 알리지 않는다. 태그는 `v<버전>`이어야 한다(`latest.json`의 내려받기 주소). 이전 줄의 패치 릴리스(더 높은 버전이 이미 있을 때)는 `--latest=false`를 준다. Latest 릴리스에 `latest.json`이 없으면 앱은 새 버전을 알 수 없다.
+9. 릴리스 페이지에서 첨부 파일이 모두 내려받아지는지, 해시가 맞는지, `curl -L https://github.com/YubinMoon/dongsi/releases/latest/download/latest.json`의 `version`이 새 버전인지, 이전 버전 앱의 업데이트 단추가 새 버전을 설치하고 다시 시작하는지, 로그인하지 않은 상태(다른 PC나 빈 `DOCKER_CONFIG`)에서 `docker pull`이 되는지 확인한다.
 
 포터블 폴더가 필요하면 `scripts\package-portable.ps1 -FfmpegDir <FFmpeg 폴더>` → `dist\dongsi-<버전>-windows-x64-portable\`와 `.zip`(테스트 패턴 방송 확인용 `-Debug`는 배포하지 않는다). 올린다면 같은 빌드의 소스 묶음과 같은 릴리스에 둔다.
 
@@ -154,6 +168,6 @@ docker pull ghcr.io/yubinmoon/dongsi-server:<버전>
 
 ## 7. 보류·미결
 
-- 코드 서명, 자동 업데이트는 아직 없다(plan.md 6단계).
+- Windows 코드 서명은 아직 없다. 자동 업데이트의 서명(5절)은 업데이트 파일이 바뀌지 않았는지 확인하는 것이고 SmartScreen 경고를 없애지 않는다.
 - H.264 특허 사용료(1절, FFmpeg DLL의 H.264 관련 코드)는 상업 배포를 하게 되면 다시 본다(미검증).
 - 서버 이미지의 기반 `debian:trixie-slim`에는 GPL 등 Debian 패키지가 들어 있다. 패키지별 라이선스는 이미지 안의 `/usr/share/doc/*/copyright`에 있고 소스는 Debian 저장소(snapshot.debian.org)에 있다. 기반 이미지를 그대로 재배포할 때 따로 소스를 첨부해야 하는지는 **미검증**이다(지금은 하지 않는다).

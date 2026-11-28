@@ -1,9 +1,11 @@
-//! 앱이 쓰는 폴더와 시험용 환경 변수(`DONGSI_PROFILE`, `DONGSI_PORT`).
+//! 앱이 쓰는 폴더와 시험용 환경 변수(`DONGSI_PROFILE`, `DONGSI_PORT`, `DONGSI_UPDATE_ENDPOINT`).
 //!
 //! - `DONGSI_PROFILE=<이름>`: 같은 PC에서 앱 두 개를 따로 띄워 시험할 때 쓴다. 앱 데이터는
 //!   `<앱 데이터>/profiles/<이름>/`, WebView2 데이터는 `<앱 로컬 데이터>/profiles/<이름>/EBWebView`로 나뉜다.
 //!   없거나 비어 있으면 지금까지와 똑같다.
 //! - `DONGSI_PORT=<포트>`: 내장 서버 포트와 로컬 감지 질의 포트를 바꾼다(1024~65535). 없으면 7884.
+//! - `DONGSI_UPDATE_ENDPOINT=<주소>`: 새 버전을 확인하는 `latest.json` 주소를 바꾼다(`update.rs`). 개발 빌드는
+//!   이 값이 있을 때만 확인한다. 배포 빌드는 `https` 주소만 쓸 수 있고, 어느 주소든 서명이 맞아야 설치한다.
 //!
 //! 규칙에 안 맞는 값이면 폴더를 만들기 전에 종료한다(실제 사용자 데이터를 건드리지 않게).
 //! 앱 데이터 경로는 여기서만 정한다(`app_data_dir()`를 다른 곳에서 부르지 않는다).
@@ -11,9 +13,11 @@
 use std::path::{Path, PathBuf};
 
 use dongsi_core::DEFAULT_PORT;
+use tauri::Url;
 
 pub const PROFILE_ENV: &str = "DONGSI_PROFILE";
 pub const PORT_ENV: &str = "DONGSI_PORT";
+pub const UPDATE_ENDPOINT_ENV: &str = "DONGSI_UPDATE_ENDPOINT";
 pub const MAX_PROFILE_CHARS: usize = 64;
 pub const MIN_PORT: u16 = 1024;
 
@@ -23,6 +27,8 @@ pub struct AppEnv {
     pub profile: Option<String>,
     /// 내장 서버와 로컬 감지가 쓰는 포트.
     pub port: u16,
+    /// 새 버전을 확인하는 주소. 없으면 `tauri.conf.json`의 값.
+    pub update_endpoint: Option<Url>,
 }
 
 impl Default for AppEnv {
@@ -30,6 +36,7 @@ impl Default for AppEnv {
         Self {
             profile: None,
             port: DEFAULT_PORT,
+            update_endpoint: None,
         }
     }
 }
@@ -37,16 +44,23 @@ impl Default for AppEnv {
 impl AppEnv {
     /// 환경 변수를 읽는다. 값이 규칙에 안 맞으면 사용자에게 보여 줄 오류 문장을 돌려준다.
     pub fn from_env() -> Result<Self, String> {
-        Self::parse(
+        let env = Self::parse(
             std::env::var(PROFILE_ENV).ok().as_deref(),
             std::env::var(PORT_ENV).ok().as_deref(),
-        )
+        )?;
+        Ok(Self {
+            update_endpoint: parse_update_endpoint(
+                std::env::var(UPDATE_ENDPOINT_ENV).ok().as_deref(),
+            )?,
+            ..env
+        })
     }
 
     pub fn parse(profile: Option<&str>, port: Option<&str>) -> Result<Self, String> {
         Ok(Self {
             profile: parse_profile(profile)?,
             port: parse_port(port)?,
+            update_endpoint: None,
         })
     }
 }
@@ -78,6 +92,19 @@ pub fn parse_port(value: Option<&str>) -> Result<u16, String> {
         Ok(p) if p >= MIN_PORT => Ok(p),
         _ => Err(format!(
             "{PORT_ENV} 값이 올바르지 않습니다: {MIN_PORT}~65535 사이의 숫자여야 합니다."
+        )),
+    }
+}
+
+/// 업데이트 확인 주소 검사. `http`·`https` 주소만. `None`이나 빈 문자열은 바꾸지 않음.
+pub fn parse_update_endpoint(value: Option<&str>) -> Result<Option<Url>, String> {
+    let Some(text) = value.filter(|v| !v.is_empty()) else {
+        return Ok(None);
+    };
+    match Url::parse(text) {
+        Ok(url) if matches!(url.scheme(), "http" | "https") => Ok(Some(url)),
+        _ => Err(format!(
+            "{UPDATE_ENDPOINT_ENV} 값이 올바르지 않습니다: http:// 또는 https:// 주소여야 합니다."
         )),
     }
 }
@@ -162,6 +189,27 @@ mod tests {
         assert_eq!(parse_port(Some("65535")), Ok(65535));
         for bad in ["1023", "0", "65536", "-1", "abc", " 8250", "8250 ", "80.5"] {
             assert!(parse_port(Some(bad)).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn update_endpoints() {
+        assert_eq!(parse_update_endpoint(None), Ok(None));
+        assert_eq!(parse_update_endpoint(Some("")), Ok(None));
+        for good in [
+            "http://127.0.0.1:8300/latest.json",
+            "https://example.invalid/latest.json",
+        ] {
+            let url = parse_update_endpoint(Some(good)).unwrap().unwrap();
+            assert_eq!(url.as_str(), good);
+        }
+        for bad in [
+            "latest.json",
+            "file:///c:/latest.json",
+            "ftp://x/y",
+            "http://",
+        ] {
+            assert!(parse_update_endpoint(Some(bad)).is_err(), "{bad:?}");
         }
     }
 
