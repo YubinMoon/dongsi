@@ -8,6 +8,7 @@
   import { api } from "$lib/api";
   import { hideBootScreenWhenReady } from "$lib/boot";
   import AddServerDialog from "$lib/components/AddServerDialog.svelte";
+  import NameSetup from "$lib/components/NameSetup.svelte";
   import TopBar from "$lib/components/shell/TopBar.svelte";
   import Toasts from "$lib/components/Toasts.svelte";
   import { warmUpWebRtc } from "$lib/rtcWarmup";
@@ -16,6 +17,7 @@
   import { watchHref } from "$lib/serverScreen";
   import { initServerEvents, refreshServers } from "$lib/stores/servers.svelte";
   import { ui } from "$lib/stores/ui.svelte";
+  import type { Settings } from "$lib/types";
   import { isPopoutWindow } from "$lib/watch";
 
   let { children } = $props();
@@ -26,6 +28,19 @@
   const routeId = $derived(page.route.id);
   /** 시청 화면과 분리 창은 위쪽 바 없이 창을 꽉 채운다. */
   const full = $derived(popout || routeId?.startsWith("/watch") === true);
+
+  /** 이름을 정해야 하면 그 설정. 이름 입력 화면이 다른 화면 대신 뜬다. */
+  let nameSetup = $state<Settings | null>(null);
+  /** 화면을 그려도 된다. 분리 창은 메인 창에서 열리므로 이름을 다시 묻지 않는다. */
+  let entered = $state(popout);
+  /** 화면에 들어간 뒤에 시작할 일(onMount가 채운다) */
+  let afterEnter = () => {};
+
+  function enter() {
+    nameSetup = null;
+    entered = true;
+    afterEnter();
+  }
 
   /**
    * Discord "참가" 단추로 받은 방송의 시청 화면을 연다(discord.rs). 시청 화면은 처음 열릴 때만 방송을 고르므로
@@ -44,12 +59,39 @@
     void initBroadcastState();
     void initServerEvents();
     const serversRead = refreshServers();
-    // 저장한 서버에 알아서 연결해 둔다(홈 "방송 중", D-071). 분리 시청 창은 메인 창과 같은 연결(백엔드 허브)을 쓰므로 하지 않는다.
-    if (!popout) void serversRead.then(startAutoConnect);
+    let disposed = false;
+    let unlistenJoin: (() => void) | undefined;
+    // 서버에 접속하는 일(Hello에 이름이 들어간다)은 이름이 정해진 뒤에 시작한다. 분리 시청 창은 메인 창과 같은
+    // 연결(백엔드 허브)을 쓰므로 하지 않는다.
+    afterEnter = () => {
+      if (popout || disposed) return;
+      // 저장한 서버에 알아서 연결해 둔다(홈 "방송 중", D-071).
+      void serversRead.then(startAutoConnect);
+      // Discord가 dongsi를 띄웠다면 참가가 첫 화면보다 먼저 와 있으므로(백엔드가 가져갈 때까지 둔다),
+      // 듣기 시작한 뒤 한 번 가져와 본다.
+      void listen("discord-join", () => void openDiscordJoin()).then((unlisten) => {
+        if (disposed) return unlisten();
+        unlistenJoin = unlisten;
+        void openDiscordJoin();
+      });
+    };
+    // 이름을 정해야 하면 이름 입력 화면부터 띄운다. 설정을 읽지 못하면 막지 않는다.
+    const nameRead = popout
+      ? undefined
+      : api.getSettings().then(
+          (settings) => {
+            if (settings.needsDisplayName) nameSetup = settings;
+            else enter();
+          },
+          (e: unknown) => {
+            console.warn("설정을 읽지 못했습니다", e);
+            enter();
+          },
+        );
 
-    // 시작 화면(app.html의 #boot)을 걷고 메인 창을 보인다(숨겨서 만든다, splash.rs). 서버 목록과 글꼴을
-    // 기다려(최대 0.8초, src/lib/boot.ts) 첫 화면이 "불러오는 중…"·대체 글꼴로 한 번 바뀌어 보이지 않게 한다.
-    void hideBootScreenWhenReady([serversRead, document.fonts?.load('15px "Pretendard Variable"')])
+    // 시작 화면(app.html의 #boot)을 걷고 메인 창을 보인다(숨겨서 만든다, splash.rs). 서버 목록, 이름을 물을지,
+    // 글꼴을 기다려(최대 0.8초, src/lib/boot.ts) 첫 화면이 "불러오는 중…"·대체 글꼴로 한 번 바뀌어 보이지 않게 한다.
+    void hideBootScreenWhenReady([serversRead, nameRead, document.fonts?.load('15px "Pretendard Variable"')])
       .then(() => api.appReady())
       .catch((e: unknown) => console.warn("app_ready를 부르지 못했습니다", e));
 
@@ -70,16 +112,6 @@
       }, 1500);
     }
 
-    // Discord가 dongsi를 띄웠다면 참가가 첫 화면보다 먼저 와 있으므로, 듣기 시작한 뒤 한 번 가져와 본다.
-    let disposed = false;
-    let unlistenJoin: (() => void) | undefined;
-    if (!popout) {
-      void listen("discord-join", () => void openDiscordJoin()).then((unlisten) => {
-        if (disposed) return unlisten();
-        unlistenJoin = unlisten;
-        void openDiscordJoin();
-      });
-    }
     return () => {
       disposed = true;
       clearTimeout(warmTimer);
@@ -97,16 +129,20 @@
   });
 </script>
 
-<div class="shell" class:full>
-  {#if !full}
-    <TopBar />
-  {/if}
-  <main>
-    {@render children()}
-  </main>
-</div>
+{#if nameSetup}
+  <NameSetup settings={nameSetup} ondone={enter} />
+{:else if entered}
+  <div class="shell" class:full>
+    {#if !full}
+      <TopBar />
+    {/if}
+    <main>
+      {@render children()}
+    </main>
+  </div>
 
-<AddServerDialog bind:open={ui.addServerOpen} />
+  <AddServerDialog bind:open={ui.addServerOpen} />
+{/if}
 <Toasts />
 
 <style>

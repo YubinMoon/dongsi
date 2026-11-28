@@ -153,6 +153,11 @@ export function createScenarios(fx = buildFixtures()) {
     detail: { stored, actual },
   });
   const homeFingerprintError = fingerprintError(fx.fingerprints.home, fx.fingerprints.actual, "3A:9F:12:C4", "B7:0E:5D:1C");
+  const versionMismatchNewerServer = {
+    message: "서버(0.3.0)와 앱(0.2.0)의 버전이 달라 연결할 수 없습니다.",
+    code: "protocolMismatch",
+    detail: { appVersion: "0.2.0", appProtocol: 6, serverVersion: "0.3.0", serverProtocol: 7 },
+  };
   const corpRefused = {
     message:
       "100.88.12.7:7900에 접속하지 못했습니다: 대상 컴퓨터에서 연결을 거부했으므로 연결하지 못했습니다. (os error 10061)",
@@ -219,6 +224,25 @@ export function createScenarios(fx = buildFixtures()) {
     },
     { waitFor: { text: "방송 초대 코드" } },
   ];
+
+  /** 처음 실행(이름 입력 화면): 앱을 막 켜서 연결한 서버가 없다. 저장하면 정한 이름을 돌려준다. */
+  const nameSetup = {
+    connected: [],
+    mock: {
+      get_settings: fx.newSettings,
+      set_display_name: fn(
+        (args, _ctx, settings) => ({ ...settings, displayName: args.name.trim().replace(/ +/g, " "), needsDisplayName: false }),
+        fx.newSettings,
+      ),
+    },
+  };
+  const nameInput = { label: "사용자 이름" };
+  const nameSetupReady = [{ waitFor: { css: "[data-name-setup]" } }, { waitFor: nameInput }];
+  /** 이 명령들을 앱이 아직 부르지 않았는지 확인한다(불렀으면 그 단계가 실패). */
+  const notCalled = (...cmds) =>
+    "(() => { const hit = window.__mock.calls.filter((c) => " +
+    JSON.stringify(cmds) +
+    ".includes(c.cmd)); if (hit.length) throw new Error('부르면 안 되는 명령: ' + hit.map((c) => c.cmd).join(', ')); })()";
 
   const watchHash = (b) => "#/watch/" + home.id + "/" + b.broadcasterId;
   /** 시청 화면: connect_server는 성공(방송 정보를 읽는다), watch_broadcast만 시나리오마다 다르다. */
@@ -500,6 +524,28 @@ export function createScenarios(fx = buildFixtures()) {
       mock: { connect_server: connectPerServer(fx.live, { [home.id]: { error: homeFingerprintError } }) },
       steps: [{ waitFor: { text: "인증서 지문이 다릅니다" } }, { waitFor: tabIn(home, "fingerprint") }, { wait: 200 }],
     }),
+    s("b-server-version", {
+      note: "우리집 서버: 서버(0.3.0)가 앱(0.2.0)보다 새 버전이라 연결 불가. 탭은 호박색 경고(version), 서버 화면은 평서문 + Tip + 다시 연결",
+      hash: "#/server/" + home.id,
+      connected: [minsu],
+      mock: { connect_server: connectPerServer(fx.live, { [home.id]: { error: versionMismatchNewerServer } }) },
+      steps: [
+        { waitFor: { text: "버전이 달라 연결할 수 없습니다." } },
+        { waitFor: { text: "앱을 업데이트해 보아요." } },
+        { waitFor: tabIn(home, "version") },
+        { wait: 200 },
+      ],
+    }),
+    s("b-home-version-mismatch", {
+      note: "홈 화면: 같은 네트워크 LAN 타일 중 버전이 다른 방송('버전 다름' 배지, 클릭·썸네일 차단)",
+      mock: {
+        scan_local: [
+          { ...fx.localServers[0], protocolMismatch: true },
+          fx.localServers[1],
+        ],
+      },
+      steps: [...homeReady, { waitFor: { text: "버전 다름" } }, { wait: 200 }],
+    }),
     s("b-server-connecting", {
       note: "회사 테일넷 서버 화면: connect_server가 끝나지 않는 '연결하는 중'(탭은 스피너)",
       hash: "#/server/" + corp.id,
@@ -529,6 +575,82 @@ export function createScenarios(fx = buildFixtures()) {
       note: "설정 > 제3자 고지(#/settings/licenses): THIRD_PARTY_NOTICES.md를 고정폭·스크롤로 보여 줌(시안 없음)",
       hash: "#/settings/licenses",
       steps: [{ waitFor: { css: "pre.notices" } }, { waitFor: { text: "제3자 고지", exact: true } }, { wait: 300 }],
+    }),
+
+    // ---------- 이름 입력(처음 실행) ----------
+    s("b-name-setup", {
+      note: "처음 실행: 이름 입력 화면만 뜬다(위쪽 바 없음, 빈 입력란). 이름을 정하기 전에는 서버에 연결하지 않는다",
+      ...nameSetup,
+      steps: [
+        ...nameSetupReady,
+        { wait: 600 },
+        { eval: notCalled("connect_server", "take_discord_join") },
+      ],
+    }),
+    s("b-name-setup-error", {
+      note: "이름 입력: 쓸 수 없는 문자는 치는 동안 바로 오류와 Tip",
+      ...nameSetup,
+      steps: [...nameSetupReady, { fill: nameInput, value: "하늘!" }, { waitFor: { text: "만 쓸 수 있습니다" } }, { wait: 200 }],
+    }),
+    s("b-name-setup-short", {
+      note: "이름 입력: 한 글자는 확인을 누른 뒤 길이 오류. 저장하지 않고 화면에 남는다",
+      ...nameSetup,
+      steps: [
+        ...nameSetupReady,
+        { fill: nameInput, value: "하" },
+        { click: { role: "button", name: "확인", exact: true } },
+        { waitFor: { text: "2자 이상 9자 이하로 적어야 합니다" } },
+        { waitFor: { css: "[data-name-setup]" } },
+        { eval: notCalled("set_display_name") },
+        { wait: 200 },
+      ],
+    }),
+    s("b-name-setup-done", {
+      note: "이름 입력: 올바른 이름을 넣고 Enter → 홈(위쪽 바, 자동 연결)",
+      ...nameSetup,
+      steps: [
+        ...nameSetupReady,
+        { fill: nameInput, value: "  하늘   바다 " },
+        { press: "Enter" },
+        ...homeReady,
+        { waitFor: { tile: "하린" } },
+        { wait: 200 },
+      ],
+    }),
+    s("b-name-setup-join", {
+      note: "Discord 참가로 처음 연 앱: 이름을 먼저 받고, 확인하면 그 방송의 시청 화면(연결하는 중)",
+      ...nameSetup,
+      mock: {
+        ...nameSetup.mock,
+        take_discord_join: fn(
+          (_a, ctx, join) => {
+            if (ctx.state.joinTaken) return null;
+            ctx.state.joinTaken = true;
+            return join;
+          },
+          { serverId: home.id, broadcasterId: harin.broadcasterId },
+        ),
+        watch_broadcast: pending(),
+      },
+      steps: [
+        ...nameSetupReady,
+        { wait: 300 },
+        { eval: notCalled("take_discord_join", "watch_broadcast") },
+        { fill: nameInput, value: "하늘" },
+        { click: { role: "button", name: "확인", exact: true } },
+        { waitFor: { text: "연결하는 중" } },
+        { wait: 200 },
+      ],
+    }),
+    s("b-settings-name-error", {
+      note: "설정: 10자를 넘긴 이름은 바로 길이 오류와 Tip(미리 보기는 치는 값)",
+      hash: "#/settings",
+      steps: [
+        { waitFor: { label: "표시 이름" } },
+        { fill: { label: "표시 이름" }, value: "아주아주 긴 사용자 이름" },
+        { waitFor: { text: "2자 이상 9자 이하로 적어야 합니다" } },
+        { wait: 200 },
+      ],
     }),
 
     // ---------- 시청 상태 화면(재생 화면은 아래 b-watch-playing*: 가짜 미디어. 실제 재생 화면 b-watch·b-watch-popout은 e2e에서 찍는다) ----------

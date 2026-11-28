@@ -34,7 +34,9 @@ export function buildFixtures(nowMs = Date.now()) {
   const ago = (seconds) => now - seconds;
 
   // ---------- 설정 ----------
-  const settings = { displayName: "지우", installId: "a1b2c3d4e5f6g7h8i9j0kA" };
+  const settings = { displayName: "지우", needsDisplayName: false, installId: "a1b2c3d4e5f6g7h8i9j0kA" };
+  /** 처음 실행(이름을 정하기 전): 기본 이름 */
+  const newSettings = { ...settings, displayName: "사용자-a1b2", needsDisplayName: true };
 
   // ---------- 서버 목록(시안: 우리집 서버, 민수 PC, 회사 테일넷) ----------
   const fpHome = fingerprint("3A:9F:12:C4:7B:E0:55:D1");
@@ -176,6 +178,7 @@ export function buildFixtures(nowMs = Date.now()) {
       via: "lan",
       hostOnly: true,
       saved: false,
+      protocolMismatch: false,
       broadcasts: [
         {
           broadcasterId: "Qm6nB2vC8xZ4lK1jH7gFdS",
@@ -195,6 +198,7 @@ export function buildFixtures(nowMs = Date.now()) {
       via: "tailscale",
       hostOnly: true,
       saved: false,
+      protocolMismatch: false,
       broadcasts: [
         {
           broadcasterId: "Rt3yU9iO5pA1sD7fG2hJkL",
@@ -357,6 +361,7 @@ export function buildFixtures(nowMs = Date.now()) {
   return {
     now,
     settings,
+    newSettings,
     servers: { home, minsu, corp, friend, study, club },
     live,
     broadcasts: { harin, doyun, seoyeon },

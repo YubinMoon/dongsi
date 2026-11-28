@@ -1,6 +1,7 @@
 //! 앱 상태 파일(`<앱 데이터 폴더>/state.json`).
 //!
 //! - 처음 실행하면 설치 ID를 만들어 바로 저장한다.
+//! - 사용자가 이름([`crate::display_name`])을 정하기 전에는 기본 이름 `사용자-<설치 ID 앞 4자>`를 둔다.
 //! - 파일을 읽을 수 없으면 `state.json.broken-<시각>`으로 옮겨 두고 새로 시작한다.
 //! - 저장은 임시 파일에 쓴 뒤 이름을 바꿔서, 중간에 꺼져도 파일이 깨지지 않게 한다.
 //!
@@ -15,11 +16,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use dongsi_core::{InstallId, ServerList};
 use serde::{Deserialize, Serialize};
 
+use crate::display_name;
 use crate::error::{CmdError, CmdResult};
 
 const FILE_NAME: &str = "state.json";
 const STATE_VERSION: u32 = 1;
-pub const MAX_DISPLAY_NAME_CHARS: usize = 32;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -28,6 +29,9 @@ pub struct State {
     pub install_id: InstallId,
     /// 방송 목록에 보이는 이름.
     pub display_name: String,
+    /// 사용자가 이름을 정했는가.
+    #[serde(default)]
+    pub display_name_set: bool,
     #[serde(default)]
     pub servers: ServerList,
     /// 방송 소리 증폭(%, 100 = 그대로). 방송 중 화면에서 마지막으로 정한 값을 다음 방송에도 쓴다.
@@ -39,31 +43,49 @@ fn default_audio_boost() -> u32 {
     100
 }
 
+/// 이름을 정하기 전의 이름.
+fn default_display_name(install_id: InstallId) -> String {
+    let tag: String = install_id.to_string().chars().take(4).collect();
+    format!("사용자-{tag}")
+}
+
 impl State {
     fn fresh() -> Self {
         let install_id = InstallId::generate();
-        let tag: String = install_id.to_string().chars().take(4).collect();
         Self {
             version: STATE_VERSION,
             install_id,
-            display_name: format!("사용자-{tag}"),
+            display_name: default_display_name(install_id),
+            display_name_set: false,
             servers: ServerList::new(),
             audio_boost: default_audio_boost(),
         }
     }
 
     pub fn set_display_name(&mut self, name: &str) -> CmdResult<()> {
-        let name = name.trim();
-        if name.is_empty() {
-            return Err(CmdError::new("이름을 입력해 주세요"));
-        }
-        if name.chars().count() > MAX_DISPLAY_NAME_CHARS {
-            return Err(CmdError::new(format!(
-                "이름이 너무 깁니다(최대 {MAX_DISPLAY_NAME_CHARS}자)"
-            )));
-        }
-        self.display_name = name.to_owned();
+        self.display_name =
+            display_name::normalize(name).map_err(|e| CmdError::new(e.message()))?;
+        self.display_name_set = true;
         Ok(())
+    }
+
+    /// 앱을 쓰기 전에 이름을 물어야 하는가: 정한 적이 없거나, 저장된 이름이 규칙에 맞지 않는다.
+    pub fn needs_display_name(&self) -> bool {
+        !self.display_name_set || !self.display_name_is_valid()
+    }
+
+    fn display_name_is_valid(&self) -> bool {
+        display_name::normalize(&self.display_name).is_ok_and(|name| name == self.display_name)
+    }
+
+    /// `displayNameSet`이 없던 때의 상태 파일: 기본 이름이 아니고 규칙에 맞는 이름은 사용자가 정한 것으로 본다.
+    fn adopt_chosen_name(&mut self) {
+        if !self.display_name_set
+            && self.display_name != default_display_name(self.install_id)
+            && self.display_name_is_valid()
+        {
+            self.display_name_set = true;
+        }
     }
 }
 
@@ -78,7 +100,10 @@ impl Store {
         let path = dir.join(FILE_NAME);
         let state = match fs::read(&path) {
             Ok(bytes) => match serde_json::from_slice::<State>(&bytes) {
-                Ok(state) => state,
+                Ok(mut state) => {
+                    state.adopt_chosen_name();
+                    state
+                }
                 Err(err) => {
                     let backup = path.with_extension(format!("json.broken-{}", unix_time()));
                     eprintln!(
@@ -192,12 +217,81 @@ mod tests {
     }
 
     #[test]
-    fn display_name_limits() {
+    fn set_display_name_normalizes_and_marks_chosen() {
         let mut state = State::fresh();
-        let long = "가".repeat(MAX_DISPLAY_NAME_CHARS + 1);
-        assert!(state.set_display_name(&long).is_err());
+        assert!(state.needs_display_name());
+        assert!(state.set_display_name(&"가".repeat(10)).is_err());
+        assert!(state.set_display_name("하늘!").is_err());
+        assert!(!state.display_name_set);
+
+        state.set_display_name("  하늘   바다  ").unwrap();
+        assert_eq!(state.display_name, "하늘 바다");
+        assert!(state.display_name_set);
+        assert!(!state.needs_display_name());
+    }
+
+    #[test]
+    fn default_name_chosen_by_the_user_is_kept() {
+        let dir = TempDir::new();
+        let mut store = Store::open(&dir.0).unwrap();
+        let default = store.state().display_name.clone();
+        store.update(|s| s.set_display_name(&default)).unwrap();
+
+        let reopened = Store::open(&dir.0).unwrap();
+        assert!(!reopened.state().needs_display_name());
+    }
+
+    /// `displayNameSet`이 없던 때의 상태 파일에 `name`을 넣고 연다. `None`이면 그때의 기본 이름.
+    fn open_old_state(name: Option<&str>) -> State {
+        let dir = TempDir::new();
+        fs::create_dir_all(&dir.0).unwrap();
+        let id = InstallId::generate();
+        let name = name.map_or_else(|| default_display_name(id), str::to_owned);
+        let json = serde_json::json!({
+            "version": STATE_VERSION,
+            "installId": id,
+            "displayName": name,
+        });
+        fs::write(dir.0.join(FILE_NAME), json.to_string()).unwrap();
+
+        let state = Store::open(&dir.0).unwrap().state().clone();
+        assert_eq!(state.install_id, id, "옛 상태 파일을 그대로 읽는다");
+        assert_eq!(state.display_name, name);
+        // 다시 열어도 같다.
+        assert_eq!(Store::open(&dir.0).unwrap().state(), &state);
         state
-            .set_display_name(&"가".repeat(MAX_DISPLAY_NAME_CHARS))
-            .unwrap();
+    }
+
+    #[test]
+    fn old_state_with_default_name_asks_once() {
+        let state = open_old_state(None);
+        assert!(!state.display_name_set);
+        assert!(state.needs_display_name());
+    }
+
+    #[test]
+    fn old_state_with_chosen_valid_name_does_not_ask() {
+        for name in ["하늘", "Faker_1", "사용자-abcde"] {
+            let state = open_old_state(Some(name));
+            assert!(state.display_name_set, "{name}");
+            assert!(!state.needs_display_name(), "{name}");
+        }
+    }
+
+    #[test]
+    fn old_state_with_invalid_name_asks() {
+        for name in ["가", "이름이 아주 긴 사용자", "하늘!", "하늘  바다"] {
+            let state = open_old_state(Some(name));
+            assert!(!state.display_name_set, "{name}");
+            assert!(state.needs_display_name(), "{name}");
+        }
+    }
+
+    #[test]
+    fn chosen_name_that_breaks_the_rules_asks_again() {
+        let mut state = State::fresh();
+        state.display_name = "하늘!".into();
+        state.display_name_set = true;
+        assert!(state.needs_display_name());
     }
 }

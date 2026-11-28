@@ -24,6 +24,7 @@ export async function run(ctx) {
         rec.check(`${app.label}: 개발 모드 화면(vite ${1420})이 뜸`, app.main.url().startsWith("http://localhost:1420"), app.main.url());
         rec.check(`${app.label}: 안전장치 자체 시험 통과(테스트 패턴만, start_broadcast 차단)`, !!app.selfTestInfo?.ok, JSON.stringify(app.selfTestInfo));
       }
+      rec.check("A·B: 새 프로필이라 이름 입력 화면을 거침", A.passedNameSetup && B.passedNameSetup, `A=${A.passedNameSetup} B=${B.passedNameSetup}`);
       const t = await A.text();
       rec.check("A: 처음 실행 화면(서버 없음 안내)", t.includes("아직 추가한 서버가 없습니다"));
       await A.shot("b-first-run");

@@ -19,7 +19,10 @@ export interface LiveTile {
   passwordSaved: boolean;
   /** "서버 이름 · 1080p · 60fps" */
   meta: string;
-  href: string;
+  /** 버전이 달라 연결할 수 없는 LAN 방송이면 null(클릭·썸네일을 막는다). */
+  href: string | null;
+  /** 감지된 서버 프로토콜이 이 앱과 다르다. */
+  versionMismatch: boolean;
 }
 
 function tileMetaLine(serverName: string, b: { height: number; fps: number }): string {
@@ -27,6 +30,7 @@ function tileMetaLine(serverName: string, b: { height: number; fps: number }): s
 }
 
 function localServerTiles(server: LocalServerView, name: string): LiveTile[] {
+  const mismatch = server.protocolMismatch === true;
   return server.broadcasts.map((b) => ({
     key: `${server.key}/${b.broadcasterId}`,
     seed: b.broadcasterId,
@@ -37,7 +41,8 @@ function localServerTiles(server: LocalServerView, name: string): LiveTile[] {
     locked: b.locked,
     passwordSaved: b.passwordSaved,
     meta: tileMetaLine(name, b),
-    href: watchHref(server.key, b.broadcasterId),
+    href: mismatch ? null : watchHref(server.key, b.broadcasterId),
+    versionMismatch: mismatch,
   }));
 }
 
@@ -79,6 +84,7 @@ export function liveTiles(
           passwordSaved: b.passwordSaved,
           meta: tileMetaLine(server.name, b),
           href: watchHref(server.id, b.broadcasterId),
+          versionMismatch: false,
         });
       }
     } else if (seen) {

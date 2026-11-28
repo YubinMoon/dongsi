@@ -1,6 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { api } from "$lib/api";
-import { errorCode, errorMessage, fingerprintMismatch } from "$lib/errors";
+import { errorCode, errorMessage, fingerprintMismatch, protocolMismatch } from "$lib/errors";
 import { addConnected, mergeBackend, removeKey, serverStatus, type AttemptState, type ServerStatus } from "$lib/tabs";
 import { toast } from "$lib/toast.svelte";
 import type { KeyEvent, ServerClosedEvent, ServerLive } from "$lib/types";
@@ -48,6 +48,8 @@ export const AUTO_TICK_MS = 2000;
 /** 자동 연결 실패 뒤 다시 시도하기까지: 5초에서 두 배씩, 최대 60초 */
 const RETRY_BASE_MS = 5000;
 const RETRY_MAX_MS = 60_000;
+/** 버전 불일치일 때 자동 재시도 간격(서버가 업데이트되면 다시 붙게 60초마다 살핀다). */
+export const MISMATCH_RETRY_MS = 60_000;
 /** 연결돼 있던 서버가 끊기면 이만큼 뒤에 다시 시도한다(서버를 다시 켜는 중일 수 있다). */
 const RECONNECT_DELAY_MS = 2000;
 
@@ -215,20 +217,27 @@ async function doConnect(key: string): Promise<ServerLive | null> {
   } catch (e) {
     const message = errorMessage(e);
     const failures = (retry.get(key)?.failures ?? 0) + 1;
-    retry.set(key, { failures, nextAt: Date.now() + retryDelay(failures) });
     if (errorCode(e) === "fingerprintMismatch") {
       const detail = fingerprintMismatch(e);
+      retry.set(key, { failures, nextAt: Date.now() + retryDelay(failures) });
       conn.card[key] = {
         kind: "fingerprint",
         message,
         stored: detail?.stored ?? serverById(key)?.fingerprint ?? null,
         actual: detail?.actual ?? null,
       };
-    } else if (loud.has(key)) {
-      conn.card[key] = { kind: "failed", message };
-    } else if (conn.card[key]?.kind !== "failed") {
-      // 자동 연결 실패. 사용자가 직접 시도해 남은 실패(failed)는 그대로 둔다.
-      conn.card[key] = { kind: "offline", message };
+    } else if (errorCode(e) === "protocolMismatch") {
+      const detail = protocolMismatch(e);
+      retry.set(key, { failures, nextAt: Date.now() + MISMATCH_RETRY_MS });
+      conn.card[key] = { kind: "version", message, detail };
+    } else {
+      retry.set(key, { failures, nextAt: Date.now() + retryDelay(failures) });
+      if (loud.has(key)) {
+        conn.card[key] = { kind: "failed", message };
+      } else if (conn.card[key]?.kind !== "failed" && conn.card[key]?.kind !== "version") {
+        // 자동 연결 실패. 사용자가 직접 시도해 남은 실패(failed)·버전 불일치(version)는 그대로 둔다.
+        conn.card[key] = { kind: "offline", message };
+      }
     }
     return null;
   }

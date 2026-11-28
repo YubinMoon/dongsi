@@ -97,6 +97,39 @@ describe("serverStatus", () => {
       "failed",
     );
   });
+
+  it("버전 불일치: closedReason보다 우선하고, 서버가 새것/앱이 새것에 따라 Tip이 다르다", () => {
+    const newerServer = { appVersion: "0.2.0", appProtocol: 6, serverVersion: "0.3.0", serverProtocol: 7 };
+    expect(
+      serverStatus(
+        "a",
+        snap({
+          closedReason: { a: "서버가 닫혔습니다" },
+          card: { a: { kind: "version", message: "불일치", detail: newerServer } },
+          trying: { a: true },
+        }),
+      ),
+    ).toEqual({
+      kind: "version",
+      message: "서버(0.3.0)와 앱(0.2.0)의 버전이 달라 연결할 수 없습니다.",
+      tip: "앱을 업데이트해 보아요.",
+      side: "app",
+      detail: newerServer,
+      retrying: true,
+    });
+    const legacy = serverStatus(
+      "a",
+      snap({ card: { a: { kind: "version", message: "불일치", detail: null } } }),
+    );
+    expect(legacy).toEqual({
+      kind: "version",
+      message: "서버와 앱의 버전이 달라 연결할 수 없습니다.",
+      tip: "서버를 운영하는 사람에게 서버 업데이트를 부탁해 보아요.",
+      side: "server",
+      detail: null,
+      retrying: false,
+    });
+  });
 });
 
 describe("computeTabs", () => {
@@ -145,9 +178,29 @@ describe("tabTooltip·tabStatusText", () => {
       "서버와 연결이 끊어졌습니다: 서버가 닫혔습니다.",
     );
     expect(tabTooltip({ kind: "fingerprint", message: "x", compare: null })).toContain("지문");
+    expect(
+      tabTooltip({
+        kind: "version",
+        message: "서버(0.3.0)와 앱(0.2.0)의 버전이 달라 연결할 수 없습니다.",
+        tip: "앱을 업데이트해 보아요.",
+        side: "app",
+        detail: null,
+        retrying: false,
+      }),
+    ).toBe("서버(0.3.0)와 앱(0.2.0)의 버전이 달라 연결할 수 없습니다.");
     expect(tabTooltip({ kind: "idle" })).toBeNull();
     expect(tabStatusText({ kind: "connected" })).toBeNull();
     expect(tabStatusText({ kind: "paused" })).toBe("연결 끊음");
+    expect(
+      tabStatusText({
+        kind: "version",
+        message: "x",
+        tip: "y",
+        side: "server",
+        detail: null,
+        retrying: false,
+      }),
+    ).toBe("버전 다름");
   });
 });
 

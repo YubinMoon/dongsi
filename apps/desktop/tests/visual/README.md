@@ -62,6 +62,7 @@ npm run shots -- --out <출력 폴더> [--design <기준 PNG 폴더>]
 - 위쪽 바 + 단추 aria-label "서버 추가".
 - 방송 시작 화면 최종 단추 "방송 시작", 개발용 단추 "개발용: 테스트 패턴으로 바로 시작".
 - 위쪽 바 업데이트 단추(새 버전이 있을 때만): 접근 이름 "업데이트 <버전>", "내려받는 중 <퍼센트>%", "업데이트 실패".
+- 처음 실행의 이름 입력 화면: 요소 `[data-name-setup]`, 입력란 label "사용자 이름", 확인 단추 "확인". 설정 화면의 이름 입력란 label은 "표시 이름".
 
 ## 시나리오 더하는 법
 
@@ -88,6 +89,8 @@ s("b-server-empty", {
 | `reject(v, delay?)` | | `v`로 거절. Rust `CmdError` 모양 `{ message, code?, detail? }` |
 | `pending()` | | 영원히 대기(연결하는 중 상태) |
 | `fn((args, ctx, data) => 값, data?)` | | 함수. `throw`하면 거절. `ctx.state`(가변), `ctx.emit(이벤트, 페이로드)`, `ctx.calls`. **함수는 소스로 직렬화되어 브라우저에서 돌므로 바깥 변수를 쓸 수 없다** — 필요한 값은 `data`로 넘긴다. |
+
+기본 `get_settings`는 이름을 정한 상태(`needsDisplayName: false`)라 시나리오가 이름 입력 화면에 막히지 않는다. 이름 입력 화면 시나리오(`b-name-setup*`)는 `fx.newSettings`를 돌려주게 덮어쓰고 `set_display_name`을 더한다.
 
 표에 없는 명령을 앱이 부르면 콘솔 경고(`[mock] 처리하지 않은 명령`) + 거절하고, 그 시나리오는 실패로 표시된다(표에 명령을 더하라는 뜻). 기본 표(`baseTable`)에는 `get_settings`, `list_servers`, `scan_local`, `connected_servers`, `disconnect_server`, `connect_server`, `broadcast_status`, `list_capture_sources`, `capture_source_thumbnails`, `video_encoder`(`"h264_nvenc"`), `stop_watch`, `request_keyframe`, `update_status`(새 버전 없음)가 있고, `plugin:app|version`(0.1.0)·`watch_log`·`app_ready`·`take_discord_join`(null)은 내장이다. `add_server`·`rename_server`·`watch_broadcast` 등은 시나리오가 직접 준다.
 

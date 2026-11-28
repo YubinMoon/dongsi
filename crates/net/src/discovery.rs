@@ -424,6 +424,7 @@ mod tests {
             name: name.into(),
             port: 9999,
             host_only: false,
+            protocol: Some(dongsi_core::proto::PROTOCOL_VERSION),
             broadcasts: (0..broadcasts)
                 .map(|i| DiscoveredBroadcast {
                     broadcaster: InstallId::from_bytes([i as u8 + 1; 16]),

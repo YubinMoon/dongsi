@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   backHref,
+  cardFailure,
   cardFailureMessage,
   checkFrozen,
   checkStreamChange,
@@ -127,6 +128,19 @@ describe("표시 문자열", () => {
     expect(cardFailureMessage({ kind: "connecting" })).toBe("서버에 연결하지 못했습니다.");
     expect(cardFailureMessage(undefined)).toBe("서버에 연결하지 못했습니다.");
   });
+  it("cardFailure: 버전 불일치 카드에서 평서문과 Tip을 꺼낸다", () => {
+    expect(
+      cardFailure({
+        kind: "version",
+        message: "불일치",
+        detail: { appVersion: "0.2.0", appProtocol: 6, serverVersion: "0.3.0", serverProtocol: 7 },
+      }),
+    ).toEqual({
+      message: "서버(0.3.0)와 앱(0.2.0)의 버전이 달라 연결할 수 없습니다.",
+      tip: "앱을 업데이트해 보아요.",
+    });
+    expect(cardFailure({ kind: "failed", message: "실패" })).toEqual({ message: "실패", tip: null });
+  });
 });
 
 describe("classifyStartError 접속 실패 문장", () => {
@@ -176,6 +190,23 @@ describe("classifyStartError", () => {
       passwordError: null,
     });
     expect(classifyStartError({ code: "ownBroadcast", message: "내 방송" }, true).status).toBe("own");
+  });
+  it("protocolMismatch는 버전 불일치 오류 문구와 Tip을 돌려준다", () => {
+    expect(
+      classifyStartError(
+        {
+          code: "protocolMismatch",
+          message: "서버(0.1.0)와 앱(0.2.0)의 버전이 달라 연결할 수 없습니다.",
+          detail: { appVersion: "0.2.0", appProtocol: 6, serverVersion: "0.1.0", serverProtocol: 5 },
+        },
+        false,
+      ),
+    ).toEqual({
+      status: "error",
+      message: "서버(0.1.0)와 앱(0.2.0)의 버전이 달라 연결할 수 없습니다.",
+      passwordError: null,
+      tip: "서버를 운영하는 사람에게 서버 업데이트를 부탁해 보아요.",
+    });
   });
   it("그 밖의 오류는 폼에서 보냈어도 오류 상태(연결하는 중에 머물지 않는다)", () => {
     expect(classifyStartError({ code: null, message: "서버 응답이 올바르지 않습니다" }, true)).toEqual({

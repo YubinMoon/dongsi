@@ -144,6 +144,7 @@ pub async fn start(
             name: config.name.clone(),
             port,
             host_only: config.host_token.is_some(),
+            protocol: Some(dongsi_core::proto::PROTOCOL_VERSION),
             broadcasts: Vec::new(),
         }))
     });

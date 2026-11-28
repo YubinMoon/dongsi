@@ -4,6 +4,19 @@ import { sleep, waitUntil } from "./util.mjs";
 
 export const bodyText = (page) => page.locator("body").innerText();
 
+/** 처음 실행의 이름 입력 화면(NameSetup.svelte). 이 화면이 떠 있는 동안에는 위쪽 바가 없다. */
+export const NAME_SETUP = "[data-name-setup]";
+
+/** 이름 입력 화면이면 `name`을 넣고 넘어간다. 아니면 아무것도 하지 않는다. 반환: 이름을 넣었는가 */
+export async function passNameSetup(page, name) {
+  const setup = page.locator(NAME_SETUP);
+  if ((await setup.count()) === 0) return false;
+  await setup.getByLabel("사용자 이름").fill(name);
+  await setup.getByRole("button", { name: "확인", exact: true }).click();
+  await page.locator("header nav").waitFor({ timeout: 15000 });
+  return true;
+}
+
 const chipText = (text) => new RegExp("^\\s*" + String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*$");
 
 /**
