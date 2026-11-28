@@ -133,7 +133,7 @@
     bind:value={bitrate}
     {zones}
     hosting={status.hosting}
-    viewers={status.viewers}
+    viewers={status.viewers.length}
     oncommit={apply}
   />
 

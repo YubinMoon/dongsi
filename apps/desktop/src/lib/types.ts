@@ -127,10 +127,18 @@ export interface ServerClosedEvent {
   reason: string;
 }
 
-/** `viewer-count` 이벤트: 내 방송의 시청자 수. 같은 값이 반복해서 올 수 있다. */
-export interface ViewerCountEvent {
+/** 내 방송을 보고 있는 시청자 한 명(`proto.rs`의 `ViewerInfo`). 시청 세션 하나가 항목 하나다. */
+export interface ViewerInfo {
+  /** 서버가 시청 세션마다 붙인 번호. 늦게 들어올수록 크다. */
+  id: number;
+  /** 시청자의 표시 이름. 겹칠 수 있다. */
+  name: string;
+}
+
+/** `viewers` 이벤트: 내 방송의 시청자 목록(들어온 순서). 같은 목록이 반복해서 올 수 있다. */
+export interface ViewersEvent {
   key: string;
-  count: number;
+  viewers: ViewerInfo[];
 }
 
 // ---------- 방송 ----------
@@ -259,7 +267,8 @@ export interface BroadcastStatus {
   /** 지금 쓰는 fps. `settings.fps`(30 또는 60) 그대로다(D-107). */
   fps: number;
   locked: boolean;
-  viewers: number;
+  /** 지금 보고 있는 시청자(들어온 순서). 길이가 시청자 수다. */
+  viewers: ViewerInfo[];
   startedAt: number;
   invite: string;
   inviteWithoutPassword: string | null;

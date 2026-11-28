@@ -32,7 +32,7 @@
   <div class="head">
     <h1><span class="dot" aria-hidden="true"></span>방송 중</h1>
     <span class="clock mono">{formatClock(secondsSince(status.startedAt, onAir.now))}</span>
-    <span class="viewers"><Icon name="eye" size={16} />시청자 {status.viewers}명</span>
+    <span class="viewers"><Icon name="eye" size={16} />시청자 {status.viewers.length}명</span>
     {#if status.locked}
       <span class="badge lock"><Icon name="lock" size={12} />비밀번호 걸림</span>
     {/if}

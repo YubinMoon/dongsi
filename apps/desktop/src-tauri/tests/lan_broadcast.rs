@@ -129,11 +129,11 @@ async fn broadcast_to_viewers(port: u16, n: usize) -> (Lan, Vec<(TestApp, Watchi
         let mark = lan.app.events.mark();
         let w = app.watch(&server.key, host_id, None, false).await.unwrap();
         assert!(!w.result.servers_changed && w.result.answer.saved_server_id.is_none());
-        let want = (i + 1) as u32;
+        let want = i + 1;
         lan.app
             .events
             .wait(mark, "방송자 쪽 시청자 수", |e| {
-                matches!(e, HubEvent::ViewerCount { key, count } if key == HOST_KEY && *count == want)
+                matches!(e, HubEvent::Viewers { key, viewers } if key == HOST_KEY && viewers.len() == want)
             })
             .await;
         eventually("시청자가 붙을 때마다 키프레임 요청", || {
@@ -142,7 +142,11 @@ async fn broadcast_to_viewers(port: u16, n: usize) -> (Lan, Vec<(TestApp, Watchi
         .await;
         watchers.push((app, w));
     }
-    assert_eq!(lan.conn.viewer_count.load(Ordering::Relaxed), n as u32);
+    // 방송자는 시청자의 표시 이름을 들어온 순서로 받는다.
+    let names: Vec<String> = lan.conn.viewers().into_iter().map(|v| v.name).collect();
+    let want: Vec<String> = (0..n).map(|i| format!("시청자{i}")).collect();
+    assert_eq!(names, want);
+    assert_eq!(lan.conn.viewer_count(), n as u32);
     (lan, watchers)
 }
 
@@ -1096,10 +1100,7 @@ async fn viewer_can_leave_and_come_back_and_hub_disconnect_removes_the_viewer() 
     let key_b = discover_one(&b, port).await.key;
     let wa = a.watch(&key_a, host_id, None, false).await.unwrap();
     let wb = b.watch(&key_b, host_id, None, false).await.unwrap();
-    eventually("시청자 2명", || {
-        lan.conn.viewer_count.load(Ordering::Relaxed) == 2
-    })
-    .await;
+    eventually("시청자 2명", || lan.conn.viewer_count() == 2).await;
     tokio::time::sleep(Duration::from_millis(1000)).await;
 
     // StopWatch → 시청자 수 감소, 그 수신자에 프레임이 더 오지 않는다.
@@ -1114,9 +1115,11 @@ async fn viewer_can_leave_and_come_back_and_hub_disconnect_removes_the_viewer() 
         .unwrap();
     lan.app
         .events
-        .wait(mark, "시청자 수 1", |e| {
-            matches!(e, HubEvent::ViewerCount { count: 1, .. })
-        })
+        .wait(
+            mark,
+            "시청자 수 1",
+            |e| matches!(e, HubEvent::Viewers { viewers, .. } if viewers.len() == 1),
+        )
         .await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     let _ = wa.viewer.drain();
@@ -1138,9 +1141,11 @@ async fn viewer_can_leave_and_come_back_and_hub_disconnect_removes_the_viewer() 
     let wa = a.watch(&key_a, host_id, None, false).await.unwrap();
     lan.app
         .events
-        .wait(mark, "시청자 수 2", |e| {
-            matches!(e, HubEvent::ViewerCount { count: 2, .. })
-        })
+        .wait(
+            mark,
+            "시청자 수 2",
+            |e| matches!(e, HubEvent::Viewers { viewers, .. } if viewers.len() == 2),
+        )
         .await;
     eventually("다시 붙을 때 키프레임 요청", || {
         lan.publisher.take_keyframe_request()
@@ -1165,18 +1170,22 @@ async fn viewer_can_leave_and_come_back_and_hub_disconnect_removes_the_viewer() 
         .await;
     lan.app
         .events
-        .wait(mark, "시청자 수 감소", |e| {
-            matches!(e, HubEvent::ViewerCount { count: 1, .. })
-        })
+        .wait(
+            mark,
+            "시청자 수 감소",
+            |e| matches!(e, HubEvent::Viewers { viewers, .. } if viewers.len() == 1),
+        )
         .await;
     drop(wb);
     let mark = lan.app.events.mark();
     let wb = b.watch(&key_b, host_id, None, false).await.unwrap();
     lan.app
         .events
-        .wait(mark, "시청자 수 2", |e| {
-            matches!(e, HubEvent::ViewerCount { count: 2, .. })
-        })
+        .wait(
+            mark,
+            "시청자 수 2",
+            |e| matches!(e, HubEvent::Viewers { viewers, .. } if viewers.len() == 2),
+        )
         .await;
     tokio::time::sleep(Duration::from_millis(2500)).await;
     assert_stream_ok("끊고 다시 들어온 시청자", &wb.viewer.drain(), 30, 60);

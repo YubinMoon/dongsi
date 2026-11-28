@@ -13,7 +13,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use dongsi_core::priority::{ProcessBoost, TimerResolution};
-use dongsi_core::proto::{ClientMsg, MAX_PASSWORD_CHARS, PublishInfo};
+use dongsi_core::proto::{ClientMsg, MAX_PASSWORD_CHARS, PublishInfo, ViewerInfo};
 use dongsi_core::{DEFAULT_PORT, InstallId, Invite, VideoSettings};
 use dongsi_media::{
     AudioPipeline, AudioSource, AudioStats, DISCORD_EXE_NAMES, EncodedAudio, EncodedVideo,
@@ -334,7 +334,8 @@ pub struct BroadcastStatus {
     /// 지금 쓰는 fps. 설정의 `fps`(30 또는 60, D-107) 그대로다.
     fps: u32,
     locked: bool,
-    viewers: u32,
+    /// 지금 보고 있는 시청자(들어온 순서).
+    viewers: Vec<ViewerInfo>,
     started_at: u64,
     invite: String,
     invite_without_password: Option<String>,
@@ -844,7 +845,7 @@ impl Monitor {
         // Discord에 넘긴 시청자 수.
         let mut shown_viewers: Option<u32> = None;
         while !stop.load(Ordering::Relaxed) {
-            let viewers = conn.viewer_count.load(Ordering::Relaxed);
+            let viewers = conn.viewer_count();
             if shown_viewers != Some(viewers) {
                 shown_viewers = Some(viewers);
                 presence.show(Activity {
@@ -1081,7 +1082,7 @@ fn status_of(a: &Active) -> BroadcastStatus {
         },
         fps: a.video.settings().fps,
         locked: a.invite_without_password.is_some(),
-        viewers: a.conn.viewer_count.load(Ordering::Relaxed),
+        viewers: a.conn.viewers(),
         started_at: a.started_at,
         invite: a.invite.clone(),
         invite_without_password: a.invite_without_password.clone(),

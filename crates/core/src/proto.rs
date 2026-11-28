@@ -9,7 +9,9 @@
 //! 2. 서버는 방송 목록이 바뀔 때마다 [`ServerMsg::Broadcasts`]를 모든 접속자에게 보낸다.
 //! 3. 방송: [`ClientMsg::Publish`](SDP offer) → [`ServerMsg::Published`](SDP answer). 미디어는 UDP(WebRTC)로 간다.
 //! 4. 시청: [`ClientMsg::Watch`](SDP offer) → [`ServerMsg::Watching`](SDP answer).
-//! 5. 방송 목록 썸네일(D-076): 방송자가 [`ClientMsg::Thumbnail`]로 JPEG을 올린다(비밀번호 방송은 올리지 않는다).
+//! 5. 시청자 목록: 서버는 방송 목록이 바뀔 때마다(시청자 입장·퇴장 포함) 방송자에게만 [`ServerMsg::Viewers`]를 보낸다.
+//!    방송 목록 항목([`BroadcastInfo::viewers`])에는 수만 있어 다른 접속자는 이름을 받지 않는다.
+//! 6. 방송 목록 썸네일(D-076): 방송자가 [`ClientMsg::Thumbnail`]로 JPEG을 올린다(비밀번호 방송은 올리지 않는다).
 //!    방송 목록 항목에는 그림 번호([`BroadcastInfo::thumbnail`])만 싣고, 그림은 시청자가 [`ClientMsg::GetThumbnail`]로
 //!    요청해 [`ServerMsg::Thumbnail`]로 받는다.
 //!
@@ -23,13 +25,14 @@ use serde::{Deserialize, Serialize};
 use crate::id::InstallId;
 
 /// 프로토콜 버전. 호환되지 않게 바뀌면 올린다(2: 코덱 H.264·AV1만, 썸네일, D-075·D-076. 3: simulcast 계층, D-098.
-/// 4: simulcast 트랙 둘(상·하), D-102. 5: PublishLayers 없앰(트랙 하나, D-104), codec 필드 없앰(H.264만, D-103)).
+/// 4: simulcast 트랙 둘(상·하), D-102. 5: PublishLayers 없앰(트랙 하나, D-104), codec 필드 없앰(H.264만, D-103).
+/// 6: `ViewerCount`를 시청자 목록 [`ServerMsg::Viewers`]로 바꿈).
 ///
 /// 3에서 메시지 하나(`PublishLayers`)가 늘었고, 미디어도 바뀌었다: simulcast 방송자는 비디오를 rid가 다른 RTP 스트림으로
 /// 보냈다. 4에서는 rid가 셋(`h`·`m`·`l`)에서 둘(`h`·`l`)로, `PublishLayers`의 값이 셋에서 둘로 바뀌었다. 5에서는
 /// `PublishLayers`가 없어졌고, 방송자는 비디오를 rid 없는 트랙 하나로 보낸다(서버는 `a=simulcast` offer를 받지 않는다).
 /// 같은 5에서 [`PublishInfo`]·[`BroadcastInfo`]의 `codec`도 없어졌다. 비디오는 늘 H.264다.
-pub const PROTOCOL_VERSION: u32 = 5;
+pub const PROTOCOL_VERSION: u32 = 6;
 
 /// TLS SNI에 쓰는 이름. 인증서는 지문으로 확인하므로 이름 자체는 의미가 없다.
 pub const TLS_SERVER_NAME: &str = "dongsi.invalid";
@@ -149,9 +152,9 @@ pub enum ServerMsg {
     BroadcastEnded {
         broadcaster: InstallId,
     },
-    /// (방송자에게) 현재 시청자 수.
-    ViewerCount {
-        count: u32,
+    /// (방송자에게) 지금 시청자 목록. 들어온 순서이고, 시청 세션 하나가 항목 하나라 길이가 시청자 수다.
+    Viewers {
+        viewers: Vec<ViewerInfo>,
     },
     Error {
         req: Option<u32>,
@@ -173,6 +176,16 @@ pub enum ServerMsg {
         id: u64,
         jpeg: String,
     },
+}
+
+/// 방송자에게 알리는 시청자 한 명.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewerInfo {
+    /// 서버가 시청 세션마다 붙인 번호. 늦게 들어올수록 크다. 설치 ID는 알리지 않는다.
+    pub id: u64,
+    /// [`ClientMsg::Hello`]의 표시 이름([`sanitize_display_name`]을 거친 값). 겹칠 수 있다.
+    pub name: String,
 }
 
 /// 방송자가 알리는 스트림 정보.
@@ -336,6 +349,31 @@ mod tests {
         assert_eq!(sanitize_display_name("   "), None);
         let long = "가".repeat(40);
         assert_eq!(sanitize_display_name(&long).unwrap().chars().count(), 32);
+    }
+
+    #[test]
+    fn viewers_msg_json_shape() {
+        let msg = ServerMsg::Viewers {
+            viewers: vec![
+                ViewerInfo {
+                    id: 4,
+                    name: "철수".into(),
+                },
+                ViewerInfo {
+                    id: 9,
+                    name: "철수".into(),
+                },
+            ],
+        };
+        let json = serde_json::to_value(&msg).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({
+                "type": "viewers",
+                "viewers": [{ "id": 4, "name": "철수" }, { "id": 9, "name": "철수" }]
+            })
+        );
+        assert_eq!(serde_json::from_value::<ServerMsg>(json).unwrap(), msg);
     }
 
     fn sample_info(thumbnail: Option<u64>) -> BroadcastInfo {

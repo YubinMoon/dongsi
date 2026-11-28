@@ -321,7 +321,11 @@ export function buildFixtures(nowMs = Date.now()) {
     height: 1080,
     fps: 60,
     locked: true,
-    viewers: 2,
+    // 같은 이름이 둘이면 방송 화면이 번호로 구분한다.
+    viewers: [
+      { id: 41, name: "민수" },
+      { id: 57, name: "민수" },
+    ],
     // 시안: 위쪽 바 "12:34", 타일 "12분"
     startedAt: ago(12 * 60 + 34),
     videoError: null,

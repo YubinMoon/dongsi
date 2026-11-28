@@ -1,6 +1,6 @@
 //! 시그널링: 접속 관리, 방송 목록, 방송 비밀번호 검사, SFU 세션 요청.
 
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
@@ -10,7 +10,7 @@ use dongsi_core::InstallId;
 use dongsi_core::discovery::DiscoveredBroadcast;
 use dongsi_core::proto::{
     BroadcastInfo, ClientMsg, ErrorCode, MAX_PASSWORD_CHARS, MAX_SDP_BYTES, PROTOCOL_VERSION,
-    PublishInfo, ServerMsg, decode_thumbnail, sanitize_display_name,
+    PublishInfo, ServerMsg, ViewerInfo, decode_thumbnail, sanitize_display_name,
 };
 use futures_util::{SinkExt, StreamExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -57,7 +57,8 @@ struct Broadcast {
     info: PublishInfo,
     password: Option<String>,
     started_at: u64,
-    viewers: HashSet<u64>,
+    /// 시청 세션 번호 → 시청자의 표시 이름. 번호 순서가 들어온 순서다.
+    viewers: BTreeMap<u64, String>,
     /// 방송자가 마지막으로 올린 썸네일 한 장(D-076). 비밀번호 방송은 늘 `None`이다.
     thumbnail: Option<Thumb>,
 }
@@ -69,6 +70,19 @@ struct Thumb {
     /// 받은 그대로의 base64(JPEG). 요청마다 다시 싸지 않는다.
     jpeg: Arc<str>,
     at: Instant,
+}
+
+impl Broadcast {
+    /// 방송자에게 보낼 시청자 목록(들어온 순서).
+    fn viewer_list(&self) -> Vec<ViewerInfo> {
+        self.viewers
+            .iter()
+            .map(|(id, name)| ViewerInfo {
+                id: *id,
+                name: name.clone(),
+            })
+            .collect()
+    }
 }
 
 enum SessionKind {
@@ -144,8 +158,8 @@ impl Shared {
         }
         for b in state.broadcasts.values() {
             if let Some(conn) = state.conns.get(&b.conn) {
-                let _ = conn.tx.send(ServerMsg::ViewerCount {
-                    count: b.viewers.len() as u32,
+                let _ = conn.tx.send(ServerMsg::Viewers {
+                    viewers: b.viewer_list(),
                 });
             }
         }
@@ -183,7 +197,7 @@ impl Shared {
             session: b.publisher_session,
         });
         state.sessions.remove(&b.publisher_session);
-        for v in b.viewers {
+        for v in b.viewers.into_keys() {
             let _ = self.sfu.send(SfuCmd::Remove { session: v });
             if let Some(info) = state.sessions.remove(&v)
                 && let Some(conn) = state.conns.get(&info.conn)
@@ -794,7 +808,7 @@ impl ConnCtx {
                 info,
                 password,
                 started_at: now_unix(),
-                viewers: HashSet::new(),
+                viewers: BTreeMap::new(),
                 thumbnail: None,
             },
         );
@@ -862,7 +876,7 @@ impl ConnCtx {
             let _ = self.shared.sfu.send(SfuCmd::Remove { session });
             return self.error(Some(req), ErrorCode::NotFound);
         };
-        b.viewers.insert(session);
+        b.viewers.insert(session, self.name.clone());
         state.sessions.insert(
             session,
             SessionInfo {
