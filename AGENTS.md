@@ -11,7 +11,7 @@ dongsi는 Rust + Tauri 2로 만드는 Windows 11 화면 공유 앱이다. 한 �
 | `crates/net` | TLS 지문 확인, 시그널링·감지 클라이언트, UPnP, WebRTC 송출(`str0m`, BWE), 목표 비트레이트(`rate.rs`, TWCC 추정) |
 | `crates/server` | 전용·내장 공통 서버 코어: 시그널링, 방송 목록, 비밀번호, SFU(`str0m`, 방송당 단일 비디오 트랙 전달), 로컬 감지 응답, 썸네일, 지표. `tests/e2e/`가 서버 E2E |
 | `apps/server` | 전용 서버 실행 파일 `dongsi-server` (설정 우선순위: CLI > `DONGSI_*` > `dongsi-server.toml` > 기본값, `--metrics-addr` 기본 꺼짐) |
-| `apps/desktop` | Tauri 2 앱. `src/`는 SvelteKit(Svelte 5 + TypeScript, adapter-static, 해시 라우터), `src-tauri/`는 Rust 백엔드(`hub.rs`, `live.rs`, `viewing.rs`, `broadcast.rs`, `embedded.rs`, `store.rs`, Discord Rich Presence `discord.rs`). `tests/visual/` 화면 비교 하네스, `e2e/` 실제 앱 CDP 하네스 |
+| `apps/desktop` | Tauri 2 앱. `src/`는 SvelteKit(Svelte 5 + TypeScript, adapter-static, 해시 라우터), `src-tauri/`는 Rust 백엔드(`hub.rs`, `live.rs`, `viewing.rs`, `broadcast.rs`, `embedded.rs`, `store.rs`, 자동 업데이트 `update.rs`(`tauri-plugin-updater`), 문제 제보 `report.rs`, Discord Rich Presence `discord.rs`). `tests/visual/` 화면 비교 하네스, `e2e/` 실제 앱 CDP 하네스 |
 | `Dockerfile`, `deploy/` | 리눅스 x64 전용 서버 이미지와 compose (`deploy/README.md`) |
 | `deploy/report-relay` | 문제 제보 중계(Cloudflare Worker, TypeScript): 앱(`apps/desktop/src-tauri/src/report.rs`) → Worker → Discord 웹후크. 웹후크 주소는 Worker 비밀 값으로만 둔다(`deploy/report-relay/README.md`) |
 | `scripts/` | `test-full.ps1` 전체 시험, `e2e-linux-server.ps1` 리눅스 서버 E2E, `ffmpeg/` LGPL FFmpeg 빌드, `licenses/` 제3자 고지 생성기, `package-installer.ps1`·`package-portable.ps1` 배포물(`lib/release.ps1`) |
@@ -38,6 +38,7 @@ dongsi는 Rust + Tauri 2로 만드는 Windows 11 화면 공유 앱이다. 한 �
 - Rust stable, cargo workspace(edition 2024).
 - 라이선스: 우리 코드는 MIT, FFmpeg는 LGPL 빌드(`--enable-gpl`·`--enable-nonfree` 없음, DLL 링크). GPL·AGPL 의존성과 GPL 전용 FFmpeg 부품(`libx264` 등)은 넣지 않는다.
 - `Cargo.lock`, `apps/desktop/package-lock.json`, 화면에 쓰는 npm 패키지, FFmpeg 빌드가 바뀌면 `node scripts/licenses/generate.mjs --ffmpeg <FFmpeg 폴더>`로 `THIRD_PARTY_NOTICES.md`를 갱신해 같이 커밋한다(`--check`로 검증).
+- 업데이트 서명 키: 개인 키 `%USERPROFILE%\.tauri\dongsi.key`는 저장소·로그·출력에 넣지 않는다. 공개 키는 `apps/desktop/src-tauri/tauri.conf.json`의 `plugins.updater.pubkey`이고, 릴리스에 `latest.json`을 함께 올리는 절차는 `docs/licensing.md` 5절을 따른다.
 - 커밋은 작업 브랜치에 의미 단위로 한다. `push`는 사용자가 요청할 때만 한다.
 
 ## 화면 문구 (앱의 모토)
@@ -108,5 +109,6 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test-full.ps1 -A
   - `DONGSI_PROFILE=<이름>`: 앱·WebView2 데이터를 `profiles\<이름>\`로 분리(한 PC에서 앱 여러 개 실행).
   - `DONGSI_PORT=<포트>`: 내장 서버·로컬 감지 포트 변경(기본 7884).
   - `DONGSI_MEDIA_NO_ZEROCOPY=1`: NVENC에서도 zero-copy 대신 GPU 변환 + 읽어 오기 경로 사용.
+  - `DONGSI_UPDATE_ENDPOINT=<주소>`: 새 버전을 확인하는 `latest.json` 주소를 바꾼다(`update.rs`). 개발 빌드는 이 값이 있을 때만 확인하고, 배포 빌드는 `https` 주소만 쓴다.
   - `DONGSI_REPORT_ENDPOINT=<주소>`: 문제 제보를 보낼 중계 주소를 바꾼다(예: 로컬 `wrangler dev`의 `http://127.0.0.1:8787/v1/report`, 배포 빌드는 `https`만). 주소가 없으면(`report.rs`의 `REPORT_ENDPOINT`가 빈 빌드) 파일로만 저장한다.
   - `DONGSI_DISCORD_PIPE=<번호>`: 이 번호의 Discord IPC 파이프(`discord-ipc-N`)에만 붙는다. 한 PC에서 Discord를 둘(정식판·Canary, 다른 계정) 띄우고 `DONGSI_PROFILE`로 앱을 둘 실행해 "참가" 단추를 시험할 때 쓴다.
