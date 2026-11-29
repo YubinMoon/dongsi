@@ -11,7 +11,7 @@ export const NAME_SETUP = "[data-name-setup]";
 export async function passNameSetup(page, name) {
   const setup = page.locator(NAME_SETUP);
   if ((await setup.count()) === 0) return false;
-  await setup.getByLabel("사용자 이름").fill(name);
+  await setup.getByLabel("닉네임").fill(name);
   await setup.getByRole("button", { name: "확인", exact: true }).click();
   await page.locator("header nav").waitFor({ timeout: 15000 });
   return true;

@@ -39,13 +39,13 @@
 <main class="setup" data-name-setup>
   <form bind:this={form} onsubmit={save}>
     <div class="brand"><AppLogo size={34} />dongsi</div>
-    <h1 class="page-title">사용자 이름 정하기</h1>
+    <h1 class="page-title">닉네임을 정해주세요</h1>
     <p class="lead">방송 목록과 시청자 목록에서 다른 사람에게 보이는 이름입니다. 나중에 설정에서 바꿀 수 있습니다.</p>
     <DisplayNameField
       bind:value={name}
       {submitted}
       {failure}
-      label="사용자 이름"
+      label="닉네임"
       hint="2~9자, 한글·영어·숫자·공백·하이픈(-)·언더바(_)"
       large
     />

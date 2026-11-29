@@ -11,16 +11,10 @@ export const NAME_MAX_CHARS = 9;
 
 export type DisplayNameError = "chars" | "length";
 
-/** 오류(무엇이 일어났는지)와 그 아래 Tip(해 볼 일) */
-export const DISPLAY_NAME_ERRORS: Record<DisplayNameError, { message: string; tip: string }> = {
-  chars: {
-    message: "한글·영어·숫자·공백·하이픈(-)·언더바(_)만 쓸 수 있습니다.",
-    tip: "특수문자와 이모지는 빼고 적어 보아요.",
-  },
-  length: {
-    message: "이름은 2자 이상 9자 이하로 적어야 합니다.",
-    tip: "친구들이 알아보기 쉬운 이름을 2~9자로 적어 보아요.",
-  },
+/** 입력란 아래에 보이는 오류 문구 */
+export const DISPLAY_NAME_ERRORS: Record<DisplayNameError, string> = {
+  chars: "한글·영어·숫자·공백·하이픈(-)·언더바(_)만 쓸 수 있습니다.",
+  length: "이름은 2자 이상 9자 이하로 적어야 합니다.",
 };
 
 const ALLOWED = /^[가-힣ㄱ-ㅣA-Za-z0-9 _-]*$/;

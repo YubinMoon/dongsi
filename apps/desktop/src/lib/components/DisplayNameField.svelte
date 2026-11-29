@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { DISPLAY_NAME_ERRORS, shownDisplayNameError } from "$lib/displayName";
-  import Tip from "./Tip.svelte";
 
   // 사용자 이름 입력란(이름 입력 화면·설정). 치는 동안에는 오류를 보이기만 하고 값을 자르거나 바꾸지 않는다
   // (한글 IME 조합이 깨지지 않게 maxlength도 두지 않는다). 막는 것은 부모의 확인·저장 단추다.
@@ -47,8 +46,7 @@
   </div>
   <p class="hint" id="{uid}-hint">{hint}</p>
   {#if error}
-    <p class="error" role="alert">{error.message}</p>
-    <Tip>{error.tip}</Tip>
+    <p class="error" role="alert">{error}</p>
   {:else if failure}
     <p class="error" role="alert">{failure}</p>
   {/if}

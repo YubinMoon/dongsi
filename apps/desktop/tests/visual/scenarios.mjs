@@ -250,8 +250,10 @@ export function createScenarios(fx = buildFixtures()) {
       ),
     },
   };
-  const nameInput = { label: "사용자 이름" };
+  const nameInput = { label: "닉네임" };
   const nameSetupReady = [{ waitFor: { css: "[data-name-setup]" } }, { waitFor: nameInput }];
+  /** 이름 입력란의 오류에는 Tip을 붙이지 않는다. */
+  const noTip = "(() => { if (document.querySelector('.tip')) throw new Error('Tip이 보임'); })()";
   /** 이 명령들을 앱이 아직 부르지 않았는지 확인한다(불렀으면 그 단계가 실패). */
   const notCalled = (...cmds) =>
     "(() => { const hit = window.__mock.calls.filter((c) => " +
@@ -714,9 +716,9 @@ export function createScenarios(fx = buildFixtures()) {
 
     // ---------- 설정 ----------
     s("b-settings", {
-      note: "설정: 표시 이름 지우, 설치 ID, 버전 0.1.0, 라이선스·FFmpeg(LGPL 고지, 소스 위치 복사)·제3자 고지 행",
+      note: "설정: 닉네임 지우, 설치 ID, 버전 0.1.0, 라이선스·FFmpeg(LGPL 고지, 소스 위치 복사)·제3자 고지 행",
       hash: "#/settings",
-      steps: [{ waitFor: { label: "표시 이름" } }, { waitFor: { text: "LGPL 2.1 이상" } }, { wait: 200 }],
+      steps: [{ waitFor: { label: "닉네임" } }, { waitFor: { text: "LGPL 2.1 이상" } }, { wait: 200 }],
     }),
     s("b-settings-licenses", {
       note: "설정 > 제3자 고지(#/settings/licenses): THIRD_PARTY_NOTICES.md를 고정폭·스크롤로 보여 줌(시안 없음)",
@@ -735,12 +737,18 @@ export function createScenarios(fx = buildFixtures()) {
       ],
     }),
     s("b-name-setup-error", {
-      note: "이름 입력: 쓸 수 없는 문자는 치는 동안 바로 오류와 Tip",
+      note: "이름 입력: 쓸 수 없는 문자는 치는 동안 바로 오류(Tip 없음)",
       ...nameSetup,
-      steps: [...nameSetupReady, { fill: nameInput, value: "하늘!" }, { waitFor: { text: "만 쓸 수 있습니다" } }, { wait: 200 }],
+      steps: [
+        ...nameSetupReady,
+        { fill: nameInput, value: "하늘!" },
+        { waitFor: { text: "만 쓸 수 있습니다" } },
+        { eval: noTip },
+        { wait: 200 },
+      ],
     }),
     s("b-name-setup-short", {
-      note: "이름 입력: 한 글자는 확인을 누른 뒤 길이 오류. 저장하지 않고 화면에 남는다",
+      note: "이름 입력: 한 글자는 확인을 누른 뒤 길이 오류(Tip 없음). 저장하지 않고 화면에 남는다",
       ...nameSetup,
       steps: [
         ...nameSetupReady,
@@ -749,6 +757,7 @@ export function createScenarios(fx = buildFixtures()) {
         { waitFor: { text: "2자 이상 9자 이하로 적어야 합니다" } },
         { waitFor: { css: "[data-name-setup]" } },
         { eval: notCalled("set_display_name") },
+        { eval: noTip },
         { wait: 200 },
       ],
     }),
@@ -790,12 +799,13 @@ export function createScenarios(fx = buildFixtures()) {
       ],
     }),
     s("b-settings-name-error", {
-      note: "설정: 10자를 넘긴 이름은 바로 길이 오류와 Tip(미리 보기는 치는 값)",
+      note: "설정: 10자를 넘긴 이름은 바로 길이 오류(Tip 없음, 미리 보기는 치는 값)",
       hash: "#/settings",
       steps: [
-        { waitFor: { label: "표시 이름" } },
-        { fill: { label: "표시 이름" }, value: "아주아주 긴 사용자 이름" },
+        { waitFor: { label: "닉네임" } },
+        { fill: { label: "닉네임" }, value: "아주아주 긴 사용자 이름" },
         { waitFor: { text: "2자 이상 9자 이하로 적어야 합니다" } },
+        { eval: noTip },
         { wait: 200 },
       ],
     }),

@@ -58,7 +58,7 @@
       settings = await api.setDisplayName(displayName);
       displayName = settings.displayName;
       submitted = false;
-      toast("표시 이름을 저장했습니다", "success");
+      toast("닉네임을 저장했습니다", "success");
     } catch (e) {
       error = errorMessage(e);
     } finally {
@@ -78,7 +78,7 @@
             bind:value={displayName}
             {submitted}
             failure={error}
-            label="표시 이름"
+            label="닉네임"
             hint="방송 목록에서 다른 사람에게 보이는 이름입니다. 2~9자, 한글·영어·숫자·공백·하이픈(-)·언더바(_)"
           >
             {#snippet action()}
