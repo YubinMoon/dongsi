@@ -67,9 +67,11 @@ DONGSI_REPORT_E2E=http://127.0.0.1:8787/v1/report cargo test -p dongsi-desktop -
 ## 배포 (사용자가 직접)
 
 1. 이 폴더에서 `npm ci`, `npx wrangler login`(Cloudflare 계정 로그인).
-2. `npx wrangler deploy` → `https://dongsi-report.<계정 하위 도메인>.workers.dev`가 생긴다. 비밀 값을 넣기 전에는 제보가 `503 unavailable`로 거절된다.
+2. `npx wrangler deploy` → `https://dongsi-report.<계정 하위 도메인>.workers.dev`가 생긴다. 비밀 값을 넣기 전에는 제보가 `503 unavailable`로 거절된다. 계정에 workers.dev 하위 도메인이 없으면 wrangler가 비대화형 실행에서 묻지 않고 하나를 등록하니(계정 전체에 걸리는 이름), 이름을 정하고 싶으면 먼저 대시보드 Workers → 하위 도메인에서 등록한다. 새 하위 도메인의 인증서는 몇 분 뒤에 붙는다(그 전에는 TLS 핸드셰이크 실패).
 3. 비밀 값은 대시보드에서 직접 넣는다: Workers & Pages → `dongsi-report` → Settings → Variables and Secrets → Add → 종류 **Secret**, 이름 `DISCORD_WEBHOOK_URL`, 값은 Discord 채널 설정에서 만든 웹후크 주소 → Deploy. (CLI로는 `npx wrangler secret put DISCORD_WEBHOOK_URL`. 값은 터미널 기록·파일에 남기지 않는다.)
 4. 앱의 `REPORT_ENDPOINT`(`apps/desktop/src-tauri/src/report.rs`)에 `<주소>/v1/report`를 넣고 앱을 릴리스한다.
+
+지금 배포: `https://dongsi-report.dongsi-report-relay.workers.dev`(앱 `REPORT_ENDPOINT`에 넣음). 개발 빌드도 이 주소로 보내므로 시험은 `DONGSI_REPORT_ENDPOINT`로 로컬 중계에 보낸다.
 
 웹후크를 바꾸면 3번만 다시 한다. 웹후크가 새어 나갔으면 Discord 채널 설정에서 웹후크를 지우고 새로 만든다.
 

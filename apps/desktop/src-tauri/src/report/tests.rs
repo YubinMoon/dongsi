@@ -273,8 +273,16 @@ fn endpoints() {
         deployed
     );
     assert_eq!(pick_endpoint(None, "ftp://x/y", false), None);
-    // 아직 배포 전: 상수가 비어 있다.
-    assert_eq!(REPORT_ENDPOINT, "");
+    // 배포한 주소: 배포 빌드에서도 쓰이는 https 주소이고 경로는 /v1/report.
+    let constant =
+        pick_endpoint(None, REPORT_ENDPOINT, true).expect("배포 빌드에서 쓸 수 있는 주소");
+    assert_eq!(constant.scheme(), "https");
+    assert_eq!(constant.path(), "/v1/report");
+    // 환경 변수가 있으면 그쪽을 쓴다(로컬 중계 시험).
+    assert_eq!(
+        pick_endpoint(Some(&env), REPORT_ENDPOINT, false),
+        Some(env.clone())
+    );
 }
 
 #[test]
