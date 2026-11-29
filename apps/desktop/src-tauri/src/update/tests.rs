@@ -150,11 +150,99 @@ fn failure_stays_until_retry_or_a_different_release() {
     assert_eq!(m.status, failed);
     m.checked(found("0.2.0"), Delivery::Install);
     assert_eq!(m.status, failed);
-    assert_eq!(m.click(None, None), Step::Download("update"));
+    assert_eq!(m.click(None, None), Step::Recheck);
 
     m.failed(FailReason::Download);
     m.checked(found("0.2.1"), Delivery::Install);
     assert_eq!(m.status, available("0.2.1", Delivery::Install));
+}
+
+fn failed(version: &str, reason: FailReason) -> UpdateStatus {
+    UpdateStatus::Failed {
+        version: version.to_owned(),
+        reason,
+    }
+}
+
+/// 서명 확인에 실패한 뒤 다시 시도를 눌러 다시 확인하는 상태.
+fn retrying() -> M {
+    let mut m = started(None);
+    m.failed(FailReason::Verify);
+    assert_eq!(m.click(None, None), Step::Recheck);
+    m
+}
+
+#[test]
+fn retry_checks_again_before_downloading() {
+    for reason in [
+        FailReason::Download,
+        FailReason::Verify,
+        FailReason::Install,
+    ] {
+        let mut m = started(None);
+        if reason == FailReason::Install {
+            assert!(m.downloaded(vec![1], None, None).is_some());
+        }
+        m.failed(reason);
+        assert_eq!(m.click(None, None), Step::Recheck, "{reason:?}");
+        assert_eq!(m.status, downloading("0.2.0", None));
+        // 다시 확인하는 동안에는 단추와 정기 확인 결과를 버린다.
+        assert_eq!(m.click(None, None), Step::Nothing);
+        m.checked(None, Delivery::Install);
+        assert_eq!(m.status, downloading("0.2.0", None));
+    }
+}
+
+#[test]
+fn retry_needs_a_confirmation_before_checking_again() {
+    let mut m = started(None);
+    m.failed(FailReason::Download);
+    assert_eq!(
+        m.click(Some(Activity::Watch), None),
+        Step::Confirm(Activity::Watch)
+    );
+    assert_eq!(m.status, failed("0.2.0", FailReason::Download));
+    assert_eq!(
+        m.click(Some(Activity::Watch), Some(Activity::Watch)),
+        Step::Recheck
+    );
+}
+
+#[test]
+fn retry_downloads_what_the_new_check_found() {
+    // 같은 버전을 고쳐 올렸거나 그사이 다른 버전이 나왔다.
+    for version in ["0.2.0", "0.2.1"] {
+        let mut m = retrying();
+        assert_eq!(
+            m.rechecked(Ok(Some((version.to_owned(), "fresh")))),
+            Some("fresh")
+        );
+        assert_eq!(m.status, downloading(version, None));
+        // 설치도 새로 확인한 것으로 한다.
+        assert_eq!(
+            m.downloaded(vec![2], None, None),
+            Some(("fresh", vec![2])),
+            "{version}"
+        );
+    }
+}
+
+#[test]
+fn retry_without_a_newer_release_clears_the_failure() {
+    let mut m = retrying();
+    assert_eq!(m.rechecked(Ok(None)), None);
+    assert_eq!(m.status, UpdateStatus::Idle);
+    assert_eq!(m.update, None);
+    assert_eq!(m.click(None, None), Step::Nothing);
+}
+
+#[test]
+fn retry_that_cannot_check_stays_failed() {
+    let mut m = retrying();
+    assert_eq!(m.rechecked(Err(FailReason::Download)), None);
+    assert_eq!(m.status, failed("0.2.0", FailReason::Download));
+    // 또 누르면 또 확인한다.
+    assert_eq!(m.click(None, None), Step::Recheck);
 }
 
 #[test]

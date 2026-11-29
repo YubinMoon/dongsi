@@ -4,6 +4,8 @@
 //!   `tauri.conf.json`의 `plugins.updater`, 만드는 법은 `docs/licensing.md` 5절). 확인에 실패하면(오프라인, 릴리스에
 //!   `latest.json` 없음) 로그만 남기고 이미 찾은 새 버전은 그대로 둔다. 서버가 앱보다 새 버전인 것을 본 화면은
 //!   [`check_update`]로 바로 한 번 더 확인한다([`RECHECK_INTERVAL`]에 한 번까지).
+//! - 실패한 뒤 다시 시도하면 `latest.json`을 먼저 다시 확인하고([`RECHECK_INTERVAL`]과 무관) 새로 받은 정보로
+//!   내려받는다. 실패한 사이에 고쳤거나 바뀐 릴리스를 앱을 다시 켜지 않고 받는다.
 //! - 설치 파일로 설치한 앱은 새 설치 파일을 내려받아 서명을 확인하고, NSIS 설치 프로그램을 띄운 뒤 끝난다(설치 프로그램이
 //!   새 앱을 다시 띄운다). 포터블 폴더처럼 스스로 바꿀 수 없으면 릴리스 페이지를 연다([`Delivery`]).
 //! - 방송·시청 중이면 먼저 확인을 받는다([`Activity`]). 내려받는 사이에 시작한 방송·시청은 끊지 않고
@@ -99,6 +101,8 @@ enum Step<U> {
     Nothing,
     OpenPage,
     Confirm(Activity),
+    /// 실패 뒤 다시 시도: `latest.json`을 다시 확인해 [`Machine::rechecked`]에 알린다.
+    Recheck,
     Download(U),
     Install(U, Vec<u8>),
 }
@@ -163,6 +167,14 @@ impl<U: Clone> Machine<U> {
         {
             return Step::Confirm(activity);
         }
+        if matches!(self.status, Failed { .. }) {
+            // 다시 확인하는 동안에도 내려받는 중으로 보인다(그사이의 단추와 정기 확인 결과는 버린다).
+            self.status = Downloading {
+                version,
+                percent: None,
+            };
+            return Step::Recheck;
+        }
         match self.package.take() {
             Some(package) => {
                 self.status = Installing { version };
@@ -174,6 +186,32 @@ impl<U: Clone> Machine<U> {
                     percent: None,
                 };
                 Step::Download(update)
+            }
+        }
+    }
+
+    /// 다시 시도([`Step::Recheck`])의 확인 결과를 반영한다. 새 버전이 있으면 내려받을 것을 돌려주고, 없으면
+    /// 실패를 풀며, 확인하지 못했으면 그 이유로 다시 실패한다.
+    fn rechecked(&mut self, result: Result<Option<(String, U)>, FailReason>) -> Option<U> {
+        if !matches!(self.status, UpdateStatus::Downloading { .. }) {
+            return None;
+        }
+        match result {
+            Ok(Some((version, update))) => {
+                self.update = Some(update.clone());
+                self.status = UpdateStatus::Downloading {
+                    version,
+                    percent: None,
+                };
+                Some(update)
+            }
+            Ok(None) => {
+                *self = Self::default();
+                None
+            }
+            Err(reason) => {
+                self.failed(reason);
+                None
             }
         }
     }
@@ -422,6 +460,9 @@ pub async fn install_update(
         Step::Nothing => {}
         Step::OpenPage => open_release_page()?,
         Step::Confirm(activity) => return Ok(Some(activity)),
+        Step::Recheck => {
+            tauri::async_runtime::spawn(recheck_and_install(app, acknowledged));
+        }
         Step::Download(update) => {
             tauri::async_runtime::spawn(download_and_install(app, update, acknowledged));
         }
@@ -430,6 +471,23 @@ pub async fn install_update(
         }
     }
     Ok(None)
+}
+
+/// 다시 시도: 저장해 둔 정보를 쓰지 않고 새 버전을 다시 확인해 내려받는다. 사용자가 누른 것이므로
+/// [`RECHECK_INTERVAL`] 안이어도 확인한다.
+async fn recheck_and_install(app: AppHandle, acknowledged: Option<Activity>) {
+    app.state::<Updates>().last_check().0 = Some(Instant::now());
+    let endpoint = app.state::<AppEnv>().update_endpoint.clone();
+    let result = match check(&app, endpoint.as_ref()).await {
+        Ok(found) => Ok(found.map(|u| (u.version.clone(), u))),
+        Err(e) => {
+            warn!("새 버전을 다시 확인하지 못했습니다: {e}");
+            Err(FailReason::Download)
+        }
+    };
+    if let Some(update) = modify(&app, |m| m.rechecked(result)) {
+        download_and_install(app, update, acknowledged).await;
+    }
 }
 
 async fn download_and_install(app: AppHandle, update: Update, acknowledged: Option<Activity>) {
