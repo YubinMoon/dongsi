@@ -3,3 +3,8 @@
 /third_party/
 # 설치 파일(scripts/package-installer.ps1), 포터블 폴더·zip(scripts/package-portable.ps1)
 /dist/
+# 제보 중계(deploy/report-relay): 설치물, wrangler 로컬 상태, 로컬 비밀 값(.dev.vars)
+/deploy/report-relay/node_modules/
+/deploy/report-relay/.wrangler/
+/deploy/report-relay/.dev.vars*
+/deploy/report-relay/.env*
