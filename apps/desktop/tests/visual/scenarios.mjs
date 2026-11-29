@@ -144,6 +144,54 @@ export function createScenarios(fx = buildFixtures()) {
     })()`,
   };
 
+  /** 위쪽 바의 고리가 멈춘 채 `percent`만큼 채워져 있지 않으면 실패한다. 고리는 `window.__ring`에 남긴다. */
+  const topUpdateRing = (percent) => ({
+    eval: `(() => {
+      const ring = document.querySelector("header button.update svg.ring");
+      if (!ring || ring.classList.contains("spin")) throw new Error("진행 고리가 아니다");
+      const offset = Number(ring.querySelector(".arc").getAttribute("stroke-dashoffset"));
+      if (offset !== 100 - ${percent}) throw new Error("진행 고리가 다르게 채워졌다: " + (100 - offset) + "%");
+      window.__ring = ring;
+    })()`,
+  });
+  /** 아까의 진행 고리(`window.__ring`)가 그대로 짧은 호를 돌리고 있지 않으면 실패한다. */
+  const topUpdateSameRingSpins = {
+    eval: `(() => {
+      const ring = document.querySelector("header button.update svg.ring");
+      if (ring !== window.__ring) throw new Error("다른 고리로 바뀌었다");
+      if (!ring.classList.contains("spin") || getComputedStyle(ring).animationName === "none")
+        throw new Error("고리가 돌지 않는다");
+      const offset = Number(ring.querySelector(".arc").getAttribute("stroke-dashoffset"));
+      if (offset !== 72) throw new Error("도는 호의 길이가 다르다: " + (100 - offset) + "%");
+    })()`,
+  };
+  /** 업데이트를 누르면 상태가 `status`로 바뀌고, 위쪽 바에 접근 이름이 `label`인 누를 수 없는 단추가 뜬다. */
+  const pressTopUpdate = (status, label) => ({
+    mock: {
+      update_status: { phase: "available", version: "0.2.0", delivery: "install" },
+      install_update: fn(
+        (_args, ctx, next) => {
+          ctx.emit("update-status", next);
+          return null;
+        },
+        { version: "0.2.0", ...status },
+      ),
+    },
+    steps: [
+      ...homeReady,
+      { click: topUpdateIs("업데이트 0.2.0") },
+      { waitFor: { css: 'header button[aria-label="' + label + '"]:disabled' } },
+      { wait: 300 },
+      topUpdateIconOnly,
+    ],
+  });
+  /** 위쪽 바에서 누른 업데이트가 `percent`(크기를 모르면 null)를 내려받는 중 */
+  const topDownloading = (percent) => {
+    const label = "업데이트 내려받는 중" + (percent === null ? "" : " " + percent + "%");
+    const base = pressTopUpdate({ phase: "downloading", percent }, label);
+    return { ...base, steps: [...base.steps, topUpdateRing(percent ?? 0)] };
+  };
+
   const fingerprintError = (stored, actual, storedShort, actualShort) => ({
     message:
       "서버 인증서 지문이 저장된 것과 다릅니다(저장 " +
@@ -172,6 +220,23 @@ export function createScenarios(fx = buildFixtures()) {
   const updateAvailable = { phase: "available", version: "0.3.0", delivery: "install" };
   /** 버전 불일치 화면의 업데이트 단추(위쪽 바 단추와 이름이 같아 속성으로 고른다) */
   const updateActionIs = (label) => ({ css: '[data-update-action]:has-text("' + label + '")' });
+  /** 위쪽 바의 업데이트 아이콘 단추(접근 이름으로 고른다) */
+  const topUpdateIs = (label) => ({ css: 'header button[aria-label="' + label + '"]' });
+  /** 위쪽 바 업데이트 단추가 글자·바탕 없이 설정 단추와 같은 크기로 바로 왼쪽에 있지 않으면 실패한다. */
+  const topUpdateIconOnly = {
+    eval: `(() => {
+      const button = document.querySelector("header button.update");
+      const gear = document.querySelector('header a[aria-label="설정"]');
+      const text = button.innerText.trim();
+      const background = getComputedStyle(button).backgroundColor;
+      const a = button.getBoundingClientRect();
+      const b = gear.getBoundingClientRect();
+      if (text) throw new Error("업데이트 단추에 글자가 있다: " + text);
+      if (background !== "rgba(0, 0, 0, 0)") throw new Error("업데이트 단추에 바탕이 있다: " + background);
+      if (button.nextElementSibling !== gear || a.width !== b.width || a.height !== b.height || a.top !== b.top)
+        throw new Error("업데이트 단추가 설정 단추와 다르게 놓였다");
+    })()`,
+  };
   const corpRefused = {
     message:
       "100.88.12.7:7900에 접속하지 못했습니다: 대상 컴퓨터에서 연결을 거부했으므로 연결하지 못했습니다. (os error 10061)",
@@ -617,14 +682,19 @@ export function createScenarios(fx = buildFixtures()) {
 
     // ---------- 버전 불일치 화면의 업데이트 단추(서버가 앱보다 새 버전일 때) ----------
     s("b-server-version-update", {
-      note: "서버 화면 버전 불일치 + 새 버전 있음: Tip 아래 '업데이트 0.3.0'(위쪽 바 단추와 함께), '다시 연결'은 보조",
+      note: "서버 화면 버전 불일치 + 새 버전 있음: Tip 아래 '업데이트 0.3.0'(위쪽 바에는 초록 내려받기 아이콘), '다시 연결'은 보조",
       hash: "#/server/" + home.id,
       connected: [minsu],
       mock: { ...serverIsNewer, update_status: updateAvailable },
-      steps: [{ waitFor: updateActionIs("업데이트 0.3.0") }, { wait: 200 }],
+      steps: [
+        { waitFor: updateActionIs("업데이트 0.3.0") },
+        { waitFor: topUpdateIs("업데이트 0.3.0") },
+        { wait: 200 },
+        topUpdateIconOnly,
+      ],
     }),
     s("b-server-version-checked", {
-      note: "서버 화면 버전 불일치: 확인 전이라 다시 확인했더니 새 버전 발견(포터블이라 delivery=page, 릴리스 페이지 아이콘)",
+      note: "서버 화면 버전 불일치: 확인 전이라 다시 확인했더니 새 버전 발견(포터블이라 delivery=page, 화면 단추는 릴리스 페이지 아이콘, 위쪽 바는 내려받기 아이콘)",
       hash: "#/server/" + home.id,
       connected: [minsu],
       mock: {
@@ -634,10 +704,15 @@ export function createScenarios(fx = buildFixtures()) {
           return null;
         }),
       },
-      steps: [{ waitFor: updateActionIs("업데이트 0.3.0") }, { wait: 200 }],
+      steps: [
+        { waitFor: updateActionIs("업데이트 0.3.0") },
+        { waitFor: topUpdateIs("업데이트 0.3.0") },
+        { wait: 200 },
+        topUpdateIconOnly,
+      ],
     }),
     s("b-server-version-downloading", {
-      note: "서버 화면 버전 불일치에서 업데이트를 누른 뒤: 화면 단추와 위쪽 바가 같이 '내려받는 중 42%'(누를 수 없음)",
+      note: "서버 화면 버전 불일치에서 업데이트를 누른 뒤: 화면 단추는 '내려받는 중 42%', 위쪽 바는 42% 진행 고리(둘 다 누를 수 없음)",
       hash: "#/server/" + home.id,
       connected: [minsu],
       mock: {
@@ -651,7 +726,10 @@ export function createScenarios(fx = buildFixtures()) {
       steps: [
         { click: updateActionIs("업데이트 0.3.0") },
         { waitFor: { css: "[data-update-action]:disabled:has-text('내려받는 중 42%')" } },
+        { waitFor: { css: 'header button[aria-label="업데이트 내려받는 중 42%"]:disabled' } },
         { wait: 200 },
+        topUpdateIconOnly,
+        topUpdateRing(42),
       ],
     }),
     s("b-server-version-old", {
@@ -1161,16 +1239,22 @@ export function createScenarios(fx = buildFixtures()) {
       steps: [{ waitFor: { text: "공유 코드 복사" } }, { wait: 300 }],
     }),
     s("b-update-available", {
-      note: "새 버전 있음: 위쪽 바에 강조한 업데이트 단추(창 최소 너비 800, 방송 중)",
+      note: "새 버전 있음: 위쪽 바 설정 왼쪽에 초록 내려받기 아이콘 단추(창 최소 너비 800, 방송 중)",
       viewport: { width: 800, height: 560 },
       mock: {
         broadcast_status: fx.broadcastLive,
         update_status: { phase: "available", version: "0.2.0", delivery: "install" },
       },
-      steps: [...homeReady, { waitFor: { role: "button", name: "업데이트 0.2.0" } }, { wait: 200 }, topBarOneRow],
+      steps: [
+        ...homeReady,
+        { waitFor: topUpdateIs("업데이트 0.2.0") },
+        { wait: 200 },
+        topUpdateIconOnly,
+        topBarOneRow,
+      ],
     }),
     s("b-update-narrow", {
-      note: "창 최소 너비 800에서 위쪽 바가 가장 붐빌 때: 탭 여럿, 이름이 긴 서버로 10시간째 방송 중, 설치를 기다리는 업데이트 단추. 한 줄이고 + 단추가 보여야 한다.",
+      note: "창 최소 너비 800에서 위쪽 바가 가장 붐빌 때: 탭 여럿, 이름이 긴 서버로 10시간째 방송 중, 설치를 기다리는 업데이트 단추(다시 시작 아이콘). 한 줄이고 + 단추가 보여야 한다.",
       viewport: { width: 800, height: 560 },
       mock: {
         ...mixedTabs.mock,
@@ -1189,8 +1273,9 @@ export function createScenarios(fx = buildFixtures()) {
       steps: [
         ...homeReady,
         { waitFor: tabIn(club, "fingerprint") },
-        { waitFor: { role: "button", name: "설치하고 다시 시작" } },
+        { waitFor: topUpdateIs("설치하고 다시 시작") },
         { wait: 200 },
+        topUpdateIconOnly,
         topBarOneRow,
         addButtonPinned,
       ],
@@ -1204,33 +1289,48 @@ export function createScenarios(fx = buildFixtures()) {
       },
       steps: [
         ...homeReady,
-        { click: { role: "button", name: "업데이트 0.2.0" } },
+        { click: topUpdateIs("업데이트 0.2.0") },
         { waitFor: { text: "앱이 다시 시작되어 방송이 끊깁니다." } },
         { wait: 200 },
       ],
     }),
     s("b-update-downloading", {
-      note: "업데이트를 누른 뒤: 내려받는 중 42%",
-      mock: {
-        update_status: { phase: "available", version: "0.2.0", delivery: "install" },
-        install_update: fn((_args, ctx) => {
-          ctx.emit("update-status", { phase: "downloading", version: "0.2.0", percent: 42 });
-          return null;
-        }),
-      },
-      steps: [
-        ...homeReady,
-        { click: { role: "button", name: "업데이트 0.2.0" } },
-        { waitFor: { role: "button", name: "내려받는 중 42%" } },
-        { wait: 200 },
-      ],
+      note: "업데이트를 누른 뒤: 위쪽 바에 42%만큼 채운 누를 수 없는 진행 고리(진행률 글자는 접근 이름·설명)",
+      ...topDownloading(42),
+    }),
+    s("b-update-downloading-start", {
+      note: "내려받기 시작(크기를 아직 모름): 비어 있는 진행 고리",
+      ...topDownloading(null),
+    }),
+    s("b-update-downloading-end", {
+      note: "내려받기 끝 무렵: 거의 다 채운 진행 고리(96%)",
+      ...topDownloading(96),
+    }),
+    s("b-update-installing", {
+      note: "다 내려받고(100%) 설치하는 중: 같은 고리의 짧은 호가 돈다(누를 수 없음)",
+      ...(() => {
+        const base = topDownloading(100);
+        return {
+          ...base,
+          steps: [
+            ...base.steps,
+            { emit: ["update-status", { phase: "installing", version: "0.2.0" }] },
+            { waitFor: { css: 'header button[aria-label="업데이트 설치하는 중"]:disabled' } },
+            { wait: 300 },
+            topUpdateIconOnly,
+            topUpdateSameRingSpins,
+          ],
+        };
+      })(),
     }),
     s("b-update-failed", {
-      note: "업데이트 실패 대화 상자: 서명이 맞지 않음, 조언(Tip)과 릴리스 페이지·다시 시도",
+      note: "위쪽 바의 빨간 경고 아이콘을 누르면 업데이트 실패 대화 상자: 서명이 맞지 않음, 조언(Tip)과 릴리스 페이지·다시 시도",
       mock: { update_status: { phase: "failed", version: "0.2.0", reason: "verify" } },
       steps: [
         ...homeReady,
-        { click: { role: "button", name: "업데이트 실패" } },
+        { waitFor: topUpdateIs("업데이트 실패") },
+        topUpdateIconOnly,
+        { click: topUpdateIs("업데이트 실패") },
         { waitFor: { text: "내려받은 파일의 서명이 맞지 않아 설치하지 않았습니다." } },
         { wait: 200 },
       ],
