@@ -91,7 +91,7 @@ s("b-server-empty", {
 | `pending()` | | 영원히 대기(연결하는 중 상태) |
 | `fn((args, ctx, data) => 값, data?)` | | 함수. `throw`하면 거절. `ctx.state`(가변), `ctx.emit(이벤트, 페이로드)`, `ctx.calls`. **함수는 소스로 직렬화되어 브라우저에서 돌므로 바깥 변수를 쓸 수 없다** — 필요한 값은 `data`로 넘긴다. |
 
-기본 `get_settings`는 이름을 정한 상태(`needsDisplayName: false`)라 시나리오가 이름 입력 화면에 막히지 않는다. 이름 입력 화면 시나리오(`b-name-setup*`)는 `fx.newSettings`를 돌려주게 덮어쓰고 `set_display_name`을 더한다.
+기본 `get_settings`는 이름을 정한 상태(`needsDisplayName: false`)라 시나리오가 이름 입력 화면에 막히지 않는다. 이름 입력 화면 시나리오(`b-name-setup*`)는 `fx.newSettings`를 돌려주게 덮어쓰고 `set_display_name`을 더한다. 기본값은 홈의 처음 실행 안내도 끝난 상태(`firstRunDone: true`)라, 안내가 보이는 시나리오(`b-first-run*`)는 `firstRunDone: false`와 빈 `list_servers`를 준다(닫기까지 누르면 `dismiss_first_run`도).
 
 표에 없는 명령을 앱이 부르면 콘솔 경고(`[mock] 처리하지 않은 명령`) + 거절하고, 그 시나리오는 실패로 표시된다(표에 명령을 더하라는 뜻). 기본 표(`baseTable`)에는 `get_settings`, `list_servers`, `scan_local`, `connected_servers`, `disconnect_server`, `connect_server`, `broadcast_status`, `list_capture_sources`, `capture_source_thumbnails`, `video_encoder`(`"h264_nvenc"`), `stop_watch`, `request_keyframe`, `update_status`(새 버전 없음), `check_update`(아무 일 없음)가 있고, `plugin:app|version`(0.1.0)·`watch_log`·`app_ready`·`take_discord_join`(null)은 내장이다. `add_server`·`rename_server`·`watch_broadcast` 등은 시나리오가 직접 준다.
 

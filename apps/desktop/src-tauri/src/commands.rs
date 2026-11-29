@@ -64,6 +64,8 @@ pub struct SettingsView {
     display_name: String,
     /// 앱을 쓰기 전에 이름을 물어야 한다(정한 적이 없거나 저장된 이름이 규칙에 맞지 않음).
     needs_display_name: bool,
+    /// 홈의 처음 실행 안내가 끝났다(닫았거나 서버를 저장한 적이 있다).
+    first_run_done: bool,
     install_id: String,
 }
 
@@ -172,6 +174,7 @@ fn settings_view(store: &Store) -> SettingsView {
     SettingsView {
         display_name: state.display_name.clone(),
         needs_display_name: state.needs_display_name(),
+        first_run_done: state.first_run_done,
         install_id: state.install_id.to_string(),
     }
 }
@@ -200,6 +203,15 @@ pub fn set_display_name(state: State<'_, AppState>, name: String) -> CmdResult<S
     let mut store = state.lock();
     store.update(|s| s.set_display_name(&name))?;
     Ok(settings_view(&store))
+}
+
+/// 홈의 처음 실행 안내를 닫는다. 다시 보이지 않는다.
+#[tauri::command]
+pub fn dismiss_first_run(state: State<'_, AppState>) -> CmdResult<()> {
+    state.lock().update(|s| {
+        s.first_run_done = true;
+        Ok(())
+    })
 }
 
 #[tauri::command]

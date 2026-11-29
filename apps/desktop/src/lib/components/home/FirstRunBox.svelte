@@ -1,9 +1,10 @@
 <script lang="ts">
   import Icon from "../Icon.svelte";
+  import { dismissFirstRun } from "$lib/stores/firstRun.svelte";
   import { openAddServer } from "$lib/stores/ui.svelte";
 </script>
 
-<!-- 서버가 하나도 없을 때 홈 맨 위에 보이는 안내(b-first-run) -->
+<!-- 처음 실행해 서버가 하나도 없을 때 홈 맨 위에 보이는 안내(b-first-run). 닫거나 서버를 추가하면 다시 보이지 않는다. -->
 <section class="first-run" aria-labelledby="first-run-title">
   <span class="art" aria-hidden="true">
     <span class="back"></span>
@@ -22,10 +23,14 @@
       </a>
     </div>
   </div>
+  <button type="button" class="icon-btn sm close" aria-label="닫기" title="닫기" onclick={dismissFirstRun}>
+    <Icon name="x" />
+  </button>
 </section>
 
 <style>
   .first-run {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 28px;
@@ -34,6 +39,12 @@
     border-radius: var(--r-empty);
     background: var(--s1);
     box-shadow: inset 0 0 0 1px var(--line);
+  }
+
+  .close {
+    position: absolute;
+    top: 10px;
+    right: 10px;
   }
 
   .art {
@@ -104,6 +115,8 @@
 
   h1 {
     margin: 0;
+    /* 좁은 창에서 제목이 오른쪽 위 닫기 단추 밑으로 들어가지 않게 한다 */
+    padding-right: 24px;
     font-size: 22px;
     font-weight: 650;
     letter-spacing: -0.02em;

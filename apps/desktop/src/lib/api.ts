@@ -26,6 +26,8 @@ export const api = {
   appReady: () => invoke<void>("app_ready"),
   getSettings: () => invoke<Settings>("get_settings"),
   setDisplayName: (name: string) => invoke<Settings>("set_display_name", { name }),
+  /** 홈의 처음 실행 안내를 닫는다. 다시 보이지 않는다. */
+  dismissFirstRun: () => invoke<void>("dismiss_first_run"),
 
   listServers: () => invoke<ServerView[]>("list_servers"),
   parseServerInput: (text: string) => invoke<ParsedInput>("parse_server_input", { text }),

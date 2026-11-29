@@ -34,9 +34,14 @@ export function buildFixtures(nowMs = Date.now()) {
   const ago = (seconds) => now - seconds;
 
   // ---------- 설정 ----------
-  const settings = { displayName: "지우", needsDisplayName: false, installId: "a1b2c3d4e5f6g7h8i9j0kA" };
-  /** 처음 실행(이름을 정하기 전): 기본 이름 */
-  const newSettings = { ...settings, displayName: "사용자-a1b2", needsDisplayName: true };
+  const settings = {
+    displayName: "지우",
+    needsDisplayName: false,
+    firstRunDone: true,
+    installId: "a1b2c3d4e5f6g7h8i9j0kA",
+  };
+  /** 처음 실행(이름을 정하기 전): 기본 이름, 홈의 처음 실행 안내도 아직 끝나지 않았다 */
+  const newSettings = { ...settings, displayName: "사용자-a1b2", needsDisplayName: true, firstRunDone: false };
 
   // ---------- 서버 목록(시안: 우리집 서버, 민수 PC, 회사 테일넷) ----------
   const fpHome = fingerprint("3A:9F:12:C4:7B:E0:55:D1");

@@ -16,6 +16,7 @@
   import { initBroadcastState, refreshBroadcastStatus } from "$lib/stores/broadcast.svelte";
   import { initConnections, startAutoConnect, syncConnected } from "$lib/stores/connections.svelte";
   import { watchHref } from "$lib/serverScreen";
+  import { applyFirstRun } from "$lib/stores/firstRun.svelte";
   import { initServerEvents, refreshServers } from "$lib/stores/servers.svelte";
   import { ui } from "$lib/stores/ui.svelte";
   import type { Settings } from "$lib/types";
@@ -81,6 +82,7 @@
       ? undefined
       : api.getSettings().then(
           (settings) => {
+            applyFirstRun(settings.firstRunDone);
             if (settings.needsDisplayName) nameSetup = settings;
             else enter();
           },

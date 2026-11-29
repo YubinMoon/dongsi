@@ -1,6 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { api } from "$lib/api";
 import { errorMessage } from "$lib/errors";
+import { endFirstRun } from "$lib/stores/firstRun.svelte";
 import type { ServerView } from "$lib/types";
 
 /** 저장한 서버 목록. 컴포넌트는 필드를 읽고, 바꿀 때는 `refreshServers()`를 부른다. */
@@ -15,6 +16,8 @@ export async function refreshServers(): Promise<void> {
   try {
     serverStore.list = await api.listServers();
     serverStore.error = null;
+    // 서버를 나중에 모두 지워도 처음 실행 안내는 다시 보이지 않는다.
+    if (serverStore.list.length > 0) endFirstRun();
   } catch (e) {
     serverStore.error = errorMessage(e);
   } finally {

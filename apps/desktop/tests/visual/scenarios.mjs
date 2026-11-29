@@ -265,6 +265,21 @@ export function createScenarios(fx = buildFixtures()) {
     JSON.stringify(cmd) +
     " + ' 호출 ' + n + '번'); })()";
 
+  /** 처음 실행의 홈: 저장한 서버가 없고 안내가 아직 끝나지 않았다. */
+  const firstRun = {
+    connected: [],
+    mock: {
+      get_settings: { ...fx.settings, firstRunDone: false },
+      list_servers: [],
+      scan_local: [],
+      connected_servers: [],
+      dismiss_first_run: null,
+    },
+  };
+  const firstRunClose = { role: "button", name: "닫기", exact: true };
+  const noFirstRun =
+    "(() => { if (document.getElementById('first-run-title')) throw new Error('처음 실행 안내가 보임'); })()";
+
   const watchHash = (b) => "#/watch/" + home.id + "/" + b.broadcasterId;
   /** 시청 화면: connect_server는 성공(방송 정보를 읽는다), watch_broadcast만 시나리오마다 다르다. */
   const watchMock = (watchBroadcast) => ({ watch_broadcast: watchBroadcast });
@@ -412,10 +427,31 @@ export function createScenarios(fx = buildFixtures()) {
       steps: [...mixedTabs.steps, addButtonPinned],
     }),
     s("b-first-run", {
-      note: "서버 0개(탭 없음), 방송 중 없음(찾는 중…)",
-      connected: [],
-      mock: { list_servers: [], scan_local: [], connected_servers: [] },
-      steps: [{ wait: 600 }],
+      note: "처음 실행: 서버 0개(탭 없음), 닫기(X) 단추가 있는 안내, 방송 중 없음(찾는 중…)",
+      ...firstRun,
+      steps: [{ waitFor: firstRunClose }, { wait: 600 }],
+    }),
+    s("b-first-run-narrow", {
+      note: "b-first-run을 좁은 창(560px)에서: 닫기 단추가 안내 내용과 겹치지 않는다",
+      viewport: { width: 560, height: 720 },
+      ...firstRun,
+      steps: [{ waitFor: firstRunClose }, { wait: 600 }],
+    }),
+    s("b-first-run-closed", {
+      note: "처음 실행 안내를 X로 닫은 홈: 서버 0개, '방송 중' 자리 표시만",
+      ...firstRun,
+      steps: [
+        { click: firstRunClose },
+        { wait: 600 },
+        { eval: calledOnce("dismiss_first_run") },
+        { eval: noFirstRun },
+      ],
+    }),
+    s("b-home-no-servers", {
+      note: "서버를 추가한 적이 있고 모두 지운 홈(또는 안내를 닫고 다시 켠 앱): 처음 실행 안내가 없다",
+      ...firstRun,
+      mock: { ...firstRun.mock, get_settings: fx.settings },
+      steps: [{ waitFor: { text: "방송이 시작되면 여기에 바로 나타납니다" } }, { wait: 600 }, { eval: noFirstRun }],
     }),
     s("b-tab-menu", {
       note: "연결된 우리집 서버 탭의 ⋯ 메뉴: 연결 끊기·이름 변경·삭제",

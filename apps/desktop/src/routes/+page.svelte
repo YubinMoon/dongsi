@@ -2,11 +2,14 @@
   import FirstRunBox from "$lib/components/home/FirstRunBox.svelte";
   import Icon from "$lib/components/Icon.svelte";
   import LiveBroadcasts from "$lib/components/home/LiveBroadcasts.svelte";
+  import { firstRunStore } from "$lib/stores/firstRun.svelte";
   import { refreshServers, serverStore } from "$lib/stores/servers.svelte";
 
   // 홈에는 "방송 중" 목록만 둔다(D-073). 저장한 서버는 위쪽 바 탭에 모두 있다(이름 변경·삭제·다시 연결은 탭 메뉴).
-  /** 목록을 읽었고 비어 있으면 처음 실행 상자를 맨 위에 보인다. */
-  const firstRun = $derived(serverStore.loaded && serverStore.error === null && serverStore.list.length === 0);
+  /** 목록을 읽었고 비어 있으면 처음 실행 상자를 맨 위에 보인다. 닫았거나 서버를 추가한 적이 있으면 보이지 않는다. */
+  const firstRun = $derived(
+    firstRunStore.done === false && serverStore.loaded && serverStore.error === null && serverStore.list.length === 0,
+  );
 </script>
 
 <div class="page stack" class:first-run={firstRun}>

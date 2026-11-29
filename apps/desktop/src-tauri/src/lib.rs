@@ -169,6 +169,7 @@ pub fn run() {
             splash::app_ready,
             commands::get_settings,
             commands::set_display_name,
+            commands::dismiss_first_run,
             commands::list_servers,
             commands::parse_server_input,
             commands::add_server,

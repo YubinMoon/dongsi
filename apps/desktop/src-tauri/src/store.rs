@@ -2,6 +2,7 @@
 //!
 //! - 처음 실행하면 설치 ID를 만들어 바로 저장한다.
 //! - 사용자가 이름([`crate::display_name`])을 정하기 전에는 기본 이름 `사용자-<설치 ID 앞 4자>`를 둔다.
+//! - 홈의 처음 실행 안내(서버 없음 카드)는 사용자가 닫거나 서버가 하나라도 저장되면 끝나고, 다시 보이지 않는다.
 //! - 파일을 읽을 수 없으면 `state.json.broken-<시각>`으로 옮겨 두고 새로 시작한다.
 //! - 저장은 임시 파일에 쓴 뒤 이름을 바꿔서, 중간에 꺼져도 파일이 깨지지 않게 한다.
 //!
@@ -34,6 +35,9 @@ pub struct State {
     pub display_name_set: bool,
     #[serde(default)]
     pub servers: ServerList,
+    /// 홈의 처음 실행 안내가 끝났는가(사용자가 닫았거나 서버를 저장한 적이 있다). 한 번 끝나면 되돌리지 않는다.
+    #[serde(default)]
+    pub first_run_done: bool,
     /// 방송 소리 증폭(%, 100 = 그대로). 방송 중 화면에서 마지막으로 정한 값을 다음 방송에도 쓴다.
     #[serde(default = "default_audio_boost")]
     pub audio_boost: u32,
@@ -58,6 +62,7 @@ impl State {
             display_name: default_display_name(install_id),
             display_name_set: false,
             servers: ServerList::new(),
+            first_run_done: false,
             audio_boost: default_audio_boost(),
         }
     }
@@ -76,6 +81,13 @@ impl State {
 
     fn display_name_is_valid(&self) -> bool {
         display_name::normalize(&self.display_name).is_ok_and(|name| name == self.display_name)
+    }
+
+    /// 서버가 하나라도 있으면 처음 실행 안내를 끝낸다. 나중에 서버를 모두 지워도 끝난 채로 둔다.
+    fn end_first_run_if_has_server(&mut self) {
+        if !self.servers.is_empty() {
+            self.first_run_done = true;
+        }
     }
 
     /// `displayNameSet`이 없던 때의 상태 파일: 기본 이름이 아니고 규칙에 맞는 이름은 사용자가 정한 것으로 본다.
@@ -102,6 +114,8 @@ impl Store {
             Ok(bytes) => match serde_json::from_slice::<State>(&bytes) {
                 Ok(mut state) => {
                     state.adopt_chosen_name();
+                    // `firstRunDone`이 없던 때의 상태 파일에 서버가 있으면 처음 실행이 아니다.
+                    state.end_first_run_if_has_server();
                     state
                 }
                 Err(err) => {
@@ -127,6 +141,7 @@ impl Store {
     }
 
     /// 상태를 바꾸고 저장한다. `f`가 실패하거나 저장에 실패하면 바꾸기 전 상태로 되돌린다.
+    /// 서버를 저장하는 곳이 여럿(서버 추가, 초대 코드, Discord 참가 등)이라 처음 실행 안내는 여기서 끝낸다.
     pub fn update<T>(&mut self, f: impl FnOnce(&mut State) -> CmdResult<T>) -> CmdResult<T> {
         let before = self.state.clone();
         let result = f(&mut self.state);
@@ -134,6 +149,7 @@ impl Store {
             self.state = before;
             return result;
         }
+        self.state.end_first_run_if_has_server();
         if let Err(err) = self.save() {
             self.state = before;
             return Err(CmdError::new(format!("설정을 저장하지 못했습니다: {err}")));
@@ -158,6 +174,8 @@ fn unix_time() -> u64 {
 
 #[cfg(test)]
 mod tests {
+    use dongsi_core::{AddOutcome, ServerAddr, ServerId};
+
     use super::*;
 
     struct TempDir(PathBuf);
@@ -284,6 +302,81 @@ mod tests {
             let state = open_old_state(Some(name));
             assert!(!state.display_name_set, "{name}");
             assert!(state.needs_display_name(), "{name}");
+        }
+    }
+
+    fn add_server(store: &mut Store) -> ServerId {
+        let addr: ServerAddr = "dongsi.example.net".parse().unwrap();
+        let outcome = store
+            .update(|s| Ok(s.servers.add_manual(addr, None)?))
+            .unwrap();
+        match outcome {
+            AddOutcome::Added(id) => id,
+            other => panic!("새 서버가 아닙니다: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn first_run_stays_until_dismissed() {
+        let dir = TempDir::new();
+        let mut store = Store::open(&dir.0).unwrap();
+        assert!(!store.state().first_run_done);
+        // 다른 설정을 바꾸거나 다시 켜는 것으로는 끝나지 않는다.
+        store.update(|s| s.set_display_name("하늘")).unwrap();
+        drop(store);
+
+        let mut store = Store::open(&dir.0).unwrap();
+        assert!(!store.state().first_run_done);
+        store
+            .update(|s| {
+                s.first_run_done = true;
+                Ok(())
+            })
+            .unwrap();
+
+        assert!(Store::open(&dir.0).unwrap().state().first_run_done);
+    }
+
+    #[test]
+    fn adding_a_server_ends_first_run_for_good() {
+        let dir = TempDir::new();
+        let mut store = Store::open(&dir.0).unwrap();
+        let id = add_server(&mut store);
+        assert!(store.state().first_run_done);
+
+        store
+            .update(|s| Ok(s.servers.remove(id).map(drop)?))
+            .unwrap();
+        assert!(store.state().servers.is_empty());
+        assert!(store.state().first_run_done);
+        assert!(Store::open(&dir.0).unwrap().state().first_run_done);
+    }
+
+    /// `firstRunDone`이 없던 때의 상태 파일(0.1.x): 서버가 있으면 끝난 것으로 보고, 없으면 안내를 보인다.
+    #[test]
+    fn old_state_without_first_run_field() {
+        for has_server in [true, false] {
+            let dir = TempDir::new();
+            let mut store = Store::open(&dir.0).unwrap();
+            if has_server {
+                add_server(&mut store);
+            }
+            drop(store);
+
+            let path = dir.0.join(FILE_NAME);
+            let mut json: serde_json::Value =
+                serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            assert!(
+                json.as_object_mut()
+                    .unwrap()
+                    .remove("firstRunDone")
+                    .is_some()
+            );
+            fs::write(&path, json.to_string()).unwrap();
+
+            let store = Store::open(&dir.0).unwrap();
+            assert_eq!(store.state().first_run_done, has_server);
+            assert_eq!(store.state().servers.len(), usize::from(has_server));
         }
     }
 
