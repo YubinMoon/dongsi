@@ -48,8 +48,8 @@ impl VideoSettings {
     pub const MAX_WIDTH: u32 = 2560;
     pub const MAX_HEIGHT: u32 = 1440;
 
-    /// 앱이 정해 둔 기본값(FHD 60fps H.264 7Mbps). 개발용 시험 방송·예제·시험이 쓴다.
-    /// 방송 화면은 자기 값을 직접 만든다(D-074).
+    /// 개발용 시험 방송·예제·시험이 쓰는 기본값(FHD 60fps H.264 7Mbps).
+    /// 앱 방송 화면의 기본값은 `apps/desktop/src/lib/bitrateZones.ts`가 정한다(D-074).
     pub const DEFAULT: VideoSettings = VideoSettings {
         width: 1920,
         height: 1080,

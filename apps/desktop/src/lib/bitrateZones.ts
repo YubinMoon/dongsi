@@ -12,20 +12,20 @@
  * - 주사율: 프레임 사이 변화가 작아져서 주사율이 두 배여도 비트레이트는 두 배가 들지 않는다.
  *   YouTube 권장 30 → 60fps는 1.19~1.62배(H.264 세 줄의 기하평균 1.33배 ≈ 2^0.4)라 지수 0.4를 쓴다.
  *   60 → 144fps는 2.4^0.4 ≈ 1.42배다.
- * - 기본값: FHD 60fps H.264에서 7 Mbps(0.1.0 프리셋 기본값). YouTube 최소(6)와 권장(17) 사이에서 낮은 쪽이다.
- *   화면 공유는 정지 화면이 많아 일반 라이브 영상보다 덜 든다.
+ * - 기본값: 화면 공유는 정지 화면이 많아 일반 라이브 영상보다 덜 들므로 QHD 60fps H.264 7 Mbps를 기준으로 둔다
+ *   (사용자 결정, 2026-11-29). 그래서 FHD 60fps 기본값(4.5 Mbps)은 YouTube 1080p60 권장 최소(6 Mbps)보다 낮다.
  * - 최대: 25 Mbps(`MAX_BITRATE_KBPS`, 가장 높은 조합인 QHD 60fps의 바 끝). 화면 공유에서는 그 위로 주어도
  *   화질 이득이 작고 대역폭만 는다.
  * - 바: 왼쪽 끝 = 부족|적당 경계 ÷ 2, 오른쪽 끝 = 기본값 × 5(최대 25 Mbps를 넘지 않는다).
  * - 경계: 부족|적당 = 기본값 × 0.5. 적당|충분은 기본값과 바 오른쪽 끝 사이(로그 눈금)의 같은 자리
  *   (ln 2.5 / ln 5 ≈ 0.57)다. 바 끝이 25 Mbps에 막히지 않으면 기본값 × 2.5이고, 막히면 그만큼 낮아진다.
- *   FHD 60fps 3.5 / 7 / 14.4 Mbps(바 1.75~25), QHD 60fps 5.4 / 10.8 / 17.4 Mbps(바 2.7~25).
+ *   FHD 60fps 2.3 / 4.5 / 11.4 Mbps(바 1.15~22.7), QHD 60fps 3.5 / 7 / 14.4 Mbps(바 1.75~25).
  */
 import { MAX_BITRATE_KBPS, MIN_BITRATE_KBPS } from "./bitrate";
 import type { HostingKind } from "./types";
 
-/** 기준 조합: FHD 60fps. */
-export const REFERENCE = { width: 1920, height: 1080, fps: 60 } as const;
+/** 기준 조합: QHD 60fps. */
+export const REFERENCE = { width: 2560, height: 1440, fps: 60 } as const;
 /** 기준 조합의 H.264 기본값(kbps). */
 export const REFERENCE_KBPS = 7000;
 /** 화소 수 지수(Power of .75 규칙). */

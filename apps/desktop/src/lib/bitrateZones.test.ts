@@ -20,8 +20,8 @@ const QHD = [2560, 1440] as const;
 const UHD = [3840, 2160] as const;
 
 describe("bitrateZones", () => {
-  it("기준 FHD 60fps H.264: 3.5 / 7 / 14.4 Mbps, 바 1.75~25 Mbps", () => {
-    expect(bitrateZones(t(...FHD, 60))).toEqual({
+  it("기준 QHD 60fps H.264: 3.5 / 7 / 14.4 Mbps, 바 끝이 최대라 1.75~25 Mbps", () => {
+    expect(bitrateZones(t(...QHD, 60))).toEqual({
       low: 3500,
       recommended: 7000,
       high: 14_400,
@@ -30,14 +30,19 @@ describe("bitrateZones", () => {
     });
   });
 
-  it("QHD 60fps: 바 끝이 최대 25 Mbps, 적당 5.4~17.4 Mbps", () => {
-    expect(bitrateZones(t(...QHD, 60))).toEqual({
-      low: 5400,
-      recommended: 10_800,
-      high: 17_400,
-      barMin: 2700,
-      barMax: 25_000,
+  it("FHD 60fps: 2.3 / 4.5 / 11.4 Mbps, 바 1.15~22.7 Mbps", () => {
+    expect(bitrateZones(t(...FHD, 60))).toEqual({
+      low: 2300,
+      recommended: 4500,
+      high: 11_400,
+      barMin: 1150,
+      barMax: 22_700,
     });
+  });
+
+  it("30fps 기본값: FHD 3.4, QHD 5.3 Mbps", () => {
+    expect(bitrateZones(t(...FHD, 30)).recommended).toBe(3400);
+    expect(bitrateZones(t(...QHD, 30)).recommended).toBe(5300);
   });
 
   it("경계 순서: 부족 < 적당 < 충분 < 바 끝, 기본값은 적당 구간 안", () => {
@@ -92,7 +97,8 @@ describe("bitrateZones", () => {
   });
 
   it("바 끝이 25 Mbps에 막히지 않으면 경계는 기본값의 0.5배·2.5배, 바 끝은 5배", () => {
-    const z = bitrateZones(t(1280, 720, 30));
+    // 표본 FHD 60fps: 1280×720 30fps는 0.1 Mbps 반올림 탓에 바 끝 비율(4.95)이 허용 오차를 넘는다.
+    const z = bitrateZones(t(...FHD, 60));
     expect(z.barMax).toBeLessThan(25_000);
     expect(z.low / z.recommended).toBeCloseTo(LOW_RATIO, 1);
     expect(z.high / z.recommended).toBeCloseTo(HIGH_RATIO, 1);
@@ -101,8 +107,9 @@ describe("bitrateZones", () => {
 
   it("바 끝이 25 Mbps에 막히면 충분 경계는 기본값과 바 끝 사이(로그 눈금)의 같은 자리로 내려온다", () => {
     const at = Math.log(HIGH_RATIO) / Math.log(BAR_RATIO);
+    // 표본 QHD·4K: 바 끝이 막히는 조합. FHD는 기준(QHD 60fps 7 Mbps)에서 바 끝이 막히지 않는다.
     for (const fps of [30, 60]) {
-      for (const size of [FHD, QHD]) {
+      for (const size of [QHD, UHD]) {
         const z = bitrateZones(t(size[0], size[1], fps));
         expect(z.barMax).toBe(25_000);
         expect(z.high / z.recommended).toBeLessThan(HIGH_RATIO);
@@ -191,7 +198,7 @@ describe("슬라이드 바(로그 눈금)", () => {
       expect(kbps % (kbps < 10_000 ? 100 : 500)).toBe(0);
       expect(Math.abs(sliderPos(kbps, z) - p)).toBeLessThan(3);
     }
-    expect(sliderKbps(Math.round(sliderPos(7000, z)), z)).toBeCloseTo(7000, -2);
+    expect(sliderKbps(Math.round(sliderPos(4500, z)), z)).toBeCloseTo(4500, -2);
   });
 });
 
