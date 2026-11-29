@@ -9,6 +9,7 @@
   import { hideBootScreenWhenReady } from "$lib/boot";
   import AddServerDialog from "$lib/components/AddServerDialog.svelte";
   import NameSetup from "$lib/components/NameSetup.svelte";
+  import ReportDialog from "$lib/components/ReportDialog.svelte";
   import TopBar from "$lib/components/shell/TopBar.svelte";
   import UpdateDialogs from "$lib/components/shell/UpdateDialogs.svelte";
   import Toasts from "$lib/components/Toasts.svelte";
@@ -146,6 +147,7 @@
 
   <AddServerDialog bind:open={ui.addServerOpen} />
   <UpdateDialogs />
+  <ReportDialog />
 {/if}
 <Toasts />
 

@@ -332,3 +332,34 @@ export type UpdateStatus =
 
 /** 업데이트로 앱을 다시 시작하면 끊기는 일(update.rs `Activity`) */
 export type UpdateActivity = "watch" | "broadcast";
+
+// 문제 제보(src-tauri/src/report.rs)
+
+/** 제보를 연 곳(`report::Situation`, 중계의 `situation`). */
+export type ReportSituation = "watchError" | "watching" | "broadcastStart" | "broadcasting" | "server" | "settings";
+
+/** 화면이 넘기는 상황(`report::ReportContext`). 백엔드가 가린 뒤 진단 내용의 "상황" 절에 넣는다. */
+export interface ReportContext {
+  situation: ReportSituation;
+  errorCode?: string | null;
+  errorMessage?: string | null;
+  tip?: string | null;
+  /** 화면이 가진 값(시청 통계 등) 한 줄씩. 80줄까지. */
+  lines?: string[];
+}
+
+/** `prepare_report`의 결과(`report::ReportDraftView`). */
+export interface ReportDraft {
+  token: number;
+  /** 보낼 진단 텍스트 그대로(가린 뒤) */
+  text: string;
+  bytes: number;
+  /** 중계 주소가 있어 보낼 수 있다. 없으면 파일로만 저장한다. */
+  canSend: boolean;
+}
+
+/** 보내지 못한 이유(`report::Failure`). */
+export type ReportFailure = "noEndpoint" | "offline" | "rateLimited" | "tooLarge" | "rejected" | "unavailable";
+
+/** `send_report`의 결과(`report::ReportOutcome`). 보내지 못하면 파일로 저장한 경로. */
+export type ReportOutcome = { outcome: "sent"; id: string } | { outcome: "saved"; reason: ReportFailure; path: string };

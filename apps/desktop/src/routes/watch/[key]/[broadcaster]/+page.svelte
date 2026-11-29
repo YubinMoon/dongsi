@@ -8,7 +8,9 @@
   import { conn, connect, dismissCard } from "$lib/stores/connections.svelte";
   import { serverById } from "$lib/stores/servers.svelte";
   import { toast } from "$lib/toast.svelte";
-  import type { BroadcastEndedEvent, BroadcastView, KeyEvent, ServerClosedEvent } from "$lib/types";
+  import type { BroadcastEndedEvent, BroadcastView, KeyEvent, ReportContext, ServerClosedEvent } from "$lib/types";
+  import { contextLines } from "$lib/report";
+  import { openReport } from "$lib/stores/report.svelte";
   import {
     backHref as backHrefFor,
     cardFailure,
@@ -65,6 +67,8 @@
   let errorTip = $state<string | null>(null);
   /** 오류 화면에 업데이트 단추를 둔다(서버가 앱보다 새 버전) */
   let errorAppUpdate = $state(false);
+  /** 오류 화면의 오류 코드(제보에 넣는다). 모르면 null. */
+  let errorCodeText = $state<string | null>(null);
   /** 비밀번호 폼 입력란 아래 오류 줄 */
   let passwordError = $state<string | null>(null);
   /** 비밀번호를 보내는 중(폼에 머문 채 단추만 바쁨 표시) */
@@ -151,6 +155,7 @@
         message = failure.message;
         errorTip = failure.tip;
         errorAppUpdate = failure.appUpdate === true;
+        errorCodeText = null;
       }
       // 저장한 서버가 아니면(내 방송·로컬 감지) 홈 카드가 없으니 실패 기록을 남기지 않는다.
       if (!serverById(key)) dismissCard(key);
@@ -168,6 +173,7 @@
     message = "";
     errorTip = null;
     errorAppUpdate = false;
+    errorCodeText = null;
     passwordError = null;
     await loadInfo();
     // loadInfo 안에서 status가 바뀔 수 있다(TypeScript는 위의 대입만 보고 좁힌다).
@@ -249,6 +255,7 @@
       message = "";
       errorTip = null;
       errorAppUpdate = false;
+      errorCodeText = null;
       passwordError = null;
     }
     const pc = new RTCPeerConnection({ bundlePolicy: "max-bundle", rtcpMuxPolicy: "require" });
@@ -317,6 +324,7 @@
       message = failure.message;
       errorTip = failure.tip ?? null;
       errorAppUpdate = failure.appUpdate === true;
+      errorCodeText = errorCode(e);
       passwordError = failure.passwordError;
       passwordBusy = false;
     }
@@ -522,20 +530,37 @@
     }
   }
 
-  async function copyStats() {
-    if (!stats || !statsSnapshot) return;
-    const text = formatStatsForAi({
+  /** AI 진단용 통계 텍스트. 제보에는 이름(방송자·서버)을 넣지 않는다(`withNames`). */
+  function statsText(withNames: boolean): string | null {
+    if (!stats || !statsSnapshot) return null;
+    return formatStatsForAi({
       stats,
       snapshot: statsSnapshot,
       bufferMs: buffer.ms,
       audioRed,
       streamIds,
-      broadcasterName: info?.broadcasterName ?? null,
-      serverName: serverName || null,
+      broadcasterName: withNames ? (info?.broadcasterName ?? null) : null,
+      serverName: withNames ? serverName || null : null,
       targetWidth: info?.width ?? null,
       targetHeight: info?.height ?? null,
       targetFps: info?.fps ?? null,
     });
+  }
+
+  /** 오류 화면의 "문제 알리기" 상황 */
+  function errorReport(): ReportContext {
+    return { situation: "watchError", errorCode: errorCodeText, errorMessage: message, tip: errorTip };
+  }
+
+  /** 통계 패널의 "문제 알리기": 지금 시청 통계를 상황 줄로 넘긴다. */
+  function reportWatching() {
+    const text = statsText(false);
+    openReport({ situation: "watching", lines: text ? contextLines(text) : [] });
+  }
+
+  async function copyStats() {
+    const text = statsText(true);
+    if (text === null) return;
     try {
       await navigator.clipboard.writeText(text);
       toast("진단 통계를 복사했습니다");
@@ -695,6 +720,7 @@
           message = e.payload.reason;
           errorTip = null;
           errorAppUpdate = false;
+          errorCodeText = "serverClosed";
         }
       }),
       listen<KeyEvent>("server-changed", (e) => {
@@ -759,6 +785,7 @@
           appUpdate={errorAppUpdate}
           {popout}
           {backHref}
+          report={errorReport}
           onretry={begin}
           onclose={closeWindow}
         />
@@ -787,6 +814,7 @@
       loading={!stats}
       ontogglemode={() => (statsDetailed = !statsDetailed)}
       oncopy={copyStats}
+      onreport={reportWatching}
       onclose={() => (showStats = false)}
     />
   {/if}

@@ -363,6 +363,43 @@ export function buildFixtures(nowMs = Date.now()) {
     ...stats(false, true),
   };
 
+  // ---------- 문제 제보(report.rs prepare_report) ----------
+  /** 가린 뒤의 진단 내용(백엔드가 만드는 모양을 줄인 것) */
+  const reportText = [
+    "=== 상황 ===",
+    "화면: 시청 오류",
+    "오류: 미디어 연결에 실패했습니다. 방화벽에서 UDP가 막혀 있는지 확인해 주세요.",
+    "",
+    "=== 앱 ===",
+    "버전: 0.1.0 (프로토콜 6, 배포 빌드)",
+    "프로필: 안 씀",
+    "만든 시각: 2026-11-29T06:00:00Z (UTC)",
+    "",
+    "=== 시스템 ===",
+    "Windows: Windows 11 Pro 24H2 (빌드 26200.7171)",
+    "GPU: NVIDIA GeForce RTX 4070 (드라이버 32.0.15.8157)",
+    "인코더: h264_nvenc (쓸 수 있는 것: h264_nvenc)",
+    "",
+    "=== 방송 ===",
+    "방송 중 아님",
+    "",
+    "=== 서버 연결 ===",
+    "저장한 서버 3개, 열린 연결 2개",
+    "- 저장한 서버: 연결됨, 방송 2개, 방송 가능",
+    "- 저장한 서버: 연결됨, 방송 1개",
+    "",
+    "=== 로그: 이번 실행 (끝 192KB까지) ===",
+    "2026-11-29T05:58:01.120Z  INFO dongsi_desktop_lib: dongsi 0.1.0 시작, 로그 파일: %USERPROFILE%\\AppData\\Local\\com.dongsi.desktop\\logs\\dongsi.log",
+    '2026-11-29T05:58:02.310Z  INFO dongsi_desktop_lib::hub: 서버 연결 key="home" server=<가림> peer=<ip:lan>:7884',
+    '2026-11-29T05:58:02.580Z  INFO dongsi_desktop_lib::hub: 서버 연결 key="minsu" server=<가림> peer=<ip:public>:7884',
+    "2026-11-29T05:59:40.002Z  WARN dongsi_desktop_lib::viewing: 시청 연결 실패: ICE 연결 시간 초과 candidate=<ip:lan>:52011",
+    "",
+    "=== 로그: 직전 실행 (끝 64KB까지) ===",
+    "(없음)",
+    "",
+  ].join("\n");
+  const reportDraft = { token: 1, text: reportText, bytes: new TextEncoder().encode(reportText).length, canSend: true };
+
   return {
     now,
     settings,
@@ -381,5 +418,6 @@ export function buildFixtures(nowMs = Date.now()) {
     videoEncoder,
     broadcastLive,
     broadcastNotices,
+    reportDraft,
   };
 }

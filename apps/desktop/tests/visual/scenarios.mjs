@@ -737,6 +737,83 @@ export function createScenarios(fx = buildFixtures()) {
       hash: "#/settings",
       steps: [{ waitFor: { label: "닉네임" } }, { waitFor: { text: "LGPL 2.1 이상" } }, { wait: 200 }],
     }),
+    s("b-report", {
+      note: "설정의 문제 알리기: 설명 입력란, 보낼 진단 내용 미리 보기(가린 값), 취소·파일로 저장·보내기",
+      hash: "#/settings",
+      viewport: { width: 1100, height: 900 },
+      mock: { prepare_report: value(fx.reportDraft, 150) },
+      steps: [
+        { waitFor: { label: "닉네임" } },
+        { click: { role: "button", name: "문제 알리기" } },
+        { waitFor: { text: "설명과 아래 진단 내용이 함께 전송됩니다." } },
+        { fill: { label: "무슨 일이 있었나요?" }, value: "하린 방송을 열면 연결하는 중에서 멈춰요." },
+        { wait: 200 },
+      ],
+    }),
+    s("b-report-file-only", {
+      note: "중계 주소가 없는 빌드: 보내기 단추 없이 파일로 저장만, Tip",
+      hash: "#/settings",
+      viewport: { width: 1100, height: 900 },
+      mock: { prepare_report: { ...fx.reportDraft, canSend: false } },
+      steps: [
+        { waitFor: { label: "닉네임" } },
+        { click: { role: "button", name: "문제 알리기" } },
+        { waitFor: { text: "설명과 아래 진단 내용을 파일로 저장합니다." } },
+        { wait: 200 },
+      ],
+    }),
+    s("b-report-sent", {
+      note: "제보를 보냄: 제보 번호와 복사, Tip",
+      hash: "#/settings",
+      mock: {
+        prepare_report: fx.reportDraft,
+        send_report: value({ outcome: "sent", id: "K7Q2XM" }, 150),
+      },
+      steps: [
+        { waitFor: { label: "닉네임" } },
+        { click: { role: "button", name: "문제 알리기" } },
+        { click: { role: "button", name: "보내기", exact: true } },
+        { waitFor: { text: "제보했습니다." } },
+        { wait: 200 },
+      ],
+    }),
+    s("b-report-failed", {
+      note: "보내지 못함(오프라인): 다운로드 폴더에 저장한 경로, 폴더 열기, 다시 보내기, Tip",
+      hash: "#/settings",
+      mock: {
+        prepare_report: fx.reportDraft,
+        send_report: {
+          outcome: "saved",
+          reason: "offline",
+          path: "C:\\Users\\jiwoo\\Downloads\\dongsi-report-20261129-060000.txt",
+        },
+        open_report_folder: null,
+      },
+      steps: [
+        { waitFor: { label: "닉네임" } },
+        { click: { role: "button", name: "문제 알리기" } },
+        { click: { role: "button", name: "보내기", exact: true } },
+        { waitFor: { text: "제보를 보내지 못했습니다." } },
+        { click: { role: "button", name: "폴더 열기" } },
+        { waitFor: { role: "button", name: "다시 보내기" } },
+        { wait: 200 },
+      ],
+    }),
+    s("b-report-saved", {
+      note: "파일로 저장: 저장한 경로와 폴더 열기, Tip",
+      hash: "#/settings",
+      mock: {
+        prepare_report: fx.reportDraft,
+        save_report: "C:\\Users\\jiwoo\\Downloads\\dongsi-report-20261129-060000.txt",
+      },
+      steps: [
+        { waitFor: { label: "닉네임" } },
+        { click: { role: "button", name: "문제 알리기" } },
+        { click: { role: "button", name: "파일로 저장" } },
+        { waitFor: { text: "진단 파일을 저장했습니다." } },
+        { wait: 200 },
+      ],
+    }),
     s("b-settings-licenses", {
       note: "설정 > 제3자 고지(#/settings/licenses): THIRD_PARTY_NOTICES.md를 고정폭·스크롤로 보여 줌(시안 없음)",
       hash: "#/settings/licenses",

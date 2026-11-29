@@ -13,6 +13,7 @@ dongsi는 Rust + Tauri 2로 만드는 Windows 11 화면 공유 앱이다. 한 �
 | `apps/server` | 전용 서버 실행 파일 `dongsi-server` (설정 우선순위: CLI > `DONGSI_*` > `dongsi-server.toml` > 기본값, `--metrics-addr` 기본 꺼짐) |
 | `apps/desktop` | Tauri 2 앱. `src/`는 SvelteKit(Svelte 5 + TypeScript, adapter-static, 해시 라우터), `src-tauri/`는 Rust 백엔드(`hub.rs`, `live.rs`, `viewing.rs`, `broadcast.rs`, `embedded.rs`, `store.rs`, Discord Rich Presence `discord.rs`). `tests/visual/` 화면 비교 하네스, `e2e/` 실제 앱 CDP 하네스 |
 | `Dockerfile`, `deploy/` | 리눅스 x64 전용 서버 이미지와 compose (`deploy/README.md`) |
+| `deploy/report-relay` | 문제 제보 중계(Cloudflare Worker, TypeScript): 앱(`apps/desktop/src-tauri/src/report.rs`) → Worker → Discord 웹후크. 웹후크 주소는 Worker 비밀 값으로만 둔다(`deploy/report-relay/README.md`) |
 | `scripts/` | `test-full.ps1` 전체 시험, `e2e-linux-server.ps1` 리눅스 서버 E2E, `ffmpeg/` LGPL FFmpeg 빌드, `licenses/` 제3자 고지 생성기, `package-installer.ps1`·`package-portable.ps1` 배포물(`lib/release.ps1`) |
 | `LICENSE`, `THIRD_PARTY_NOTICES.md`, `docs/licensing.md` | 라이선스와 릴리스 절차 (`docs/licensing.md` 5절) |
 
@@ -107,4 +108,5 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test-full.ps1 -A
   - `DONGSI_PROFILE=<이름>`: 앱·WebView2 데이터를 `profiles\<이름>\`로 분리(한 PC에서 앱 여러 개 실행).
   - `DONGSI_PORT=<포트>`: 내장 서버·로컬 감지 포트 변경(기본 7884).
   - `DONGSI_MEDIA_NO_ZEROCOPY=1`: NVENC에서도 zero-copy 대신 GPU 변환 + 읽어 오기 경로 사용.
+  - `DONGSI_REPORT_ENDPOINT=<주소>`: 문제 제보를 보낼 중계 주소를 바꾼다(예: 로컬 `wrangler dev`의 `http://127.0.0.1:8787/v1/report`, 배포 빌드는 `https`만). 주소가 없으면(`report.rs`의 `REPORT_ENDPOINT`가 빈 빌드) 파일로만 저장한다.
   - `DONGSI_DISCORD_PIPE=<번호>`: 이 번호의 Discord IPC 파이프(`discord-ipc-N`)에만 붙는다. 한 PC에서 Discord를 둘(정식판·Canary, 다른 계정) 띄우고 `DONGSI_PROFILE`로 앱을 둘 실행해 "참가" 단추를 시험할 때 쓴다.

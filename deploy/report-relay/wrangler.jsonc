@@ -1,0 +1,17 @@
+// dongsi 문제 제보 중계(README.md). 비밀 값 DISCORD_WEBHOOK_URL은 여기에 두지 않는다:
+// 배포한 Worker에는 대시보드나 `npx wrangler secret put DISCORD_WEBHOOK_URL`로, 로컬(`npm run dev`)에는 .dev.vars로 준다.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "dongsi-report",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  // Workers Rate Limiting(위치별 근사치, period는 10 또는 60초만). 바인딩을 못 쓰는 계정이면 이 칸을 지워도
+  // 코드는 제한 없이 돈다(src/index.ts). namespace_id는 이 계정 안에서만 겹치지 않으면 된다.
+  "ratelimits": [
+    // IP(CF-Connecting-IP)마다 1분에 3번.
+    { "name": "IP_LIMITER", "namespace_id": "7884001", "simple": { "limit": 3, "period": 60 } },
+    // 전체 1분에 20번(웹후크 보호).
+    { "name": "GLOBAL_LIMITER", "namespace_id": "7884002", "simple": { "limit": 20, "period": 60 } }
+  ]
+}

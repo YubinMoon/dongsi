@@ -5,6 +5,7 @@
   import Panel from "$lib/components/broadcast/Panel.svelte";
   import DisplayNameField from "$lib/components/DisplayNameField.svelte";
   import Icon from "$lib/components/Icon.svelte";
+  import ReportButton from "$lib/components/ReportButton.svelte";
   import { api, errorMessage } from "$lib/api";
   import { displayNameError, normalizeDisplayName } from "$lib/displayName";
   import { toast } from "$lib/toast.svelte";
@@ -112,6 +113,13 @@
         </dd>
         <dt>버전</dt>
         <dd class="num">{version}</dd>
+        <dt>문제 알리기</dt>
+        <dd class="stacked">
+          <span class="desc">
+            앱이 이상하게 동작하면 진단 내용과 함께 개발자에게 알릴 수 있습니다. 보내기 전에 보낼 내용을 모두 보여 줍니다.
+          </span>
+          <div><ReportButton context={() => ({ situation: "settings" })} small /></div>
+        </dd>
         <dt>라이선스</dt>
         <dd class="stacked">
           <span>MIT</span>

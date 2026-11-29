@@ -1,7 +1,9 @@
 <script lang="ts">
   import { splitMessage } from "$lib/errors";
+  import type { ReportContext } from "$lib/types";
   import { ENDED_MESSAGE, endedDescription, OWN_BROADCAST_DETAIL, OWN_BROADCAST_TITLE } from "$lib/watch";
   import Icon from "../Icon.svelte";
+  import ReportButton from "../ReportButton.svelte";
   import Spinner from "../Spinner.svelte";
   import Tip from "../Tip.svelte";
   import UpdateAction from "../UpdateAction.svelte";
@@ -14,6 +16,7 @@
     appUpdate = false,
     popout = false,
     backHref,
+    report,
     onretry,
     onclose,
   }: {
@@ -28,6 +31,8 @@
     appUpdate?: boolean;
     popout?: boolean;
     backHref: string;
+    /** 오류 화면의 "문제 알리기"가 넘길 상황. 없으면 단추를 두지 않는다. */
+    report?: () => ReportContext;
     onretry: () => void;
     onclose: () => void;
   } = $props();
@@ -79,6 +84,7 @@
         <Icon name="refresh" size={15} />다시 시도
       </button>
     </div>
+    {#if report}<ReportButton context={report} small ghost />{/if}
   </div>
 {/if}
 
