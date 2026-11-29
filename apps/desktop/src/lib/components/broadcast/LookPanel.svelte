@@ -64,14 +64,13 @@
   송출 중인 화면만 보인다(D-066). 이 PC에서는 내 방송을 시청하지 않으므로(D-065) 서버를 거치지 않고
   인코더에 들어가는 프레임을 줄여 그린다. 소리는 없다.
 -->
-<Panel title="다른 사람에게 보이는 모습" {style}>
-  {#snippet aside()}
-    {#if canSwitchSource(status)}
-      <button type="button" class="btn sm" onclick={() => (switching = true)}>
-        <Icon name="monitor" size={14} />화면 전환
-      </button>
-    {/if}
-  {/snippet}
+{#snippet switchButton()}
+  <button type="button" class="btn sm" onclick={() => (switching = true)}>
+    <Icon name="monitor" size={14} />화면 전환
+  </button>
+{/snippet}
+
+<Panel {style} aside={canSwitchSource(status) ? switchButton : undefined}>
   <div class="screen">
     <canvas bind:this={canvas} class:shown aria-label="송출 중인 화면"></canvas>
   </div>

@@ -8,7 +8,8 @@
     aside,
     children,
   }: {
-    title: string;
+    /** 없으면 제목을 두지 않는다. `aside`도 없으면 제목 줄 자체를 그리지 않는다. */
+    title?: string;
     /** md: 방송 중 화면의 패널(제목 14/650), lg: 설정 화면의 패널(제목 15/600) */
     size?: "md" | "lg";
     /** 부모 격자에서 쓰는 flex 값 등 */
@@ -21,12 +22,20 @@
   const uid = $props.id();
 </script>
 
-<section class="panel" class:lg={size === "lg"} {style} aria-labelledby="{uid}-title">
-  <div class="head">
-    <h2 id="{uid}-title">{title}</h2>
-    <span class="spacer"></span>
-    {#if aside}{@render aside()}{/if}
-  </div>
+<section
+  class="panel"
+  class:lg={size === "lg"}
+  class:untitled={!title}
+  {style}
+  aria-labelledby={title ? `${uid}-title` : undefined}
+>
+  {#if title || aside}
+    <div class="head">
+      {#if title}<h2 id="{uid}-title">{title}</h2>{/if}
+      <span class="spacer"></span>
+      {#if aside}{@render aside()}{/if}
+    </div>
+  {/if}
   {@render children()}
 </section>
 
@@ -45,6 +54,11 @@
   .panel.lg {
     gap: 16px;
     padding: 20px 22px;
+  }
+
+  /* 제목이 없으면 위 여백을 좌우와 맞춘다. */
+  .panel.untitled {
+    padding-top: 20px;
   }
 
   .head {

@@ -282,6 +282,23 @@ export function createScenarios(fx = buildFixtures()) {
   const noFirstRun =
     "(() => { if (document.getElementById('first-run-title')) throw new Error('처음 실행 안내가 보임'); })()";
 
+  /** 시청자 40명(긴 이름·같은 이름 포함)인 방송 */
+  const viewerNames = ["민수", "하늘", "도윤", "서연", "아주아주아주 긴 닉네임을 쓰는 시청자", "Faker_1", "민수", "롤 하는 지우"];
+  const manyViewers = {
+    ...fx.broadcastLive,
+    viewers: Array.from({ length: 40 }, (_, i) => ({ id: 100 + i, name: viewerNames[i % viewerNames.length] })),
+  };
+  /** 첫 줄에 블록이 둘 이상이고 줄이 여럿이며, 목록이 칸 안에서 스크롤한다. */
+  const viewerChipsWrapAndScroll =
+    "(() => { const ul = document.querySelector('ul[aria-label=\"시청자 목록\"]'); const tops = [...ul.children].map((li) => li.offsetTop); " +
+    "if (tops[0] !== tops[1]) throw new Error('블록이 옆으로 쌓이지 않음'); if (new Set(tops).size < 2) throw new Error('줄 바꿈 없음'); " +
+    "if (ul.scrollHeight <= ul.clientHeight) throw new Error('칸 안 스크롤 없음'); " +
+    "if (ul.scrollWidth > ul.clientWidth) throw new Error('목록이 가로로 넘침'); })()";
+  /** 미리 보기 카드에 빈 제목 줄이 없다(캔버스가 든 section의 첫 자식이 화면 칸). */
+  const noLookPanelHead =
+    "(() => { const first = document.querySelector('canvas[aria-label=\"송출 중인 화면\"]').closest('section').firstElementChild; " +
+    "if (!first.querySelector('canvas')) throw new Error('미리 보기 위에 제목 줄이 있음'); })()";
+
   const watchHash = (b) => "#/watch/" + home.id + "/" + b.broadcasterId;
   /** 시청 화면: connect_server는 성공(방송 정보를 읽는다), watch_broadcast만 시나리오마다 다르다. */
   const watchMock = (watchBroadcast) => ({ watch_broadcast: watchBroadcast });
@@ -982,6 +999,34 @@ export function createScenarios(fx = buildFixtures()) {
       hash: "#/broadcast",
       mock: { broadcast_status: { ...fx.broadcastLive, viewers: [] } },
       steps: [{ waitFor: { text: "아직 시청자가 없습니다." } }, { wait: 300 }],
+    }),
+    s("b-live-viewers-many", {
+      note: "방송 중: 시청자가 많음. 닉네임 블록이 옆으로 쌓이다 줄을 바꾸고, 칸 높이를 늘리지 않고 안에서 스크롤. 긴 이름은 말줄임",
+      viewport: { width: 1100, height: 900 },
+      hash: "#/broadcast",
+      mock: { broadcast_status: manyViewers },
+      steps: [{ waitFor: { text: "시청자 40명", exact: true } }, { wait: 300 }, { eval: viewerChipsWrapAndScroll }],
+    }),
+    s("b-live-viewers-narrow", {
+      note: "b-live-viewers-many를 창 최소 너비(800)에서",
+      viewport: { width: 800, height: 900 },
+      hash: "#/broadcast",
+      mock: { broadcast_status: manyViewers },
+      steps: [{ waitFor: { text: "시청자 40명", exact: true } }, { wait: 300 }, { eval: viewerChipsWrapAndScroll }],
+    }),
+    s("b-live-test-source", {
+      note: "방송 중(테스트 패턴, 시청자 6명): 화면 전환 단추가 없으면 미리 보기 카드에 제목 줄이 없다. 블록이 칸에 다 들어간다",
+      viewport: { width: 1100, height: 900 },
+      hash: "#/broadcast",
+      mock: {
+        broadcast_status: {
+          ...fx.broadcastLive,
+          sourceId: "test",
+          sourceName: "테스트 패턴",
+          viewers: manyViewers.viewers.slice(0, 6),
+        },
+      },
+      steps: [{ waitFor: { text: "시청자 6명", exact: true } }, { wait: 300 }, { eval: noLookPanelHead }],
     }),
     s("b-live-server", {
       note: "방송 중: 추가한 서버(위쪽 바에 서버 이름, 포트·UPnP 안내 없음)",

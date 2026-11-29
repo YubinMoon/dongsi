@@ -24,7 +24,7 @@ export const PASSWORD_REQUIRED_MESSAGE = "비밀번호를 입력해 주세요";
 /** 내 방송을 열었을 때(D-065). 이 PC에서 방송 소리를 다시 틀면 오디오 루프백이 그 소리를 또 담아 에코가 쌓인다. */
 export const OWN_BROADCAST_TITLE = "내 방송은 이 PC에서 시청할 수 없습니다.";
 export const OWN_BROADCAST_DETAIL =
-  "방송 소리가 이 PC에서 다시 재생되면 그 소리가 방송에 또 들어가 에코가 겹칩니다. 다른 사람에게 보이는 모습은 방송 화면에서 볼 수 있습니다.";
+  "방송 소리가 이 PC에서 다시 재생되면 그 소리가 방송에 또 들어가 에코가 겹칩니다. 송출 중인 화면은 방송 화면에서 미리 볼 수 있습니다.";
 const CONNECT_FAILED_MESSAGE = "서버에 연결하지 못했습니다.";
 
 // ---------- 이동 ----------

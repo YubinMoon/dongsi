@@ -18,7 +18,7 @@
       <Tip>공유 코드를 복사해 친구에게 보내 보아요.</Tip>
     </div>
   {:else}
-    <!-- 목록은 칸의 높이를 늘리지 않고 남는 자리 안에서 스크롤한다. -->
+    <!-- 닉네임 블록은 들어온 순서대로 옆으로 쌓고 넘치면 줄을 바꾼다. 칸의 높이를 늘리지 않고 남는 자리 안에서 스크롤한다. -->
     <div class="viewers">
       <ul aria-label="시청자 목록">
         {#each rows as v (v.id)}
@@ -60,7 +60,8 @@
     inset: 0;
     overflow-y: auto;
     display: flex;
-    flex-direction: column;
+    flex-wrap: wrap;
+    align-content: flex-start;
     gap: 6px;
     margin: 0;
     padding: 0;
@@ -69,6 +70,7 @@
 
   li {
     flex: none;
+    max-width: min(180px, 100%);
     overflow: hidden;
     padding: 8px 12px;
     border-radius: var(--r-btn);
