@@ -17,6 +17,8 @@
   import { serverById, serverStore } from "$lib/stores/servers.svelte";
   import BroadcastTile from "$lib/components/BroadcastTile.svelte";
   import EmptyState from "$lib/components/EmptyState.svelte";
+  import ReportButton from "$lib/components/ReportButton.svelte";
+  import type { ReportContext } from "$lib/types";
   import Icon from "$lib/components/Icon.svelte";
   import Spinner from "$lib/components/Spinner.svelte";
   import UpdateAction from "$lib/components/UpdateAction.svelte";
@@ -52,6 +54,16 @@
     const timer = setInterval(() => (now = Date.now()), 30_000);
     return () => clearInterval(timer);
   });
+
+  /** 서버 연결 화면의 "문제 알리기" 상황(서버 이름·주소는 백엔드가 가린다). */
+  function serverReport(): ReportContext {
+    return {
+      situation: "server",
+      errorCode: status.kind,
+      errorMessage: down ? [down.title, down.detail].filter(Boolean).join(" ") : null,
+      tip: down?.tip ?? null,
+    };
+  }
 
   /** "다시 연결": 사용자가 직접 연결한다. 실패하면 이 화면과 탭에 빨갛게 보인다(D-054). */
   function reconnect() {
@@ -185,6 +197,7 @@
               >
                 <Icon name="refresh" size={15} />다시 연결
               </button>
+              {#if status.kind !== "paused"}<ReportButton context={serverReport} ghost />{/if}
             {/snippet}
           </EmptyState>
         </div>

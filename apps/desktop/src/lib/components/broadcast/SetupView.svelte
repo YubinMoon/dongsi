@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import Icon from "../Icon.svelte";
   import Segmented from "../Segmented.svelte";
+  import ReportButton from "../ReportButton.svelte";
   import Tip from "../Tip.svelte";
   import UpdateAction from "../UpdateAction.svelte";
   import { api, errorCode, errorMessage } from "$lib/api";
@@ -32,7 +33,7 @@
   import { conn } from "$lib/stores/connections.svelte";
   import { refreshServers, serverStore } from "$lib/stores/servers.svelte";
   import { toast } from "$lib/toast.svelte";
-  import type { HostingKind, SourceThumbnail, SourceView } from "$lib/types";
+  import type { HostingKind, ReportContext, SourceThumbnail, SourceView } from "$lib/types";
   import BitrateField from "./BitrateField.svelte";
   import Notice from "./Notice.svelte";
   import QualityFields from "./QualityFields.svelte";
@@ -59,6 +60,9 @@
   let formError = $state<string | null>(null);
   /** 버전 불일치면 오류 아래에 조언(과 업데이트 단추)을 둔다. */
   let mismatch = $state<VersionMismatchCopy | null>(null);
+  /** `formError`가 백엔드 오류(캡처 대상 목록, 방송 시작)라 "문제 알리기"를 둔다. 입력 확인 문구에는 두지 않는다. */
+  let reportable = $state(false);
+  let formErrorCode = $state<string | null>(null);
   /** 하드웨어 H.264 인코더(D-103). undefined는 확인하는 중, null이면 없어서 방송할 수 없다. */
   let encoder = $state<EncoderCheck>(undefined);
 
@@ -104,6 +108,8 @@
     } catch (e) {
       formError = errorMessage(e);
       mismatch = null;
+      reportable = true;
+      formErrorCode = errorCode(e);
     } finally {
       loadingSources = false;
     }
@@ -132,6 +138,8 @@
   async function start() {
     formError = startError(sourceId, hosting, serverId);
     mismatch = null;
+    reportable = false;
+    formErrorCode = null;
     if (formError) return;
     busy = true;
     try {
@@ -145,6 +153,8 @@
       setBroadcastStatus(status);
       toast("방송을 시작했습니다", "success");
     } catch (e) {
+      reportable = true;
+      formErrorCode = errorCode(e);
       if (errorCode(e) === "protocolMismatch") {
         const copy = versionMismatchCopy(protocolMismatch(e));
         formError = copy.message;
@@ -158,12 +168,23 @@
     }
   }
 
+  /** 방송 시작 화면의 "문제 알리기" 상황 */
+  function startReport(): ReportContext {
+    return {
+      situation: "broadcastStart",
+      errorCode: blocked ? "noEncoder" : formErrorCode,
+      errorMessage: blocked ?? formError,
+      tip: blocked ? null : (mismatch?.tip ?? null),
+    };
+  }
+
   /** 개발용: 테스트 패턴(소리는 테스트 톤)으로 바로 방송한다(A/V 동기·지연 측정). */
   function startTest() {
     const test = sources.find((s) => s.kind === "test");
     if (!test) {
       formError = "테스트 패턴이 없습니다";
       mismatch = null;
+      reportable = false;
       return;
     }
     sourceId = test.id;
@@ -268,6 +289,7 @@
       </p>
       {#if blocked}
         <p class="error" role="alert">{blocked}</p>
+        <div><ReportButton context={startReport} small ghost /></div>
       {:else if formError}
         <p class="error" role="alert">{formError}</p>
         {#if mismatch}
@@ -275,6 +297,9 @@
           {#if mismatch.side === "app"}
             <div><UpdateAction small /></div>
           {/if}
+        {/if}
+        {#if reportable}
+          <div><ReportButton context={startReport} small ghost /></div>
         {/if}
       {/if}
     </div>

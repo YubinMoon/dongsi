@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ReportButton from "../ReportButton.svelte";
   import Panel from "./Panel.svelte";
   import {
     audioModeRow,
@@ -9,7 +10,7 @@
     videoRows,
     type StatRow,
   } from "$lib/broadcast";
-  import type { BroadcastStatus } from "$lib/types";
+  import type { BroadcastStatus, ReportContext } from "$lib/types";
 
   let { status, style }: { status: BroadcastStatus; style?: string } = $props();
 
@@ -24,6 +25,12 @@
     if (audio.lastError) rows.push({ label: "오류", value: audio.lastError, tone: "warn" });
     return rows;
   });
+
+  /** 방송 중 "문제 알리기": 방송 상태는 백엔드가 직접 읽으므로 화면에 보이는 오류만 넘긴다. */
+  function report(): ReportContext {
+    const errors = [status.videoError, audio?.lastError ? `소리: ${audio.lastError}` : null].filter(Boolean);
+    return { situation: "broadcasting", errorMessage: errors.join(" / ") || null };
+  }
 </script>
 
 {#snippet column(title: string, rows: StatRow[], level?: boolean)}
@@ -53,6 +60,7 @@
 
 <Panel title="상태" {style}>
   {#snippet aside()}
+    <ReportButton context={report} small ghost />
     {#if status.publish.connected}
       <span class="badge ok"><span class="dot ok-dot" aria-hidden="true"></span>연결됨</span>
     {:else}

@@ -12,6 +12,7 @@
     loading = false,
     ontogglemode,
     oncopy,
+    onreport,
     onclose,
   }: {
     health?: WatchHealth | null;
@@ -21,6 +22,8 @@
     loading?: boolean;
     ontogglemode: () => void;
     oncopy: () => void;
+    /** "문제 알리기"(제보 대화 상자). 없으면 단추를 두지 않는다. */
+    onreport?: () => void;
     onclose: () => void;
   } = $props();
 </script>
@@ -86,6 +89,17 @@
       >
         <Icon name="copy" size={14} />
       </button>
+      {#if onreport}
+        <button
+          type="button"
+          class="action-btn icon"
+          aria-label="문제 알리기"
+          title="문제 알리기"
+          onclick={onreport}
+        >
+          <Icon name="flag" size={14} />
+        </button>
+      {/if}
       <button
         type="button"
         class="action-btn icon"

@@ -16,6 +16,9 @@ import type {
   DiscordJoin,
   UpdateActivity,
   UpdateStatus,
+  ReportContext,
+  ReportDraft,
+  ReportOutcome,
 } from "./types";
 
 export { errorCode, errorDetail, errorMessage } from "./errors";
@@ -91,4 +94,13 @@ export const api = {
   installUpdate: (acknowledged: UpdateActivity | null) =>
     invoke<UpdateActivity | null>("install_update", { acknowledged }),
   openReleasePage: () => invoke<void>("open_release_page"),
+  /** 문제 제보: 진단 내용을 모아 가린 글자 그대로 돌려준다(미리 보기). 백엔드가 같은 내용을 `token`으로 들고 있다. */
+  prepareReport: (context: ReportContext) => invoke<ReportDraft>("prepare_report", { context }),
+  /** 진단 내용에 설명을 붙여 보낸다. 보내지 못하면 다운로드 폴더에 저장하고 그 경로를 돌려준다. */
+  sendReport: (token: number, description: string) =>
+    invoke<ReportOutcome>("send_report", { token, description }),
+  /** 진단 내용과 설명을 다운로드 폴더에 저장하고 경로를 돌려준다. */
+  saveReport: (token: number, description: string) => invoke<string>("save_report", { token, description }),
+  /** 저장한 진단 파일을 탐색기에서 골라 보인다. */
+  openReportFolder: (path: string) => invoke<void>("open_report_folder", { path }),
 };
