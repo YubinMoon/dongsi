@@ -82,6 +82,26 @@ export function sourceSub(s: SourceView): string {
   }
 }
 
+/**
+ * 미리 보기를 찍은 실제 캡처 크기(SourceThumbnail의 width·height)로 대상 크기를 고친다. 목록은 화면을 열 때(와 새로 고침)
+ * 한 번 읽으므로, 그 뒤 창이 전체 화면이 되거나 크기가 바뀌면 목록에 옛 크기가 남아 출력 크기·비트레이트 기본값이 작게
+ * 나왔다. 방송도 이 캡처 크기로 인코딩한다. 크기를 모르는 미리 보기(찍지 못함, 최소화)는 목록 값을 둔다.
+ * 바뀐 대상이 없으면 같은 배열을 돌려준다.
+ */
+export function withCapturedSizes(sources: SourceView[], shots: SourceThumbnail[]): SourceView[] {
+  let changed = false;
+  const out = sources.map((s) => {
+    const t = shots.find((x) => x.id === s.id);
+    const width = t?.width;
+    const height = t?.height;
+    if (typeof width !== "number" || typeof height !== "number" || width <= 0 || height <= 0) return s;
+    if (width === s.width && height === s.height) return s;
+    changed = true;
+    return { ...s, width, height };
+  });
+  return changed ? out : sources;
+}
+
 /** 캡처 대상 미리 보기를 다시 찍는 간격(ms). 대상 10개 남짓을 찍는 데 0.3초쯤 걸린다. */
 export const THUMBNAIL_REFRESH_MS = 3000;
 

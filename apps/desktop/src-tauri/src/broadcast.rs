@@ -296,26 +296,39 @@ pub struct ThumbnailView {
     image: Option<String>,
     /// 최소화된 창(찍지 않는다).
     minimized: bool,
+    /// 찍은 프레임의 원본 크기(물리 픽셀, 방송이 인코딩하는 원본 크기와 같다). 찍지 못했으면 `None`.
+    /// 목록(`list_capture_sources`)은 화면을 열 때 읽으므로 그 뒤 창이 전체 화면이 되거나 크기가 바뀌면 옛 크기가 남는다.
+    /// 화면은 이 값으로 대상 크기(출력 크기·비트레이트 기본값)를 고친다.
+    width: Option<u32>,
+    height: Option<u32>,
 }
 
 impl ThumbnailView {
     fn new(id: String, t: Thumbnail) -> Self {
         use base64::Engine as _;
-        let (image, minimized) = match t {
-            Thumbnail::Jpeg { data, .. } => (
+        let (image, minimized, size) = match t {
+            Thumbnail::Jpeg {
+                data,
+                source_width,
+                source_height,
+                ..
+            } => (
                 Some(format!(
                     "data:image/jpeg;base64,{}",
                     base64::engine::general_purpose::STANDARD.encode(data)
                 )),
                 false,
+                Some((source_width, source_height)),
             ),
-            Thumbnail::Minimized => (None, true),
-            Thumbnail::Unavailable => (None, false),
+            Thumbnail::Minimized => (None, true, None),
+            Thumbnail::Unavailable => (None, false, None),
         };
         Self {
             id,
             image,
             minimized,
+            width: size.map(|s| s.0),
+            height: size.map(|s| s.1),
         }
     }
 }
@@ -1480,15 +1493,26 @@ mod tests {
             Thumbnail::Jpeg {
                 width: 2,
                 height: 1,
+                source_width: 2560,
+                source_height: 1440,
                 data: vec![0xFF, 0xD8, 0xFF],
             },
         );
         assert_eq!(t.image.as_deref(), Some("data:image/jpeg;base64,/9j/"));
         assert!(!t.minimized);
+        // 그림 크기가 아니라 원본 크기를 보낸다(화면이 대상 크기를 고친다).
+        let v = serde_json::to_value(&t).unwrap();
+        assert_eq!(
+            (v["width"].as_u64(), v["height"].as_u64()),
+            (Some(2560), Some(1440))
+        );
         let t = ThumbnailView::new("window:2".into(), Thumbnail::Minimized);
-        assert_eq!((t.image, t.minimized), (None, true));
+        assert_eq!((t.image, t.minimized, t.width), (None, true, None));
         let t = ThumbnailView::new("test".into(), Thumbnail::Unavailable);
-        assert_eq!((t.image, t.minimized), (None, false));
+        assert_eq!((t.image, t.minimized, t.height), (None, false, None));
+        let v = serde_json::to_value(ThumbnailView::new("test".into(), Thumbnail::Unavailable))
+            .unwrap();
+        assert!(v["width"].is_null() && v["height"].is_null());
     }
 
     #[test]

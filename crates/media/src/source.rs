@@ -22,8 +22,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GW_OWNER, GWL_EXSTYLE, GetClassNameW, GetShellWindow, GetWindow, GetWindowLongW,
     GetWindowPlacement, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic,
     IsWindow, IsWindowVisible, MONITORINFOF_PRIMARY, SetWindowDisplayAffinity,
-    WDA_EXCLUDEFROMCAPTURE, WDA_NONE, WINDOWPLACEMENT, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW,
+    WDA_EXCLUDEFROMCAPTURE, WDA_NONE, WINDOWPLACEMENT, WPF_RESTORETOMAXIMIZED, WS_EX_APPWINDOW,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 use windows::core::{BOOL, PCWSTR};
 
@@ -509,7 +509,11 @@ fn window_info(hwnd: HWND, own_pid: u32) -> Option<SourceInfo> {
     }
 }
 
-/// 창의 물리 픽셀 크기. 최소화된 창은 복원했을 때의 크기.
+/// 창의 물리 픽셀 크기: 지금 보이는 테두리(DWM 확장 프레임 경계, 그림자 제외, 최대화한 창은 모니터 밖으로 나간 테두리를
+/// 뺀 작업 영역)의 크기다. 최소화된 창은 되살렸을 때의 크기([`restored_size`]).
+///
+/// 목록을 읽는 순간의 크기라, 그 뒤 창이 전체 화면이 되거나 크기가 바뀌면 옛 값이 된다. 방송 시작 화면은 미리 보기를 찍을 때
+/// 받는 실제 캡처 크기([`Thumbnail::Jpeg`](crate::Thumbnail::Jpeg)의 `source_width`·`source_height`)로 고친다.
 fn window_size(hwnd: HWND) -> Option<(u32, u32)> {
     // SAFETY: 크기를 채운 출력 구조체를 넘긴다.
     unsafe {
@@ -519,11 +523,12 @@ fn window_size(hwnd: HWND) -> Option<(u32, u32)> {
                 ..Default::default()
             };
             GetWindowPlacement(hwnd, &mut wp).ok()?;
-            let r = wp.rcNormalPosition;
-            return Some((
-                (r.right - r.left).max(0) as u32,
-                (r.bottom - r.top).max(0) as u32,
-            ));
+            let work = if wp.flags.contains(WPF_RESTORETOMAXIMIZED) {
+                window_work_area(hwnd)
+            } else {
+                None
+            };
+            return Some(restored_size(&wp.rcNormalPosition, work.as_ref()));
         }
         let mut r = RECT::default();
         DwmGetWindowAttribute(
@@ -533,11 +538,37 @@ fn window_size(hwnd: HWND) -> Option<(u32, u32)> {
             size_of::<RECT>() as u32,
         )
         .ok()?;
-        Some((
-            (r.right - r.left).max(0) as u32,
-            (r.bottom - r.top).max(0) as u32,
-        ))
+        Some(rect_size(&r))
     }
+}
+
+/// 창이 있는(최소화된 창은 최소화하기 전에 있던) 모니터의 작업 영역(작업 표시줄을 뺀 영역). 못 읽으면 `None`.
+fn window_work_area(hwnd: HWND) -> Option<RECT> {
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: 읽기만 하는 API이고, 크기를 채운 구조체를 넘긴다. 잘못된 핸들이면 FALSE.
+    unsafe {
+        let m = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        GetMonitorInfoW(m, &mut info)
+            .as_bool()
+            .then_some(info.rcWork)
+    }
+}
+
+/// 사각형의 크기. 음수 좌표(모니터 밖, 왼쪽·위 모니터)도 그대로 빼고, 뒤집힌 사각형은 0이다.
+fn rect_size(r: &RECT) -> (u32, u32) {
+    let side =
+        |lo: i32, hi: i32| (i64::from(hi) - i64::from(lo)).clamp(0, i64::from(u32::MAX)) as u32;
+    (side(r.left, r.right), side(r.top, r.bottom))
+}
+
+/// 최소화된 창을 되살렸을 때의 크기. 최대화한 채로 최소화했으면(`WPF_RESTORETOMAXIMIZED`) 최대화 크기인 모니터 작업
+/// 영역(`maximized_work`), 아니면 보통 위치(`rcNormalPosition`)의 크기다. 보통 위치는 최대화하기 전 크기라 최대화한 창에
+/// 쓰면 작게 나온다.
+fn restored_size(normal: &RECT, maximized_work: Option<&RECT>) -> (u32, u32) {
+    rect_size(maximized_work.unwrap_or(normal))
 }
 
 #[cfg(test)]
@@ -568,6 +599,43 @@ mod tests {
 
     fn serde_json_like(id: &SourceId) -> String {
         String::from(id.clone())
+    }
+
+    fn rect(left: i32, top: i32, right: i32, bottom: i32) -> RECT {
+        RECT {
+            left,
+            top,
+            right,
+            bottom,
+        }
+    }
+
+    #[test]
+    fn rect_size_handles_offscreen_and_inverted_rects() {
+        // 전체 화면 창(QHD 모니터 전체)
+        assert_eq!(rect_size(&rect(0, 0, 2560, 1440)), (2560, 1440));
+        // 왼쪽·위 모니터에 있는 창(음수 좌표)
+        assert_eq!(rect_size(&rect(-1920, -1080, 0, 0)), (1920, 1080));
+        // 최대화한 창의 창 사각형(테두리가 모니터 밖으로 나간다). 목록은 DWM 경계(작업 영역)를 쓴다.
+        assert_eq!(rect_size(&rect(-9, -9, 2569, 1389)), (2578, 1398));
+        // 뒤집히거나 빈 사각형은 0
+        assert_eq!(rect_size(&rect(10, 10, 0, 0)), (0, 0));
+        assert_eq!(rect_size(&RECT::default()), (0, 0));
+        // 넘치지 않는다
+        assert_eq!(
+            rect_size(&rect(i32::MIN, i32::MIN, i32::MAX, i32::MAX)),
+            (u32::MAX, u32::MAX)
+        );
+    }
+
+    #[test]
+    fn minimized_window_restores_to_normal_or_maximized_size() {
+        let normal = rect(200, 150, 1600, 950);
+        let work = rect(0, 0, 2560, 1380);
+        // 보통 창: 최소화하기 전 크기
+        assert_eq!(restored_size(&normal, None), (1400, 800));
+        // 최대화한 채로 최소화한 창: 보통 위치(최대화 전 크기)가 아니라 작업 영역 크기
+        assert_eq!(restored_size(&normal, Some(&work)), (2560, 1380));
     }
 
     #[test]

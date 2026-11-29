@@ -4,7 +4,14 @@
   import Notice from "./Notice.svelte";
   import SourcePicker from "./SourcePicker.svelte";
   import { api, errorMessage } from "$lib/api";
-  import { mergeThumbnails, switchableSources, switchNotes, THUMBNAIL_REFRESH_MS, thumbnailIds } from "$lib/broadcast";
+  import {
+    mergeThumbnails,
+    switchableSources,
+    switchNotes,
+    THUMBNAIL_REFRESH_MS,
+    thumbnailIds,
+    withCapturedSizes,
+  } from "$lib/broadcast";
   import { withJosa } from "$lib/josa";
   import { setBroadcastStatus } from "$lib/stores/broadcast.svelte";
   import { toast } from "$lib/toast.svelte";
@@ -52,13 +59,15 @@
     }
   }
 
-  /** 미리 보기를 찍는다. 실패해도 타일은 아이콘으로 남으므로 알리지 않는다. */
+  /** 미리 보기를 찍는다. 실패해도 타일은 아이콘으로 남으므로 알리지 않는다. 타일의 크기도 찍은 실제 캡처 크기로 고친다. */
   async function loadThumbnails() {
     const ids = thumbnailIds(sources);
     if (!open || thumbnailsBusy || ids.length === 0 || document.hidden) return;
     thumbnailsBusy = true;
     try {
-      thumbnails = mergeThumbnails(thumbnails, await api.sourceThumbnails(ids), ids);
+      const shots = await api.sourceThumbnails(ids);
+      thumbnails = mergeThumbnails(thumbnails, shots, ids);
+      sources = withCapturedSizes(sources, shots);
     } catch {
       // 미리 보기 없이도 고를 수 있다.
     } finally {

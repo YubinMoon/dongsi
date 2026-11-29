@@ -24,6 +24,7 @@
     startError,
     THUMBNAIL_REFRESH_MS,
     thumbnailIds,
+    withCapturedSizes,
     type EncoderCheck,
     type QualityChoice,
   } from "$lib/broadcast";
@@ -115,13 +116,18 @@
     }
   }
 
-  /** 캡처 대상 미리 보기를 찍는다. 실패해도 타일은 아이콘으로 남으므로 알리지 않는다. */
+  /**
+   * 캡처 대상 미리 보기를 찍는다. 실패해도 타일은 아이콘으로 남으므로 알리지 않는다.
+   * 찍은 실제 캡처 크기로 대상 크기도 고친다(목록을 읽은 뒤 창이 전체 화면이 된 경우 등): 출력 크기와 비트레이트 기본값이 따라간다.
+   */
   async function loadThumbnails() {
     const ids = thumbnailIds(sources);
     if (thumbnailsBusy || ids.length === 0 || document.hidden) return;
     thumbnailsBusy = true;
     try {
-      thumbnails = mergeThumbnails(thumbnails, await api.sourceThumbnails(ids), ids);
+      const shots = await api.sourceThumbnails(ids);
+      thumbnails = mergeThumbnails(thumbnails, shots, ids);
+      sources = withCapturedSizes(sources, shots);
     } catch {
       // 미리 보기 없이도 고를 수 있다.
     } finally {
@@ -129,10 +135,15 @@
     }
   }
 
-  // 화면이 떠 있는 동안 몇 초마다 미리 보기를 새로 찍는다.
+  // 화면이 떠 있는 동안 몇 초마다 미리 보기를 새로 찍는다. 다른 창(전체 화면으로 바꾼 브라우저 등)에서 돌아오면 바로 찍는다.
   $effect(() => {
     const timer = setInterval(() => void loadThumbnails(), THUMBNAIL_REFRESH_MS);
-    return () => clearInterval(timer);
+    const onFocus = () => void loadThumbnails();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
   });
 
   async function start() {

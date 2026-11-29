@@ -39,7 +39,9 @@ import {
   thumbnailIds,
   videoRows,
   viewerRows,
+  withCapturedSizes,
 } from "./broadcast";
+import { bitrateZones } from "./bitrateZones";
 import type { BroadcastStatus, SourceThumbnail, SourceView } from "./types";
 
 const fhd60 = { width: 1920, height: 1080, fps: 60 };
@@ -560,7 +562,13 @@ describe("상태 줄", () => {
 });
 
 describe("캡처 대상 미리 보기", () => {
-  const shot = (id: string, image: string | null, minimized = false): SourceThumbnail => ({ id, image, minimized });
+  const shot = (id: string, image: string | null, minimized = false): SourceThumbnail => ({
+    id,
+    image,
+    minimized,
+    width: null,
+    height: null,
+  });
 
   it("thumbnailIds는 테스트 패턴을 뺀다", () => {
     expect(
@@ -588,6 +596,56 @@ describe("캡처 대상 미리 보기", () => {
     expect(mergeThumbnails({ gone: shot("gone", "data:x") }, [shot("a", "data:a")], ["a"])).toEqual({
       a: shot("a", "data:a"),
     });
+  });
+});
+
+describe("withCapturedSizes: 미리 보기의 실제 캡처 크기로 대상 크기를 고친다", () => {
+  const sized = (id: string, width: number | null, height: number | null): SourceThumbnail => ({
+    id,
+    image: width ? "data:x" : null,
+    minimized: false,
+    width,
+    height,
+  });
+  // 목록을 읽을 때는 보통 창(1800×1000)이었는데 그 뒤 F11·동영상 전체 화면으로 QHD 모니터 전체가 됐다.
+  const chrome = src({ id: "window:1", kind: "window", processName: "chrome.exe", width: 1800, height: 1000 });
+  const monitor = src({ id: "monitor:1", width: 2560, height: 1440 });
+
+  it("전체 화면이 된 창은 캡처 크기(모니터 전체)로 바뀌고, 출력 크기·비트레이트 기본값이 화질 칩을 따른다", () => {
+    const qhd = { width: 2560, height: 1440, fps: 60 };
+    // 고치기 전: 옛 크기가 FHD 상자 안이라 QHD·FHD 둘 다 1800×1000 출력, 같은 기본값(4.1 Mbps)
+    expect(qualityTarget(qhd, chrome)).toEqual({ width: 1800, height: 1000, fps: 60 });
+    expect(bitrateZones(qualityTarget(qhd, chrome)).recommended).toBe(4100);
+    expect(bitrateZones(qualityTarget(fhd60, chrome)).recommended).toBe(4100);
+
+    const [fixed] = withCapturedSizes([chrome], [sized("window:1", 2560, 1440)]);
+    expect(fixed).toEqual({ ...chrome, width: 2560, height: 1440 });
+    expect(qualityTarget(qhd, fixed)).toEqual(qhd);
+    expect(qualityTarget(fhd60, fixed)).toEqual(fhd60);
+    expect(bitrateZones(qualityTarget(qhd, fixed)).recommended).toBe(7000);
+    expect(bitrateZones(qualityTarget(fhd60, fixed)).recommended).toBe(4500);
+  });
+
+  it("크기를 모르는 미리 보기(찍지 못함·최소화·옛 응답)는 목록 값을 둔다", () => {
+    const list = [chrome, monitor];
+    const minimized: SourceThumbnail = { id: "window:1", image: null, minimized: true, width: null, height: null };
+    expect(withCapturedSizes(list, [minimized])).toBe(list);
+    expect(withCapturedSizes(list, [sized("window:1", 0, 0)])).toBe(list);
+    expect(withCapturedSizes(list, [{ id: "window:1", image: "data:x", minimized: false } as SourceThumbnail])).toBe(
+      list,
+    );
+    expect(withCapturedSizes(list, [])).toBe(list);
+  });
+
+  it("바뀐 대상이 없으면 같은 배열, 바뀌면 그 대상만 새 객체", () => {
+    const list = [chrome, monitor];
+    expect(withCapturedSizes(list, [sized("monitor:1", 2560, 1440), sized("window:1", 1800, 1000)])).toBe(list);
+    const out = withCapturedSizes(list, [sized("monitor:1", 2560, 1440), sized("window:1", 1920, 1200)]);
+    expect(out).not.toBe(list);
+    expect(out[1]).toBe(monitor);
+    expect(out[0]).toMatchObject({ id: "window:1", width: 1920, height: 1200 });
+    // 목록에 없는 대상의 미리 보기는 무시한다.
+    expect(withCapturedSizes(list, [sized("window:9", 800, 600)])).toBe(list);
   });
 });
 

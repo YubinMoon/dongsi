@@ -50,10 +50,14 @@ use crate::preview::fit;
 /// 대상 하나의 미리 보기.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Thumbnail {
-    /// JPEG 그림. 크기는 원본 비율을 지켜 최대 크기 안에 맞춘 값이다.
+    /// JPEG 그림. `width`·`height`는 원본 비율을 지켜 최대 크기 안에 맞춘 그림 크기다.
     Jpeg {
         width: u32,
         height: u32,
+        /// 원본 크기(물리 픽셀). 캡처 미리 보기는 프레임의 `ContentSize`라 방송이 인코딩하는 원본 크기와 같다.
+        /// 목록([`list_sources`](crate::list_sources))을 읽은 뒤 창이 전체 화면이 되거나 크기가 바뀌면 목록의 크기와 다르다.
+        source_width: u32,
+        source_height: u32,
         data: Vec<u8>,
     },
     /// 최소화된 창. WGC가 프레임을 주지 않으므로 캡처하지 않는다.
@@ -256,8 +260,10 @@ fn shrink_and_encode(
     // SAFETY: 출력 구조체를 넘긴다.
     unsafe { tex.GetDesc(&mut desc) };
     let content = frame.ContentSize().unwrap_or_default();
-    let cw = (content.Width.max(0) as u32).min(desc.Width);
-    let ch = (content.Height.max(0) as u32).min(desc.Height);
+    let (source_width, source_height) = (content.Width.max(0) as u32, content.Height.max(0) as u32);
+    // 세션을 연 뒤 창이 커졌으면 내용이 텍스처보다 클 수 있다. 그림은 텍스처 안만 읽고, 원본 크기는 내용 크기를 쓴다.
+    let cw = source_width.min(desc.Width);
+    let ch = source_height.min(desc.Height);
     if cw == 0 || ch == 0 {
         return Ok(Thumbnail::Unavailable);
     }
@@ -268,6 +274,8 @@ fn shrink_and_encode(
     Ok(Thumbnail::Jpeg {
         width: tw,
         height: th,
+        source_width,
+        source_height,
         data,
     })
 }
@@ -425,6 +433,8 @@ pub fn preview_jpeg(
                 return Ok(Thumbnail::Jpeg {
                     width: tw,
                     height: th,
+                    source_width: sw,
+                    source_height: sh,
                     data,
                 });
             }
@@ -596,11 +606,14 @@ mod tests {
         let Thumbnail::Jpeg {
             width,
             height,
+            source_width,
+            source_height,
             data,
         } = out
         else {
             panic!("JPEG이 아닙니다: {out:?}");
         };
+        assert_eq!((source_width, source_height), (640, 360));
         assert_eq!(&data[..3], &[0xFF, 0xD8, 0xFF]);
         assert!(data.len() <= 48 * 1024, "{}B", data.len());
         // 잡음 그림은 0.4로도 48KB를 넘을 수 있어 크기가 줄었을 수 있다. 비율은 지킨다.
@@ -663,9 +676,16 @@ mod tests {
             Thumbnail::Jpeg {
                 width,
                 height,
+                source_width,
+                source_height,
                 data,
             } => {
                 assert!(*width <= 480 && *height <= 270 && *width > 0 && *height > 0);
+                // 모니터의 원본 크기는 목록의 크기(디스플레이 모드)와 같다.
+                assert_eq!(
+                    (*source_width, *source_height),
+                    (primary.width, primary.height)
+                );
                 assert_eq!(&data[..2], &[0xFF, 0xD8]);
                 eprintln!(
                     "주 모니터 썸네일 {width}×{height}, {} bytes, {elapsed:?}",
@@ -695,6 +715,27 @@ mod tests {
                 })
                 .collect();
             let minimized = out.iter().filter(|t| **t == Thumbnail::Minimized).count();
+            if round == 0 {
+                // 목록의 크기와 실제 캡처 크기(방송 시작 화면이 대상 크기를 고치는 값)를 견준다.
+                for (s, t) in list.iter().zip(&out) {
+                    if let Thumbnail::Jpeg {
+                        source_width,
+                        source_height,
+                        ..
+                    } = t
+                    {
+                        let same = (s.width, s.height) == (*source_width, *source_height);
+                        eprintln!(
+                            "  {} 목록 {}×{} / 캡처 {source_width}×{source_height}{}: {}",
+                            s.id,
+                            s.width,
+                            s.height,
+                            if same { "" } else { " (다름)" },
+                            s.name
+                        );
+                    }
+                }
+            }
             eprintln!(
                 "{round}: 대상 {}개, 그림 {}개(합 {} bytes), 최소화 {minimized}, 없음 {}, {elapsed:?}",
                 ids.len(),

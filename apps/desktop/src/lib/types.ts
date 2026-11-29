@@ -187,6 +187,12 @@ export interface SourceThumbnail {
   image: string | null;
   /** 최소화된 창(찍지 않는다). */
   minimized: boolean;
+  /**
+   * 찍은 프레임의 원본 크기(물리 픽셀, 방송이 인코딩하는 원본 크기와 같다). 찍지 못했으면 null.
+   * 목록을 읽은 뒤 창이 전체 화면이 되거나 크기가 바뀌면 목록의 크기(SourceView)와 다르다(withCapturedSizes).
+   */
+  width: number | null;
+  height: number | null;
 }
 
 /** 영상은 하드웨어 H.264로만 보낸다(D-103). 코덱은 고르지 않는다. */
