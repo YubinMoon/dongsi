@@ -17,8 +17,8 @@ use dongsi_core::proto::{ClientMsg, MAX_PASSWORD_CHARS, PublishInfo, ViewerInfo}
 use dongsi_core::{DEFAULT_PORT, InstallId, Invite, VideoSettings};
 use dongsi_media::{
     AudioPipeline, AudioSource, AudioStats, DISCORD_EXE_NAMES, EncodedAudio, EncodedVideo,
-    MAX_AUDIO_BOOST, PreviewFrame, RefreshRates, SourceId, SourceInfo, SourceKind, Thumbnail,
-    VideoPipeline, VideoStats,
+    FramePath, MAX_AUDIO_BOOST, PreviewFrame, RefreshRates, SourceId, SourceInfo, SourceKind,
+    Thumbnail, VideoPipeline, VideoStats,
 };
 use dongsi_net::ifaces::{ipv4_interfaces, primary_lan_ip};
 use dongsi_net::publish::{PublishStats, Publisher};
@@ -1101,6 +1101,96 @@ fn status_of(a: &Active) -> BroadcastStatus {
         video,
         audio_stats: a.audio.as_ref().map(AudioPipeline::stats),
         video_error: a.video.last_error(),
+    }
+}
+
+/// 제보에 넣는 방송 상태(`report.rs`). 초대 코드·비밀번호·주소는 넣지 않는다. 이름(캡처 대상·시청자·서버)은
+/// 직렬화하지 않고 가리기에만 쓴다.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BroadcastSnapshot {
+    hosting: HostingKind,
+    source_kind: SourceKind,
+    source_waiting: bool,
+    audio: AudioMode,
+    audio_boost: u32,
+    settings: VideoSettings,
+    width: u32,
+    height: u32,
+    locked: bool,
+    viewers: usize,
+    /// 방송한 시간(초).
+    elapsed_secs: u64,
+    port: Option<u16>,
+    requested_port: Option<u16>,
+    port_fallback: bool,
+    upnp: Option<UpnpView>,
+    frame_path: FramePath,
+    video: VideoStats,
+    publish: PublishStats,
+    audio_stats: Option<AudioStats>,
+    video_error: Option<String>,
+    /// 가릴 값: 지금 캡처 대상 이름.
+    #[serde(skip)]
+    pub source_name: String,
+    /// 가릴 값: 시청자 닉네임.
+    #[serde(skip)]
+    pub viewer_names: Vec<String>,
+    /// 가릴 값: 방송하는 서버 이름.
+    #[serde(skip)]
+    pub server_name: String,
+}
+
+fn snapshot_of(a: &Active) -> BroadcastSnapshot {
+    let video = a.video.stats();
+    // status_of와 같이 잠금은 한 번만 잡고 바로 놓는다.
+    let (source_kind, source_name) = {
+        let s = lock_source(&a.source);
+        (s.kind, s.name.clone())
+    };
+    let viewers = a.conn.viewers();
+    BroadcastSnapshot {
+        hosting: a.hosting,
+        source_kind,
+        source_waiting: a.video.is_waiting_source(),
+        audio: a.audio_mode,
+        audio_boost: a.audio_boost,
+        settings: a.video.settings(),
+        width: if video.width > 0 {
+            video.width
+        } else {
+            a.info().width
+        },
+        height: if video.height > 0 {
+            video.height
+        } else {
+            a.info().height
+        },
+        locked: a.locked,
+        viewers: viewers.len(),
+        elapsed_secs: unix_now().saturating_sub(a.started_at),
+        port: a.embedded.as_ref().map(Embedded::port),
+        requested_port: a.embedded.as_ref().map(Embedded::requested_port),
+        port_fallback: a.embedded.as_ref().is_some_and(Embedded::port_fallback),
+        upnp: a.embedded.as_ref().and_then(Embedded::upnp_view),
+        frame_path: a.video.frame_path(),
+        video,
+        publish: a.publisher.stats(),
+        audio_stats: a.audio.as_ref().map(AudioPipeline::stats),
+        video_error: a.video.last_error(),
+        source_name,
+        viewer_names: viewers.into_iter().map(|v| v.name).collect(),
+        server_name: a.server_name.clone(),
+    }
+}
+
+impl Broadcaster {
+    /// 제보용 방송 상태(`report.rs`). 방송 중이 아니거나, 방송을 시작하는 중이라 잠금을 바로 잡지 못하면 `None`.
+    pub async fn snapshot(&self) -> Option<BroadcastSnapshot> {
+        let active = tokio::time::timeout(Duration::from_secs(2), self.active.lock())
+            .await
+            .ok()?;
+        active.as_ref().map(snapshot_of)
     }
 }
 

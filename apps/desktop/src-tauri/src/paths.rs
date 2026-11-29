@@ -1,4 +1,4 @@
-//! 앱이 쓰는 폴더와 시험용 환경 변수(`DONGSI_PROFILE`, `DONGSI_PORT`, `DONGSI_UPDATE_ENDPOINT`).
+//! 앱이 쓰는 폴더와 시험용 환경 변수(`DONGSI_PROFILE`, `DONGSI_PORT`, `DONGSI_UPDATE_ENDPOINT`, `DONGSI_REPORT_ENDPOINT`).
 //!
 //! - `DONGSI_PROFILE=<이름>`: 같은 PC에서 앱 두 개를 따로 띄워 시험할 때 쓴다. 앱 데이터는
 //!   `<앱 데이터>/profiles/<이름>/`, WebView2 데이터는 `<앱 로컬 데이터>/profiles/<이름>/EBWebView`로 나뉜다.
@@ -6,6 +6,8 @@
 //! - `DONGSI_PORT=<포트>`: 내장 서버 포트와 로컬 감지 질의 포트를 바꾼다(1024~65535). 없으면 7884.
 //! - `DONGSI_UPDATE_ENDPOINT=<주소>`: 새 버전을 확인하는 `latest.json` 주소를 바꾼다(`update.rs`). 개발 빌드는
 //!   이 값이 있을 때만 확인한다. 배포 빌드는 `https` 주소만 쓸 수 있고, 어느 주소든 서명이 맞아야 설치한다.
+//! - `DONGSI_REPORT_ENDPOINT=<주소>`: 문제 제보를 보낼 중계 주소를 바꾼다(`report.rs`, 예: 로컬 `wrangler dev`의
+//!   `http://127.0.0.1:8787/v1/report`). 배포 빌드는 `https` 주소만 쓴다.
 //!
 //! 규칙에 안 맞는 값이면 폴더를 만들기 전에 종료한다(실제 사용자 데이터를 건드리지 않게).
 //! 앱 데이터 경로는 여기서만 정한다(`app_data_dir()`를 다른 곳에서 부르지 않는다).
@@ -18,6 +20,7 @@ use tauri::Url;
 pub const PROFILE_ENV: &str = "DONGSI_PROFILE";
 pub const PORT_ENV: &str = "DONGSI_PORT";
 pub const UPDATE_ENDPOINT_ENV: &str = "DONGSI_UPDATE_ENDPOINT";
+pub const REPORT_ENDPOINT_ENV: &str = "DONGSI_REPORT_ENDPOINT";
 pub const MAX_PROFILE_CHARS: usize = 64;
 pub const MIN_PORT: u16 = 1024;
 
@@ -29,6 +32,8 @@ pub struct AppEnv {
     pub port: u16,
     /// 새 버전을 확인하는 주소. 없으면 `tauri.conf.json`의 값.
     pub update_endpoint: Option<Url>,
+    /// 문제 제보 중계 주소. 없으면 `report::REPORT_ENDPOINT`.
+    pub report_endpoint: Option<Url>,
 }
 
 impl Default for AppEnv {
@@ -37,6 +42,7 @@ impl Default for AppEnv {
             profile: None,
             port: DEFAULT_PORT,
             update_endpoint: None,
+            report_endpoint: None,
         }
     }
 }
@@ -52,6 +58,9 @@ impl AppEnv {
             update_endpoint: parse_update_endpoint(
                 std::env::var(UPDATE_ENDPOINT_ENV).ok().as_deref(),
             )?,
+            report_endpoint: parse_report_endpoint(
+                std::env::var(REPORT_ENDPOINT_ENV).ok().as_deref(),
+            )?,
             ..env
         })
     }
@@ -61,6 +70,7 @@ impl AppEnv {
             profile: parse_profile(profile)?,
             port: parse_port(port)?,
             update_endpoint: None,
+            report_endpoint: None,
         })
     }
 }
@@ -98,13 +108,22 @@ pub fn parse_port(value: Option<&str>) -> Result<u16, String> {
 
 /// 업데이트 확인 주소 검사. `http`·`https` 주소만. `None`이나 빈 문자열은 바꾸지 않음.
 pub fn parse_update_endpoint(value: Option<&str>) -> Result<Option<Url>, String> {
+    parse_http_url(UPDATE_ENDPOINT_ENV, value)
+}
+
+/// 제보 중계 주소 검사. 업데이트 주소와 같은 규칙.
+pub fn parse_report_endpoint(value: Option<&str>) -> Result<Option<Url>, String> {
+    parse_http_url(REPORT_ENDPOINT_ENV, value)
+}
+
+fn parse_http_url(name: &str, value: Option<&str>) -> Result<Option<Url>, String> {
     let Some(text) = value.filter(|v| !v.is_empty()) else {
         return Ok(None);
     };
     match Url::parse(text) {
-        Ok(url) if matches!(url.scheme(), "http" | "https") => Ok(Some(url)),
+        Ok(url) if matches!(url.scheme(), "http" | "https") && url.has_host() => Ok(Some(url)),
         _ => Err(format!(
-            "{UPDATE_ENDPOINT_ENV} 값이 올바르지 않습니다: http:// 또는 https:// 주소여야 합니다."
+            "{name} 값이 올바르지 않습니다: http:// 또는 https:// 주소여야 합니다."
         )),
     }
 }
@@ -210,6 +229,20 @@ mod tests {
             "http://",
         ] {
             assert!(parse_update_endpoint(Some(bad)).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn report_endpoints() {
+        assert_eq!(parse_report_endpoint(None), Ok(None));
+        assert_eq!(parse_report_endpoint(Some("")), Ok(None));
+        let url = parse_report_endpoint(Some("http://127.0.0.1:8787/v1/report"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(url.as_str(), "http://127.0.0.1:8787/v1/report");
+        for bad in ["v1/report", "file:///c:/x", "ftp://x/y"] {
+            let err = parse_report_endpoint(Some(bad)).unwrap_err();
+            assert!(err.starts_with(REPORT_ENDPOINT_ENV), "{err}");
         }
     }
 

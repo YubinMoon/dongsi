@@ -16,6 +16,7 @@ pub mod hub;
 pub mod live;
 pub mod logfile;
 pub mod paths;
+pub mod report;
 mod sample;
 pub mod session;
 pub mod splash;
@@ -145,6 +146,7 @@ pub fn run() {
             app.manage(dev_probe::ToneProbeState::default());
             app.manage(viewing::WatchSessions::default());
             app.manage(update::Updates::default());
+            app.manage(report::Reports::default());
             create_main_window(app.handle(), &paths)?;
             update::start(app.handle(), env.update_endpoint.clone());
             // 프런트엔드가 app_ready를 부르지 못해도(스크립트 오류 등) 메인 창은 보이게 한다.
@@ -207,6 +209,10 @@ pub fn run() {
             update::check_update,
             update::install_update,
             update::open_release_page,
+            report::prepare_report,
+            report::send_report,
+            report::save_report,
+            report::open_report_folder,
         ])
         .build(tauri::generate_context!())
         .expect("앱을 실행하지 못했습니다")
