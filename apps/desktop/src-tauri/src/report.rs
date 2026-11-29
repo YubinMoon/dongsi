@@ -38,9 +38,10 @@ use crate::hub::{HOST_KEY, Hub};
 use crate::logfile::{LOG_FILE, OLD_LOG_FILE};
 use crate::paths::{AppEnv, log_dir};
 
-/// 배포한 중계 주소(`<https://dongsi-report.….workers.dev>/v1/report`, `deploy/report-relay/README.md` "배포").
-/// 비어 있으면 보내지 않고 파일로만 저장한다.
-pub const REPORT_ENDPOINT: &str = "";
+/// 배포한 중계 주소(`deploy/report-relay/README.md` "배포", Worker `dongsi-report`). 개발 빌드도 이 주소로 보내므로
+/// 시험할 때는 `DONGSI_REPORT_ENDPOINT`로 로컬 중계(`wrangler dev`)를 쓴다. 비어 있으면 보내지 않고 파일로만 저장한다.
+pub const REPORT_ENDPOINT: &str = "https://dongsi-report.dongsi-report-relay.workers.dev/v1/report";
+
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// 사용자 설명 상한(문자). 중계도 같은 값으로 검사한다.
 pub const MAX_DESCRIPTION_CHARS: usize = 1000;
