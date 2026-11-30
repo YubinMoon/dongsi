@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { untrack } from "svelte";
   import { api, errorMessage } from "$lib/api";
   import { charCount, clipDescription, failureCopy, MAX_DESCRIPTION_CHARS, sizeLabel } from "$lib/report";
@@ -100,9 +101,9 @@
   async function copyId(id: string) {
     try {
       await navigator.clipboard.writeText(id);
-      toast("제보 번호를 복사했습니다");
+      toast(t("report.idCopied"));
     } catch {
-      toast("제보 번호를 복사하지 못했습니다", "error");
+      toast(t("report.idCopyFailed"), "error");
     }
   }
 
@@ -115,98 +116,98 @@
   }
 </script>
 
-<Dialog bind:open={reportDialog.open} title="문제 알리기" width={600}>
+<Dialog bind:open={reportDialog.open} title={t("report.title")} width={600}>
   {#if phase.kind === "loading"}
     <div class="loading" role="status">
       <Spinner size={28} />
-      <p>진단 내용을 모으는 중…</p>
+      <p>{t("report.collecting")}</p>
     </div>
   {:else if phase.kind === "loadFailed"}
-    <p class="error" role="alert">진단 내용을 만들지 못했습니다.</p>
+    <p class="error" role="alert">{t("report.prepareFailed")}</p>
     <p class="desc">{phase.message}</p>
   {:else if phase.kind === "ready" && draft}
-    <label class="label" for="{uid}-desc">무슨 일이 있었나요? <span class="opt">(선택)</span></label>
+    <label class="label" for="{uid}-desc">{t("report.descLabel")} <span class="opt">{t("common.optional")}</span></label>
     <textarea
       id="{uid}-desc"
       rows="4"
       maxlength={MAX_DESCRIPTION_CHARS}
-      placeholder="예: 시청하다가 화면이 멈추고 소리만 나왔어요."
+      placeholder={t("report.descPlaceholder")}
       bind:value={description}
       disabled={busy !== null}
     ></textarea>
     <p class="count num" aria-live="polite">{charCount(description)}/{MAX_DESCRIPTION_CHARS}</p>
 
     <div class="preview-head">
-      <span class="label">{draft.canSend ? "설명과 아래 진단 내용이 함께 전송됩니다." : "설명과 아래 진단 내용을 파일로 저장합니다."}</span>
+      <span class="label">{draft.canSend ? t("report.previewSend") : t("report.previewSave")}</span>
       <span class="size num">{sizeLabel(draft.bytes)}</span>
     </div>
     <!-- 길어서 스크롤하는 글: 키보드로도 스크롤하게 초점을 받는다. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <pre class="preview" tabindex="0" aria-label="보낼 진단 내용">{draft.text}</pre>
-    <p class="hint">IP·서버 주소·창 제목·다른 사람 닉네임·사용자 폴더는 가렸습니다.</p>
+    <pre class="preview" tabindex="0" aria-label={t("report.previewLabel")}>{draft.text}</pre>
+    <p class="hint">{t("report.masked")}</p>
     {#if !draft.canSend}
-      <Tip>이 빌드는 제보를 바로 보낼 수 없어요. 파일로 저장해 개발자에게 직접 전해 보아요.</Tip>
+      <Tip>{t("report.cannotSendTip")}</Tip>
     {/if}
     {#if actionError}<p class="error" role="alert">{actionError}</p>{/if}
   {:else if phase.kind === "sent"}
     <div class="result" role="status">
       <span class="icon ok" aria-hidden="true"><Icon name="check" size={22} /></span>
-      <p class="title">제보했습니다.</p>
+      <p class="title">{t("report.sent")}</p>
       <div class="id-row">
-        <span class="desc">제보 번호</span>
+        <span class="desc">{t("report.id")}</span>
         <strong class="mono report-id">{phase.id}</strong>
         <button type="button" class="btn sm" onclick={() => phase.kind === "sent" && copyId(phase.id)}>
-          <Icon name="copy" size={14} />복사
+          <Icon name="copy" size={14} />{t("common.copy")}
         </button>
       </div>
     </div>
-    <Tip>개발자에게 이야기할 때 이 번호를 함께 알려 보아요.</Tip>
+    <Tip>{t("report.idTip")}</Tip>
   {:else if phase.kind === "saved"}
     <div class="result" role={failure ? "alert" : "status"}>
       <span class="icon" class:warn={failure !== null} aria-hidden="true">
         <Icon name={failure ? "alert" : "download"} size={22} />
       </span>
       {#if failure}
-        <p class="title">제보를 보내지 못했습니다.</p>
-        <p class="desc">{failure.message} 진단 파일을 대신 저장했습니다.</p>
+        <p class="title">{t("report.sendFailed")}</p>
+        <p class="desc">{t("report.savedInstead", { message: failure.message })}</p>
       {:else}
-        <p class="title">진단 파일을 저장했습니다.</p>
+        <p class="title">{t("report.saved")}</p>
       {/if}
       <div class="path-row">
         <span class="mono path" title={phase.path}>{phase.path}</span>
         <button type="button" class="btn sm" onclick={() => phase.kind === "saved" && openFolder(phase.path)}>
-          <Icon name="external" size={14} />폴더 열기
+          <Icon name="external" size={14} />{t("report.openFolder")}
         </button>
       </div>
     </div>
-    <Tip>{failure ? failure.tip : "저장한 파일을 개발자에게 직접 전해 보아요."}</Tip>
+    <Tip>{failure ? failure.tip : t("report.handOverTip")}</Tip>
   {/if}
 
   {#snippet actions()}
     {#if phase.kind === "ready" && draft}
-      <button type="button" class="btn" onclick={close}>취소</button>
+      <button type="button" class="btn" onclick={close}>{t("common.cancel")}</button>
       <button type="button" class="btn" class:primary={!draft.canSend} onclick={save} disabled={busy !== null}>
-        <Icon name="download" size={15} />{busy === "save" ? "저장하는 중…" : "파일로 저장"}
+        <Icon name="download" size={15} />{busy === "save" ? t("report.saving") : t("report.save")}
       </button>
       {#if draft.canSend}
         <button type="button" class="btn primary" onclick={send} disabled={busy !== null}>
-          <Icon name="upload" size={15} />{busy === "send" ? "보내는 중…" : "보내기"}
+          <Icon name="upload" size={15} />{busy === "send" ? t("report.sending") : t("report.send")}
         </button>
       {/if}
     {:else if phase.kind === "loadFailed"}
-      <button type="button" class="btn" onclick={close}>닫기</button>
+      <button type="button" class="btn" onclick={close}>{t("common.close")}</button>
       <button type="button" class="btn primary" onclick={retryPrepare}>
-        <Icon name="refresh" size={15} />다시 시도
+        <Icon name="refresh" size={15} />{t("report.retry")}
       </button>
     {:else if phase.kind === "saved" && failure?.retry}
-      <button type="button" class="btn" onclick={close}>닫기</button>
+      <button type="button" class="btn" onclick={close}>{t("common.close")}</button>
       <button type="button" class="btn primary" onclick={sendAgain}>
-        <Icon name="refresh" size={15} />다시 보내기
+        <Icon name="refresh" size={15} />{t("report.sendAgain")}
       </button>
     {:else if phase.kind === "loading"}
-      <button type="button" class="btn" onclick={close}>취소</button>
+      <button type="button" class="btn" onclick={close}>{t("common.cancel")}</button>
     {:else}
-      <button type="button" class="btn primary" onclick={close}>닫기</button>
+      <button type="button" class="btn primary" onclick={close}>{t("common.close")}</button>
     {/if}
   {/snippet}
 </Dialog>

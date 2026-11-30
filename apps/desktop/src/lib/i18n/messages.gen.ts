@@ -6,6 +6,9 @@ export type MessageKey =
   | "common.close"
   | "common.cancel"
   | "common.save"
+  | "common.copy"
+  | "common.optional"
+  | "common.loading"
   | "boot.loading"
   | "language.switchLabel"
   | "language.saveFailed"
@@ -339,6 +342,75 @@ export type MessageKey =
   | "watchStats.healthRecovery"
   | "watchStats.healthAv"
   | "watchStats.healthOk"
+  | "report.button"
+  | "report.title"
+  | "report.collecting"
+  | "report.prepareFailed"
+  | "report.descLabel"
+  | "report.descPlaceholder"
+  | "report.previewSend"
+  | "report.previewSave"
+  | "report.previewLabel"
+  | "report.masked"
+  | "report.cannotSendTip"
+  | "report.sent"
+  | "report.id"
+  | "report.idCopied"
+  | "report.idCopyFailed"
+  | "report.idTip"
+  | "report.sendFailed"
+  | "report.savedInstead"
+  | "report.saved"
+  | "report.openFolder"
+  | "report.handOverTip"
+  | "report.save"
+  | "report.saving"
+  | "report.send"
+  | "report.sending"
+  | "report.retry"
+  | "report.sendAgain"
+  | "report.noEndpoint"
+  | "report.offline"
+  | "report.offlineTip"
+  | "report.rateLimited"
+  | "report.laterTip"
+  | "report.tooLarge"
+  | "report.rejected"
+  | "report.unavailable"
+  | "update.label"
+  | "update.iconTitleInstall"
+  | "update.iconTitlePage"
+  | "update.downloading"
+  | "update.downloadingPercent"
+  | "update.iconDownloading"
+  | "update.iconDownloadingTitle"
+  | "update.restart"
+  | "update.iconInstalling"
+  | "update.iconInstallingTitle"
+  | "update.failed"
+  | "update.iconFailedTitle"
+  | "update.failedTitle"
+  | "update.titleInstall"
+  | "update.titlePage"
+  | "update.newVersion"
+  | "update.downloaded"
+  | "update.installing"
+  | "update.openPage"
+  | "update.openPageTitle"
+  | "update.confirmTitle"
+  | "update.confirm"
+  | "update.restartBreaksBroadcast"
+  | "update.restartBreaksWatch"
+  | "update.retry"
+  | "update.downloadFailed"
+  | "update.downloadFailedTip"
+  | "update.verifyFailed"
+  | "update.installFailed"
+  | "update.manualInstallTip"
+  | "licenses.title"
+  | "licenses.lead"
+  | "licenses.fullText"
+  | "licenses.loadFailed"
   | "displayName.chars"
   | "displayName.length"
   | "nameSetup.title"
@@ -346,7 +418,28 @@ export type MessageKey =
   | "nameSetup.label"
   | "nameSetup.hint"
   | "nameSetup.submit"
-  | "settings.language";
+  | "settings.title"
+  | "settings.addressCopied"
+  | "settings.copyFailed"
+  | "settings.nameSaved"
+  | "settings.profile"
+  | "settings.nameLabel"
+  | "settings.nameHint"
+  | "settings.previewCaption"
+  | "settings.thisApp"
+  | "settings.language"
+  | "settings.installId"
+  | "settings.installIdDesc"
+  | "settings.version"
+  | "settings.report"
+  | "settings.reportDesc"
+  | "settings.license"
+  | "settings.licenseDesc"
+  | "settings.ffmpegLead"
+  | "settings.ffmpegSource"
+  | "settings.notices"
+  | "settings.noticesDesc"
+  | "settings.view";
 
 /** 자리 표시가 있는 문구에 넘길 값 */
 export interface MessageParams {
@@ -411,12 +504,25 @@ export interface MessageParams {
   "watchStats.perFrame": { ms: string | number; };
   "watchStats.pausesValue": { count: string | number; duration: string | number; };
   "watchStats.audioSpeedValue": { inserted: string | number; removed: string | number; };
+  "report.savedInstead": { message: string | number; };
+  "update.label": { version: string | number; };
+  "update.iconTitleInstall": { version: string | number; };
+  "update.iconTitlePage": { version: string | number; };
+  "update.downloadingPercent": { percent: string | number; };
+  "update.iconDownloading": { progress: string | number; };
+  "update.iconDownloadingTitle": { version: string | number; progress: string | number; };
+  "update.iconInstallingTitle": { version: string | number; };
+  "update.newVersion": { version: string | number; };
+  "update.downloaded": { version: string | number; };
 }
 
 export const ko: Readonly<Record<MessageKey, string>> = {
   "common.close": "닫기",
   "common.cancel": "취소",
   "common.save": "저장",
+  "common.copy": "복사",
+  "common.optional": "(선택)",
+  "common.loading": "불러오는 중…",
   "boot.loading": "dongsi 불러오는 중",
   "language.switchLabel": "영어로 보기",
   "language.saveFailed": "언어 설정을 저장하지 못했습니다.",
@@ -750,6 +856,75 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "watchStats.healthRecovery": "패킷 복구 중",
   "watchStats.healthAv": "A/V 어긋남",
   "watchStats.healthOk": "정상",
+  "report.button": "문제 알리기",
+  "report.title": "문제 알리기",
+  "report.collecting": "진단 내용을 모으는 중…",
+  "report.prepareFailed": "진단 내용을 만들지 못했습니다.",
+  "report.descLabel": "무슨 일이 있었나요?",
+  "report.descPlaceholder": "예: 시청하다가 화면이 멈추고 소리만 나왔어요.",
+  "report.previewSend": "설명과 아래 진단 내용이 함께 전송됩니다.",
+  "report.previewSave": "설명과 아래 진단 내용을 파일로 저장합니다.",
+  "report.previewLabel": "보낼 진단 내용",
+  "report.masked": "IP·서버 주소·창 제목·다른 사람 닉네임·사용자 폴더는 가렸습니다.",
+  "report.cannotSendTip": "이 빌드는 제보를 바로 보낼 수 없어요. 파일로 저장해 개발자에게 직접 전해 보아요.",
+  "report.sent": "제보했습니다.",
+  "report.id": "제보 번호",
+  "report.idCopied": "제보 번호를 복사했습니다",
+  "report.idCopyFailed": "제보 번호를 복사하지 못했습니다",
+  "report.idTip": "개발자에게 이야기할 때 이 번호를 함께 알려 보아요.",
+  "report.sendFailed": "제보를 보내지 못했습니다.",
+  "report.savedInstead": "{message} 진단 파일을 대신 저장했습니다.",
+  "report.saved": "진단 파일을 저장했습니다.",
+  "report.openFolder": "폴더 열기",
+  "report.handOverTip": "저장한 파일을 개발자에게 직접 전해 보아요.",
+  "report.save": "파일로 저장",
+  "report.saving": "저장하는 중…",
+  "report.send": "보내기",
+  "report.sending": "보내는 중…",
+  "report.retry": "다시 시도",
+  "report.sendAgain": "다시 보내기",
+  "report.noEndpoint": "이 빌드에는 제보를 받을 곳이 정해져 있지 않습니다.",
+  "report.offline": "제보 서버에 연결하지 못했습니다.",
+  "report.offlineTip": "인터넷 연결을 확인하고 다시 보내 보아요.",
+  "report.rateLimited": "제보가 잠시 많이 몰려 받지 못했습니다.",
+  "report.laterTip": "잠시 뒤 다시 보내 보아요.",
+  "report.tooLarge": "진단 내용이 너무 커서 보내지 못했습니다.",
+  "report.rejected": "제보 서버가 이 제보를 받지 않았습니다.",
+  "report.unavailable": "제보 서버가 지금 제보를 받지 못합니다.",
+  "update.label": "업데이트 {version}",
+  "update.iconTitleInstall": "업데이트 {version}: 설치하고 앱을 다시 시작합니다",
+  "update.iconTitlePage": "업데이트 {version}: 릴리스 페이지를 엽니다",
+  "update.downloading": "내려받는 중",
+  "update.downloadingPercent": "내려받는 중 {percent}%",
+  "update.iconDownloading": "업데이트 {progress}",
+  "update.iconDownloadingTitle": "업데이트 {version} {progress}",
+  "update.restart": "설치하고 다시 시작",
+  "update.iconInstalling": "업데이트 설치하는 중",
+  "update.iconInstallingTitle": "업데이트 {version} 설치하는 중",
+  "update.failed": "업데이트 실패",
+  "update.iconFailedTitle": "업데이트 실패: 눌러서 이유를 봅니다",
+  "update.failedTitle": "눌러서 이유를 봅니다",
+  "update.titleInstall": "새 버전을 설치하고 앱을 다시 시작합니다",
+  "update.titlePage": "새 버전의 릴리스 페이지를 엽니다",
+  "update.newVersion": "새 버전 {version}",
+  "update.downloaded": "새 버전 {version}을 내려받았습니다",
+  "update.installing": "설치하는 중",
+  "update.openPage": "릴리스 페이지 열기",
+  "update.openPageTitle": "릴리스 페이지에서 새 버전을 확인합니다",
+  "update.confirmTitle": "업데이트하고 다시 시작",
+  "update.confirm": "업데이트",
+  "update.restartBreaksBroadcast": "앱이 다시 시작되어 방송이 끊깁니다.",
+  "update.restartBreaksWatch": "앱이 다시 시작되어 시청이 끊깁니다.",
+  "update.retry": "다시 시도",
+  "update.downloadFailed": "새 버전을 내려받지 못했습니다.",
+  "update.downloadFailedTip": "인터넷 연결을 확인하고 다시 시도해 보아요.",
+  "update.verifyFailed": "내려받은 파일의 서명이 맞지 않아 설치하지 않았습니다.",
+  "update.installFailed": "설치 프로그램을 실행하지 못했습니다.",
+  "update.manualInstallTip": "릴리스 페이지에서 설치 파일을 직접 받아 보아요.",
+  "licenses.title": "제3자 고지",
+  "licenses.lead": "dongsi가 사용하는 FFmpeg, 글꼴, 라이브러리의 라이선스 고지입니다. 같은 내용이 포터블 폴더의 THIRD_PARTY_NOTICES.md에도 있습니다.",
+  "licenses.fullText": "제3자 고지 전문",
+  "licenses.loadFailed": "제3자 고지를 불러오지 못했습니다.",
   "displayName.chars": "한글·영어·숫자·공백·하이픈(-)·언더바(_)만 쓸 수 있습니다.",
   "displayName.length": "이름은 2자 이상 9자 이하로 적어야 합니다.",
   "nameSetup.title": "닉네임을 정해주세요",
@@ -757,7 +932,28 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "nameSetup.label": "닉네임",
   "nameSetup.hint": "2~9자, 한글·영어·숫자·공백·하이픈(-)·언더바(_)",
   "nameSetup.submit": "확인",
+  "settings.title": "설정",
+  "settings.addressCopied": "주소를 복사했습니다",
+  "settings.copyFailed": "복사하지 못했습니다",
+  "settings.nameSaved": "닉네임을 저장했습니다",
+  "settings.profile": "프로필",
+  "settings.nameLabel": "닉네임",
+  "settings.nameHint": "방송 목록에서 다른 사람에게 보이는 이름입니다. 2~9자, 한글·영어·숫자·공백·하이픈(-)·언더바(_)",
+  "settings.previewCaption": "다른 사람에게는 이렇게 보입니다",
+  "settings.thisApp": "이 앱",
   "settings.language": "언어",
+  "settings.installId": "설치 ID",
+  "settings.installIdDesc": "이 PC의 앱을 구분하는 ID입니다. 방송 초대 코드에 들어가서, 어느 방송자의 비밀번호인지 구분하는 데 쓰입니다.",
+  "settings.version": "버전",
+  "settings.report": "문제 알리기",
+  "settings.reportDesc": "앱이 이상하게 동작하면 진단 내용과 함께 개발자에게 알릴 수 있습니다. 보내기 전에 보낼 내용을 모두 보여 줍니다.",
+  "settings.license": "라이선스",
+  "settings.licenseDesc": "dongsi는 MIT 라이선스로 공개된 프로그램입니다. 저장소의 LICENSE 파일에 전문이 있습니다.",
+  "settings.ffmpegLead": "이 프로그램은 LGPL 2.1 이상으로 배포되는 FFmpeg를 사용합니다.",
+  "settings.ffmpegSource": "FFmpeg 소스 묶음은 아래 주소의 릴리스 첨부 파일에서 받을 수 있습니다. 앱 폴더의 FFmpeg DLL은 호환되는 다른 빌드로 바꿀 수 있습니다.",
+  "settings.notices": "제3자 고지",
+  "settings.noticesDesc": "FFmpeg와 그 안의 라이브러리, 글꼴, 화면·Rust 라이브러리의 라이선스 고지입니다.",
+  "settings.view": "보기",
 };
 
 export const en: Readonly<Partial<Record<MessageKey, string>>> = {

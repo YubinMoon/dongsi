@@ -1,5 +1,6 @@
 // 업데이트 단추의 문구와 모양: 위쪽 바의 아이콘 단추(shell/UpdateButton.svelte)와 버전 불일치 화면의 글자 단추
 // (components/UpdateAction.svelte).
+import { t } from "./i18n/index.svelte";
 import type { UpdateActivity, UpdateStatus } from "./types";
 
 export interface UpdateButtonView {
@@ -27,32 +28,40 @@ export function updateIconButton(status: UpdateStatus): UpdateIconButtonView | n
     case "idle":
       return null;
     case "available": {
-      const label = `업데이트 ${status.version}`;
-      const effect = status.delivery === "page" ? "릴리스 페이지를 엽니다" : "설치하고 앱을 다시 시작합니다";
-      return { label, title: `${label}: ${effect}`, kind: "highlight", icon: "download" };
+      const label = t("update.label", { version: status.version });
+      const title =
+        status.delivery === "page"
+          ? t("update.iconTitlePage", { version: status.version })
+          : t("update.iconTitleInstall", { version: status.version });
+      return { label, title, kind: "highlight", icon: "download" };
     }
     case "downloading": {
-      const progress = status.percent === null ? "내려받는 중" : `내려받는 중 ${status.percent}%`;
+      const progress = downloadingText(status.percent);
       return {
-        label: `업데이트 ${progress}`,
-        title: `업데이트 ${status.version} ${progress}`,
+        label: t("update.iconDownloading", { progress }),
+        title: t("update.iconDownloadingTitle", { version: status.version, progress }),
         kind: "busy",
         icon: null,
         progress: status.percent ?? 0,
       };
     }
     case "ready":
-      return { label: "설치하고 다시 시작", title: "설치하고 다시 시작", kind: "highlight", icon: "refresh" };
+      return { label: t("update.restart"), title: t("update.restart"), kind: "highlight", icon: "refresh" };
     case "installing":
       return {
-        label: "업데이트 설치하는 중",
-        title: `업데이트 ${status.version} 설치하는 중`,
+        label: t("update.iconInstalling"),
+        title: t("update.iconInstallingTitle", { version: status.version }),
         kind: "busy",
         icon: null,
       };
     case "failed":
-      return { label: "업데이트 실패", title: "업데이트 실패: 눌러서 이유를 봅니다", kind: "failed", icon: "alert" };
+      return { label: t("update.failed"), title: t("update.iconFailedTitle"), kind: "failed", icon: "alert" };
   }
+}
+
+/** "내려받는 중", 진행률을 알면 "내려받는 중 42%" */
+function downloadingText(percent: number | null): string {
+  return percent === null ? t("update.downloading") : t("update.downloadingPercent", { percent });
 }
 
 /** 버전 불일치 화면의 단추가 새 버전을 알 때의 모양. 새 버전이 없으면 null. */
@@ -63,32 +72,31 @@ export function updateButton(status: UpdateStatus): UpdateButtonView | null {
     case "available": {
       const page = status.delivery === "page";
       return {
-        label: `업데이트 ${status.version}`,
-        title: page ? "새 버전의 릴리스 페이지를 엽니다" : "새 버전을 설치하고 앱을 다시 시작합니다",
+        label: t("update.label", { version: status.version }),
+        title: page ? t("update.titlePage") : t("update.titleInstall"),
         kind: "highlight",
         icon: page ? "external" : "download",
       };
     }
     case "downloading": {
-      const percent = status.percent === null ? "" : ` ${status.percent}%`;
       return {
-        label: `내려받는 중${percent}`,
-        title: `새 버전 ${status.version}`,
+        label: downloadingText(status.percent),
+        title: t("update.newVersion", { version: status.version }),
         kind: "busy",
         icon: null,
       };
     }
     case "ready":
       return {
-        label: "설치하고 다시 시작",
-        title: `새 버전 ${status.version}을 내려받았습니다`,
+        label: t("update.restart"),
+        title: t("update.downloaded", { version: status.version }),
         kind: "highlight",
         icon: "download",
       };
     case "installing":
-      return { label: "설치하는 중", title: `새 버전 ${status.version}`, kind: "busy", icon: null };
+      return { label: t("update.installing"), title: t("update.newVersion", { version: status.version }), kind: "busy", icon: null };
     case "failed":
-      return { label: "업데이트 실패", title: "눌러서 이유를 봅니다", kind: "failed", icon: "alert" };
+      return { label: t("update.failed"), title: t("update.failedTitle"), kind: "failed", icon: "alert" };
   }
 }
 
@@ -99,8 +107,8 @@ export function updateButton(status: UpdateStatus): UpdateButtonView | null {
 export function updateAction(status: UpdateStatus): UpdateButtonView {
   return (
     updateButton(status) ?? {
-      label: "릴리스 페이지 열기",
-      title: "릴리스 페이지에서 새 버전을 확인합니다",
+      label: t("update.openPage"),
+      title: t("update.openPageTitle"),
       kind: "highlight",
       icon: "external",
     }
@@ -109,8 +117,7 @@ export function updateAction(status: UpdateStatus): UpdateButtonView {
 
 /** 방송·시청 중에 업데이트를 누르면 먼저 묻는 말 */
 export function restartWarning(activity: UpdateActivity): string {
-  const what = activity === "broadcast" ? "방송이" : "시청이";
-  return `앱이 다시 시작되어 ${what} 끊깁니다.`;
+  return activity === "broadcast" ? t("update.restartBreaksBroadcast") : t("update.restartBreaksWatch");
 }
 
 type FailReason = Extract<UpdateStatus, { phase: "failed" }>["reason"];
@@ -119,16 +126,16 @@ type FailReason = Extract<UpdateStatus, { phase: "failed" }>["reason"];
 export function failureText(reason: FailReason): { message: string; tip: string } {
   switch (reason) {
     case "download":
-      return { message: "새 버전을 내려받지 못했습니다.", tip: "인터넷 연결을 확인하고 다시 시도해 보아요." };
+      return { message: t("update.downloadFailed"), tip: t("update.downloadFailedTip") };
     case "verify":
       return {
-        message: "내려받은 파일의 서명이 맞지 않아 설치하지 않았습니다.",
-        tip: "릴리스 페이지에서 설치 파일을 직접 받아 보아요.",
+        message: t("update.verifyFailed"),
+        tip: t("update.manualInstallTip"),
       };
     case "install":
       return {
-        message: "설치 프로그램을 실행하지 못했습니다.",
-        tip: "릴리스 페이지에서 설치 파일을 직접 받아 보아요.",
+        message: t("update.installFailed"),
+        tip: t("update.manualInstallTip"),
       };
   }
 }

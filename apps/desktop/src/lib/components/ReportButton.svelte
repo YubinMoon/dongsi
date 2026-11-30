@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { openReport } from "$lib/stores/report.svelte";
   import type { ReportContext } from "$lib/types";
   import Icon from "./Icon.svelte";
@@ -17,5 +18,5 @@
 </script>
 
 <button type="button" class="btn" class:sm={small} class:ghost onclick={() => openReport(context())}>
-  <Icon name="flag" size={small ? 14 : 15} />문제 알리기
+  <Icon name="flag" size={small ? 14 : 15} />{t("report.button")}
 </button>

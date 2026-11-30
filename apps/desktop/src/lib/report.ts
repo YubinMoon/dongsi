@@ -1,4 +1,5 @@
 // 문제 제보 화면의 순수 도우미(ReportDialog.svelte). 보내는 일은 백엔드(report.rs)가 한다.
+import { t } from "./i18n/index.svelte";
 import type { ReportFailure } from "./types";
 
 /** 사용자 설명 상한(문자). 백엔드·중계와 같은 값. */
@@ -42,22 +43,21 @@ export interface FailureCopy {
   retry: boolean;
 }
 
-const HAND_OVER = "저장한 파일을 개발자에게 직접 전해 보아요.";
-
 /** 보내지 못한 이유의 문구. */
 export function failureCopy(reason: ReportFailure): FailureCopy {
+  const handOver = t("report.handOverTip");
   switch (reason) {
     case "noEndpoint":
-      return { message: "이 빌드에는 제보를 받을 곳이 정해져 있지 않습니다.", tip: HAND_OVER, retry: false };
+      return { message: t("report.noEndpoint"), tip: handOver, retry: false };
     case "offline":
-      return { message: "제보 서버에 연결하지 못했습니다.", tip: "인터넷 연결을 확인하고 다시 보내 보아요.", retry: true };
+      return { message: t("report.offline"), tip: t("report.offlineTip"), retry: true };
     case "rateLimited":
-      return { message: "제보가 잠시 많이 몰려 받지 못했습니다.", tip: "잠시 뒤 다시 보내 보아요.", retry: true };
+      return { message: t("report.rateLimited"), tip: t("report.laterTip"), retry: true };
     case "tooLarge":
-      return { message: "진단 내용이 너무 커서 보내지 못했습니다.", tip: HAND_OVER, retry: false };
+      return { message: t("report.tooLarge"), tip: handOver, retry: false };
     case "rejected":
-      return { message: "제보 서버가 이 제보를 받지 않았습니다.", tip: HAND_OVER, retry: false };
+      return { message: t("report.rejected"), tip: handOver, retry: false };
     case "unavailable":
-      return { message: "제보 서버가 지금 제보를 받지 못합니다.", tip: "잠시 뒤 다시 보내 보아요.", retry: true };
+      return { message: t("report.unavailable"), tip: t("report.laterTip"), retry: true };
   }
 }

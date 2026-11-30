@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { onMount } from "svelte";
   import Icon from "$lib/components/Icon.svelte";
 
@@ -11,28 +12,28 @@
       const mod = await import("../../../../../../THIRD_PARTY_NOTICES.md?raw");
       text = mod.default;
     } catch {
-      error = "제3자 고지를 불러오지 못했습니다.";
+      error = t("licenses.loadFailed");
     }
   });
 </script>
 
 <div class="page narrow stack" style="--gap: 16px">
   <div class="head">
-    <a class="btn ghost sm back" href="#/settings"><Icon name="arrow-left" size={15} />설정</a>
-    <h1 class="page-title title">제3자 고지</h1>
+    <a class="btn ghost sm back" href="#/settings"><Icon name="arrow-left" size={15} />{t("settings.title")}</a>
+    <h1 class="page-title title">{t("licenses.title")}</h1>
   </div>
   <p class="desc">
-    dongsi가 사용하는 FFmpeg, 글꼴, 라이브러리의 라이선스 고지입니다. 같은 내용이 포터블 폴더의 THIRD_PARTY_NOTICES.md에도 있습니다.
+    {t("licenses.lead")}
   </p>
 
   {#if text !== null}
     <!-- 긴 문서라 키보드로도 스크롤할 수 있게 tabindex를 준다. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <pre class="notices mono" tabindex="0" aria-label="제3자 고지 전문">{text}</pre>
+    <pre class="notices mono" tabindex="0" aria-label={t("licenses.fullText")}>{text}</pre>
   {:else if error}
     <p class="error" role="alert">{error}</p>
   {:else}
-    <p class="loading">불러오는 중…</p>
+    <p class="loading">{t("common.loading")}</p>
   {/if}
 </div>
 

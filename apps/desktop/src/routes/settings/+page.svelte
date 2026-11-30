@@ -27,9 +27,9 @@
   async function copySource() {
     try {
       await navigator.clipboard.writeText(sourceUrl);
-      toast("주소를 복사했습니다", "success");
+      toast(t("settings.addressCopied"), "success");
     } catch {
-      toast("복사하지 못했습니다", "error");
+      toast(t("settings.copyFailed"), "error");
     }
   }
 
@@ -61,7 +61,7 @@
       settings = await api.setDisplayName(displayName);
       displayName = settings.displayName;
       submitted = false;
-      toast("닉네임을 저장했습니다", "success");
+      toast(t("settings.nameSaved"), "success");
     } catch (e) {
       error = errorMessage(e);
     } finally {
@@ -71,31 +71,31 @@
 </script>
 
 <div class="page narrow stack" style="--gap: 16px">
-  <h1 class="page-title title">설정</h1>
+  <h1 class="page-title title">{t("settings.title")}</h1>
 
   {#if settings}
-    <Panel title="프로필" size="lg">
+    <Panel title={t("settings.profile")} size="lg">
       <div class="profile">
         <form onsubmit={save}>
           <DisplayNameField
             bind:value={displayName}
             {submitted}
             failure={error}
-            label="닉네임"
-            hint="방송 목록에서 다른 사람에게 보이는 이름입니다. 2~9자, 한글·영어·숫자·공백·하이픈(-)·언더바(_)"
+            label={t("settings.nameLabel")}
+            hint={t("settings.nameHint")}
           >
             {#snippet action()}
-              <button type="submit" class="btn save" disabled={!changed || saving}>저장</button>
+              <button type="submit" class="btn save" disabled={!changed || saving}>{t("common.save")}</button>
             {/snippet}
           </DisplayNameField>
         </form>
 
         <figure>
-          <figcaption>다른 사람에게는 이렇게 보입니다</figcaption>
+          <figcaption>{t("settings.previewCaption")}</figcaption>
           <BroadcastTile
             seed={settings.installId}
             name={previewName}
-            elapsed="12분"
+            elapsed={t("format.minutes", { m: 12 })}
             viewers={2}
             meta="1080p · 60fps · H.264"
             mine
@@ -104,49 +104,49 @@
       </div>
     </Panel>
 
-    <Panel title="이 앱" size="lg">
+    <Panel title={t("settings.thisApp")} size="lg">
       <dl class="about">
         <dt class="center">{t("settings.language")}</dt>
         <dd class="center"><div class="lang"><LanguageSwitch /></div></dd>
-        <dt>설치 ID</dt>
+        <dt>{t("settings.installId")}</dt>
         <dd class="stacked">
           <span class="mono install-id">{settings.installId}</span>
           <span class="desc">
-            이 PC의 앱을 구분하는 ID입니다. 방송 초대 코드에 들어가서, 어느 방송자의 비밀번호인지 구분하는 데 쓰입니다.
+            {t("settings.installIdDesc")}
           </span>
         </dd>
-        <dt>버전</dt>
+        <dt>{t("settings.version")}</dt>
         <dd class="num">{version}</dd>
-        <dt>문제 알리기</dt>
+        <dt>{t("settings.report")}</dt>
         <dd class="stacked">
           <span class="desc">
-            앱이 이상하게 동작하면 진단 내용과 함께 개발자에게 알릴 수 있습니다. 보내기 전에 보낼 내용을 모두 보여 줍니다.
+            {t("settings.reportDesc")}
           </span>
           <div><ReportButton context={() => ({ situation: "settings" })} small /></div>
         </dd>
-        <dt>라이선스</dt>
+        <dt>{t("settings.license")}</dt>
         <dd class="stacked">
           <span>MIT</span>
-          <span class="desc">dongsi는 MIT 라이선스로 공개된 프로그램입니다. 저장소의 LICENSE 파일에 전문이 있습니다.</span>
+          <span class="desc">{t("settings.licenseDesc")}</span>
         </dd>
         <dt>FFmpeg</dt>
         <dd class="stacked">
-          <span class="desc lead">이 프로그램은 LGPL 2.1 이상으로 배포되는 FFmpeg를 사용합니다.</span>
+          <span class="desc lead">{t("settings.ffmpegLead")}</span>
           <span class="desc">
-            FFmpeg 소스 묶음은 아래 주소의 릴리스 첨부 파일에서 받을 수 있습니다. 앱 폴더의 FFmpeg DLL은 호환되는 다른 빌드로 바꿀 수 있습니다.
+            {t("settings.ffmpegSource")}
           </span>
           <div class="copy-row">
             <span class="mono source-url" title={sourceUrl}>{sourceUrl}</span>
             <button type="button" class="btn sm" onclick={copySource}>
-              <Icon name="copy" size={14} />복사
+              <Icon name="copy" size={14} />{t("common.copy")}
             </button>
           </div>
         </dd>
-        <dt>제3자 고지</dt>
+        <dt>{t("settings.notices")}</dt>
         <dd class="stacked">
-          <span class="desc">FFmpeg와 그 안의 라이브러리, 글꼴, 화면·Rust 라이브러리의 라이선스 고지입니다.</span>
+          <span class="desc">{t("settings.noticesDesc")}</span>
           <div>
-            <a class="btn sm" href="#/settings/licenses">보기</a>
+            <a class="btn sm" href="#/settings/licenses">{t("settings.view")}</a>
           </div>
         </dd>
       </dl>
@@ -154,7 +154,7 @@
   {:else if error}
     <p class="error" role="alert">{error}</p>
   {:else}
-    <p class="loading">불러오는 중…</p>
+    <p class="loading">{t("common.loading")}</p>
   {/if}
 </div>
 

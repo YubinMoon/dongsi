@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { onMount } from "svelte";
   import { appUpdate, initUpdateState, installUpdate, openUpdatePage } from "$lib/stores/update.svelte";
   import { failureText, restartWarning } from "$lib/update";
@@ -14,16 +15,16 @@
   onMount(() => void initUpdateState());
 </script>
 
-<Dialog bind:open={appUpdate.confirmOpen} title="업데이트하고 다시 시작" width={420}>
+<Dialog bind:open={appUpdate.confirmOpen} title={t("update.confirmTitle")} width={420}>
   <p class="main">{restartWarning(appUpdate.activity)}</p>
 
   {#snippet actions()}
-    <button type="button" class="btn" onclick={() => (appUpdate.confirmOpen = false)}>취소</button>
-    <button type="button" class="btn danger" onclick={() => installUpdate(appUpdate.activity)}>업데이트</button>
+    <button type="button" class="btn" onclick={() => (appUpdate.confirmOpen = false)}>{t("common.cancel")}</button>
+    <button type="button" class="btn danger" onclick={() => installUpdate(appUpdate.activity)}>{t("update.confirm")}</button>
   {/snippet}
 </Dialog>
 
-<Dialog bind:open={appUpdate.failureOpen} title="업데이트 실패" width={420}>
+<Dialog bind:open={appUpdate.failureOpen} title={t("update.failed")} width={420}>
   {#if failure}
     <p class="main" role="alert">{failure.message}</p>
     <Tip>{failure.tip}</Tip>
@@ -31,9 +32,9 @@
 
   {#snippet actions()}
     <button type="button" class="btn" onclick={openUpdatePage}>
-      <Icon name="external" size={15} />릴리스 페이지 열기
+      <Icon name="external" size={15} />{t("update.openPage")}
     </button>
-    <button type="button" class="btn primary" onclick={() => installUpdate(null)}>다시 시도</button>
+    <button type="button" class="btn primary" onclick={() => installUpdate(null)}>{t("update.retry")}</button>
   {/snippet}
 </Dialog>
 
