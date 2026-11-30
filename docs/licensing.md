@@ -79,6 +79,8 @@ Rust 빌드는 이 폴더를 `FFMPEG_DIR`(또는 `third_party/ffmpeg` 정션, AG
 
 설치한 앱은 `https://github.com/YubinMoon/dongsi/releases/latest/download/latest.json`으로 새 버전을 확인하고, `tauri.conf.json`의 공개 키(`plugins.updater.pubkey`)로 서명이 맞는 설치 파일만 설치한다(`apps/desktop/src-tauri/src/update.rs`).
 
+업데이트는 설치 창 없이(`plugins.updater.windows.installMode = "quiet"`) 설치하고 앱을 다시 띄운다. 설치 방식은 설치를 시작하는 옛 앱의 설정을 따르므로, 이 설정이 처음 든 버전으로 올라가는 업데이트에서는 진행 막대 창이 한 번 더 뜨고 그다음 업데이트부터 창이 없다.
+
 - **키 위치**: 릴리스를 만드는 PC의 `%USERPROFILE%\.tauri\dongsi.key`(개인 키)와 `dongsi.key.pub`(공개 키, 내용이 `pubkey`와 같다). 설치 파일 스크립트(아래 5번)가 이 개인 키를 기본으로 쓴다.
 - **암호가 없다.** 서명할 때 묻지 않는 대신 개인 키 파일을 가진 사람은 누구나 업데이트에 서명할 수 있다. 저장소에 넣지 않고, 메신저·메일 등으로 보내지 않는다.
 - **백업은 릴리스하는 사람의 몫이다.** 개인 키 파일을 이 PC 밖의 안전한 곳(비밀번호 관리자 등)에 보관한다. 잃으면 이미 설치한 앱은 자동 업데이트를 받을 수 없다(새 키로 만든 설치 파일을 사용자가 직접 받아 설치해야 한다).

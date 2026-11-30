@@ -35,7 +35,7 @@
       "endpoints": ["https://github.com/YubinMoon/dongsi/releases/latest/download/latest.json"],
       "requireSignedVersion": true,
       "windows": {
-        "installMode": "passive"
+        "installMode": "quiet"
       }
     }
   },
