@@ -1,3 +1,4 @@
+import { t, type MessageKey } from "./i18n/index.svelte";
 import type { FingerprintMismatchDetail, FingerprintView, ProtocolMismatchDetail } from "./types";
 
 /** Rust 명령이 돌려준 오류(`{ message }`)나 그 밖의 예외에서 보여 줄 문장을 꺼낸다. */
@@ -96,16 +97,16 @@ export function versionMismatchCopy(detail: ProtocolMismatchDetail | null): Vers
   const serverVersion = detail?.serverVersion?.trim() || null;
   const message =
     serverVersion && detail?.appVersion
-      ? `서버(${serverVersion})와 앱(${detail.appVersion})의 버전이 달라 연결할 수 없습니다.`
-      : "서버와 앱의 버전이 달라 연결할 수 없습니다.";
+      ? t("errors.versionMismatch", { server: serverVersion, app: detail.appVersion })
+      : t("errors.versionMismatchUnknown");
   const side =
     detail !== null && detail.serverProtocol !== null && detail.serverProtocol > detail.appProtocol
       ? "app"
       : "server";
   const tip =
     side === "app"
-      ? "앱을 업데이트해 보아요."
-      : "서버를 운영하는 사람에게 서버 업데이트를 부탁해 보아요.";
+      ? t("errors.updateAppTip")
+      : t("errors.updateServerTip");
   return { message, tip, side };
 }
 
@@ -126,12 +127,12 @@ export function stripOsError(msg: string): string {
   return msg.replace(/\s*\(os error \d+\)\s*$/i, "").trim();
 }
 
-/** Windows 소켓 오류 번호별 접속 실패 이유. 모르는 번호는 문장에서 꺼낸다. */
-const SOCKET_REASONS: Record<number, string> = {
-  10061: "연결 거부",
-  10060: "시간 초과",
-  10065: "주소에 닿을 수 없음",
-  10051: "주소에 닿을 수 없음",
+/** Windows 소켓 오류 번호별 접속 실패 이유(문구 키). 모르는 번호는 문장에서 꺼낸다. */
+const SOCKET_REASONS: Record<number, MessageKey> = {
+  10061: "errors.socketRefused",
+  10060: "errors.socketTimeout",
+  10065: "errors.socketUnreachable",
+  10051: "errors.socketUnreachable",
 };
 
 /**
@@ -146,14 +147,18 @@ export function connectFailure(msg: string): { short: string; full: string } {
   const m = /^\S+에 접속하지 못했습니다(\([^)]*\))?(?::\s*([\s\S]*))?$/.exec(full);
   if (!m) return { short: full, full };
   const [, paren, tail] = m;
-  if (tail === undefined) return { short: `접속하지 못했습니다${paren ?? ""}`, full };
+  if (tail === undefined) {
+    // 괄호 안 이유는 백엔드가 보낸 글 그대로다.
+    const short = paren ? t("errors.connectFailedWith", { reason: paren.slice(1, -1) }) : t("errors.connectFailed");
+    return { short, full };
+  }
   const code = /\(os error (\d+)\)\s*$/i.exec(msg.trim())?.[1];
   const reason = code ? SOCKET_REASONS[Number(code)] : undefined;
-  if (reason) return { short: `접속하지 못했습니다(${reason})`, full };
-  return { short: tail.trim() || "접속하지 못했습니다", full };
+  if (reason) return { short: t("errors.connectFailedWith", { reason: t(reason) }), full };
+  return { short: tail.trim() || t("errors.connectFailed"), full };
 }
 
-/** 서버가 닫힐 때 이유가 따로 없으면 쓰는 기본 문구(`hub.rs`). */
+/** 서버가 닫힐 때 이유가 따로 없으면 백엔드가 쓰는 기본 문구(`hub.rs`). 백엔드 글과 맞춰 보는 값이라 문구 사전에 두지 않는다. */
 export const DEFAULT_CLOSED_REASON = "서버와 연결이 끊어졌습니다";
 
 function trimEnd(text: string): string {

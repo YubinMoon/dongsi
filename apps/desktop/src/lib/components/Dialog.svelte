@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick, type Snippet } from "svelte";
+  import { t } from "$lib/i18n/index.svelte";
   import Icon from "./Icon.svelte";
 
   let {
@@ -51,7 +52,7 @@
   {#if open}
     <div class="head">
       <h2 id={titleId}>{title}</h2>
-      <button type="button" class="icon-btn sm" aria-label="닫기" onclick={() => (open = false)}>
+      <button type="button" class="icon-btn sm" aria-label={t("common.close")} onclick={() => (open = false)}>
         <Icon name="x" />
       </button>
     </div>

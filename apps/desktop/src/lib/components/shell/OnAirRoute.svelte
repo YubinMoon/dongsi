@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onAirRoute } from "$lib/broadcast";
+  import { t } from "$lib/i18n/index.svelte";
   import { onAir } from "$lib/stores/broadcast.svelte";
   import { serverById } from "$lib/stores/servers.svelte";
   import Icon from "../Icon.svelte";
@@ -12,7 +13,7 @@
 {#if route}
   <span class="route" title={route.title}>
     <Icon name={route.icon} size={14} />
-    <span class="sr-only">송출 방식:</span>
+    <span class="sr-only">{t("shell.routeLabel")}</span>
     <span class="text">{route.text}</span>
   </span>
 {/if}

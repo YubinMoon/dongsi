@@ -2,6 +2,7 @@
   import { tick } from "svelte";
   import { page } from "$app/state";
   import { formatClock, secondsSince } from "$lib/format";
+  import { t } from "$lib/i18n/index.svelte";
   import { onAir } from "$lib/stores/broadcast.svelte";
   import { conn, connect, disconnect } from "$lib/stores/connections.svelte";
   import { serverById, serverStore } from "$lib/stores/servers.svelte";
@@ -86,9 +87,9 @@
     dongsi
   </a>
 
-  <nav aria-label="서버">
+  <nav aria-label={t("shell.serversNav")}>
     <div class="strip" bind:this={strip}>
-      <a class="tab home" class:active={onHome} href="#/" aria-current={onHome ? "page" : undefined}>홈</a>
+      <a class="tab home" class:active={onHome} href="#/" aria-current={onHome ? "page" : undefined}>{t("shell.home")}</a>
       {#each tabs as tab (tab.id)}
         {@const kind = tab.status.kind}
         <span
@@ -119,7 +120,7 @@
           </a>
           <Menu
             bind:this={menus[tab.id]}
-            label="'{tab.name}' 서버 메뉴"
+            label={t("shell.serverMenu", { name: tab.name })}
             size="xs"
             align="start"
             items={menuItems(tab.id, tab.status)}
@@ -127,7 +128,7 @@
         </span>
       {/each}
     </div>
-    <button type="button" class="icon-btn sm add" aria-label="서버 추가" onclick={openAddServer}>
+    <button type="button" class="icon-btn sm add" aria-label={t("shell.addServer")} onclick={openAddServer}>
       <Icon name="plus" />
     </button>
   </nav>
@@ -136,16 +137,16 @@
     <OnAirRoute />
     {#if onAir.status}
       <a class="onair" href="#/broadcast" aria-current={onBroadcast ? "page" : undefined}>
-        <span class="dot" aria-hidden="true"></span>방송 중
+        <span class="dot" aria-hidden="true"></span>{t("shell.onAir")}
         <span class="clock mono num">{clock}</span>
       </a>
     {:else}
       <a class="btn primary start" href="#/broadcast" aria-current={onBroadcast ? "page" : undefined}>
-        <span class="dot" aria-hidden="true"></span>방송 시작
+        <span class="dot" aria-hidden="true"></span>{t("shell.startBroadcast")}
       </a>
     {/if}
     <UpdateButton />
-    <a class="icon-btn" href="#/settings" aria-label="설정" aria-current={onSettings ? "page" : undefined}>
+    <a class="icon-btn" href="#/settings" aria-label={t("shell.settings")} aria-current={onSettings ? "page" : undefined}>
       <Icon name="gear" size={17} />
     </a>
   </div>

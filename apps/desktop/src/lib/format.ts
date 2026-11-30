@@ -1,3 +1,5 @@
+import { t } from "./i18n/index.svelte";
+
 /** 세로 1080 → "1080p · 60fps". 최고 화질은 1440p다(4K 없음, D-097). */
 export function qualityLabel(height: number, fps: number): string {
   return `${height}p · ${fps}fps`;
@@ -17,11 +19,11 @@ export function formatClock(seconds: number): string {
 /** 방송한 지 얼마나 됐는지: 60초 미만 "방금", "N분", 정시면 "N시간", 아니면 "N시간 M분". */
 export function formatAge(seconds: number): string {
   const total = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
-  if (total < 60) return "방금";
-  if (total < 3600) return `${Math.floor(total / 60)}분`;
+  if (total < 60) return t("format.justNow");
+  if (total < 3600) return t("format.minutes", { m: Math.floor(total / 60) });
   const h = Math.floor(total / 3600);
   const m = Math.floor((total % 3600) / 60);
-  return m === 0 ? `${h}시간` : `${h}시간 ${m}분`;
+  return m === 0 ? t("format.hours", { h }) : t("format.hoursMinutes", { h, m });
 }
 
 /** 유닉스 시각(초) 이후 지난 초. 시계가 어긋나 음수가 되면 0. */
@@ -33,19 +35,22 @@ export function secondsSince(startedAtUnixSec: number, nowMs: number): number {
 export function addrSummary(addrs: string[]): string {
   if (addrs.length === 0) return "";
   if (addrs.length === 1) return addrs[0];
-  return `${addrs[0]} 외 ${addrs.length - 1}개`;
+  return t("format.addrMore", { first: addrs[0], more: addrs.length - 1 });
 }
 
 export type Via = "lan" | "tailscale" | "local";
 
-const VIA_LABELS: Record<Via, string> = {
-  lan: "LAN",
-  tailscale: "Tailscale",
-  local: "이 PC",
-};
-
 export function viaLabel(via: Via): string {
-  return VIA_LABELS[via] ?? via;
+  switch (via) {
+    case "lan":
+      return "LAN";
+    case "tailscale":
+      return "Tailscale";
+    case "local":
+      return t("format.viaLocal");
+    default:
+      return via;
+  }
 }
 
 const segmenter = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter() : null;

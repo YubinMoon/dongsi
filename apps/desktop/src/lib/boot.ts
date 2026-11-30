@@ -17,6 +17,7 @@ export interface BootDocument {
 export interface BootElement {
   classList: { add(name: string): void; contains(name: string): boolean };
   remove(): void;
+  setAttribute?(name: string, value: string): void;
 }
 
 /** `ready`가 모두 끝나거나(실패해도) `maxWaitMs`가 지나면 시작 화면을 걷는다. */
@@ -32,6 +33,11 @@ export async function hideBootScreenWhenReady(
   await Promise.race([Promise.allSettled(ready.filter((p) => p !== undefined)), timeout]);
   clearTimeout(timer);
   hideBootScreen(doc);
+}
+
+/** 시작 화면의 접근 이름을 지금 언어로 바꾼다(app.html에는 한국어로 적혀 있다). 이미 걷었으면 아무것도 하지 않는다. */
+export function labelBootScreen(label: string, doc: BootDocument = document): void {
+  doc.getElementById("boot")?.setAttribute?.("aria-label", label);
 }
 
 /** 시작 화면을 흐리게 한 뒤 지운다. 없거나 이미 걷는 중이면 아무것도 하지 않는다. */

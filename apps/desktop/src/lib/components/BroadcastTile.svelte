@@ -1,6 +1,7 @@
 <script lang="ts">
   import { hueFor, tileVars } from "$lib/hue";
   import { initial } from "$lib/format";
+  import { t } from "$lib/i18n/index.svelte";
   import { thumbnailOf, trackThumbnail, watchTarget } from "$lib/stores/thumbnails.svelte";
   import Icon from "./Icon.svelte";
 
@@ -76,7 +77,7 @@
     {/if}
     <span class="top-left">
       {#if versionMismatch}
-        <span class="badge mismatch-badge">버전 다름</span>
+        <span class="badge mismatch-badge">{t("tile.versionMismatch")}</span>
       {:else if live}
         <span class="badge live">LIVE</span>
       {/if}
@@ -85,14 +86,14 @@
     </span>
     {#if locked}
       <span class="top-right">
-        <span class="badge dark lock"><Icon name="lock" size={12} /><span class="sr-only">비밀번호 필요</span></span>
+        <span class="badge dark lock"><Icon name="lock" size={12} /><span class="sr-only">{t("tile.locked")}</span></span>
       </span>
     {/if}
     {#if viewers !== null}
       <span class="bottom-right">
         <span class="badge dark">
-          <Icon name="eye" size={12} /><span aria-hidden="true">{viewers}명</span>
-          <span class="sr-only">{viewers}명 시청 중</span>
+          <Icon name="eye" size={12} /><span aria-hidden="true">{t("tile.viewers", { count: viewers })}</span>
+          <span class="sr-only">{t("tile.viewersWatching", { count: viewers })}</span>
         </span>
       </span>
     {/if}
@@ -100,8 +101,8 @@
   <span class="info">
     <span class="row">
       <span class="name">{name}</span>
-      {#if mine}<span class="tag">내 방송</span>{/if}
-      {#if passwordSaved}<span class="saved">비밀번호 기억됨</span>{/if}
+      {#if mine}<span class="tag">{t("tile.mine")}</span>{/if}
+      {#if passwordSaved}<span class="saved">{t("tile.passwordSaved")}</span>{/if}
     </span>
     <span class="meta">{meta}</span>
   </span>

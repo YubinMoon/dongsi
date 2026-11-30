@@ -1,14 +1,70 @@
-# dongsi 화면 문구(한국어, 정본). 맨 위 키는 화면·영역이고 그 아래가 문구다. 코드에서는 t("영역.키")로 읽는다.
+# dongsi 화면 문구(한국어, 정본). 코드에서는 t("영역.키")로 읽는다(src/lib/i18n/index.svelte.ts).
+# - 맨 위 키는 화면·영역이고 그 아래가 문구다. 영역마다 바로 위에 한 줄 주석을 단다(시험이 확인).
 # - en.yml은 이 파일 키의 부분집합이다. en.yml에 없는 키는 영어 화면에서도 여기 문구가 보인다.
-# - 자리 표시는 {name}처럼 쓴다. 한국어 조사는 {name:이/가}·{name:을/를}·{name:은/는}·{name:(으)로}로 붙인다(josa.ts가 고른다).
-# - 기호로 시작하거나 ": "가 든 문구는 따옴표로 감싼다(읽는 규칙은 yaml.js 머리말).
-# - 고친 뒤 apps/desktop에서 npm run i18n으로 messages.gen.ts를 다시 만든다.
+# - 값이 들어가는 자리는 {name}처럼 쓴다. 한국어 조사는 {name:이/가}·{name:을/를}·{name:은/는}·{name:(으)로}로 붙인다(josa.ts가 고른다).
+# - 고친 뒤 apps/desktop에서 npm run i18n으로 messages.gen.ts를 다시 만든다(npm test·npm run check가 최신인지 본다).
+#
+# 쓸 수 있는 YAML(빌드 때 yaml.js가 읽는 부분 집합. 그 밖의 문법은 줄 번호와 함께 오류):
+# - 공백 들여쓰기로 묶은 "키: 값". 키는 영문 식별자, 값은 한 줄 문자열이다(목록·여러 줄 값·앵커·태그 없음).
+# - # 주석은 줄 전체, 또는 값 뒤 공백 다음에 쓴다.
+# - 따옴표가 필요한 값: 기호({ [ ' " - ! & * # | > % @ 등)로 시작하거나, ": "가 들었거나 ":"로 끝나거나,
+#   숫자·true·null처럼 읽히는 값, 앞뒤 공백을 살려야 하는 값. "큰따옴표"(이스케이프 \\ \" \n \t) 또는 '작은따옴표'('' = ')를 쓴다.
+
+# 여러 화면이 함께 쓰는 짧은 문구
+common:
+  close: 닫기
+
+# 앱을 띄울 때의 시작 화면(app.html #boot). app.html에는 한국어로 적혀 있고, 언어를 정한 뒤 이 문구로 바꾼다.
+boot:
+  loading: dongsi 불러오는 중
 
 # 화면 언어 KO/EN 스위치(LanguageSwitch.svelte)
 language:
   # 스위치의 접근 이름. 켜면(aria-checked) 영어다.
   switchLabel: 영어로 보기
   saveFailed: 언어 설정을 저장하지 못했습니다.
+
+# 위쪽 바(shell/TopBar.svelte, shell/OnAirRoute.svelte)
+shell:
+  serversNav: 서버
+  home: 홈
+  serverMenu: "'{name}' 서버 메뉴"
+  addServer: 서버 추가
+  onAir: 방송 중
+  startBroadcast: 방송 시작
+  settings: 설정
+  routeLabel: "송출 방식:"
+
+# 오류 문구(errors.ts): 서버·앱 버전 불일치, 접속 실패 한 줄 요약
+errors:
+  versionMismatch: 서버({server})와 앱({app})의 버전이 달라 연결할 수 없습니다.
+  versionMismatchUnknown: 서버와 앱의 버전이 달라 연결할 수 없습니다.
+  updateAppTip: 앱을 업데이트해 보아요.
+  updateServerTip: 서버를 운영하는 사람에게 서버 업데이트를 부탁해 보아요.
+  connectFailed: 접속하지 못했습니다
+  # reason: 아래 소켓 오류 이유, 또는 백엔드가 보낸 괄호 안 이유
+  connectFailedWith: 접속하지 못했습니다({reason})
+  socketRefused: 연결 거부
+  socketTimeout: 시간 초과
+  socketUnreachable: 주소에 닿을 수 없음
+
+# 시간·주소 표시(format.ts)
+format:
+  justNow: 방금
+  minutes: "{m}분"
+  hours: "{h}시간"
+  hoursMinutes: "{h}시간 {m}분"
+  addrMore: "{first} 외 {more}개"
+  viaLocal: 이 PC
+
+# 방송 타일(BroadcastTile.svelte): 홈·서버 화면의 방송 목록, 설정의 미리 보기
+tile:
+  versionMismatch: 버전 다름
+  locked: 비밀번호 필요
+  viewers: "{count}명"
+  viewersWatching: "{count}명 시청 중"
+  mine: 내 방송
+  passwordSaved: 비밀번호 기억됨
 
 # 사용자 이름 입력란의 오류(DisplayNameField.svelte, displayName.ts). 이름 입력 화면과 설정이 함께 쓴다.
 displayName:

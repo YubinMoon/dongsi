@@ -6,10 +6,10 @@
   import { page } from "$app/state";
   import { listen } from "@tauri-apps/api/event";
   import { api } from "$lib/api";
-  import { hideBootScreenWhenReady } from "$lib/boot";
+  import { hideBootScreenWhenReady, labelBootScreen } from "$lib/boot";
   import AddServerDialog from "$lib/components/AddServerDialog.svelte";
   import NameSetup from "$lib/components/NameSetup.svelte";
-  import { initLanguage } from "$lib/i18n/index.svelte";
+  import { initLanguage, t } from "$lib/i18n/index.svelte";
   import ReportDialog from "$lib/components/ReportDialog.svelte";
   import TopBar from "$lib/components/shell/TopBar.svelte";
   import UpdateDialogs from "$lib/components/shell/UpdateDialogs.svelte";
@@ -84,6 +84,7 @@
     const nameRead = api.getSettings().then(
       (settings) => {
         initLanguage(settings.language);
+        labelBootScreen(t("boot.loading"));
         if (popout) return enter();
         applyFirstRun(settings.firstRunDone);
         if (settings.needsDisplayName) nameSetup = settings;
@@ -92,6 +93,7 @@
       (e: unknown) => {
         console.warn("설정을 읽지 못했습니다", e);
         initLanguage(null);
+        labelBootScreen(t("boot.loading"));
         enter();
       },
     );

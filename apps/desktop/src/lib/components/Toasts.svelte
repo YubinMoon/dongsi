@@ -1,18 +1,25 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { dismiss, toasts } from "$lib/toast.svelte";
   import Icon from "./Icon.svelte";
 </script>
 
 <!-- 아래 가운데. 누르면 닫힌다. -->
 <div class="toasts" role="status" aria-live="polite">
-  {#each toasts as t (t.id)}
-    <button type="button" class="toast {t.kind}" class:plain={t.kind === "info"} title="닫기" onclick={() => dismiss(t.id)}>
-      {#if t.kind === "success"}
+  {#each toasts as item (item.id)}
+    <button
+      type="button"
+      class="toast {item.kind}"
+      class:plain={item.kind === "info"}
+      title={t("common.close")}
+      onclick={() => dismiss(item.id)}
+    >
+      {#if item.kind === "success"}
         <span class="mark" aria-hidden="true"><Icon name="check" size={14} /></span>
-      {:else if t.kind === "error"}
+      {:else if item.kind === "error"}
         <span class="mark" aria-hidden="true"><Icon name="x" size={14} /></span>
       {/if}
-      {t.text}
+      {item.text}
     </button>
   {/each}
 </div>
