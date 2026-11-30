@@ -7,7 +7,10 @@
 //     state: { ... },            // fn 항목이 ctx.state로 읽고 쓰는 값
 //     steps: [ ... ],            // 할 동작(아래 "동작"). 맨 앞의 waitFor가 화면이 떴는지 확인한다.
 //     note:  "무엇을 찍는지",
+//     koOnly: true,              // 한국어 화면에서 시작해야 해서 `--lang en`에서는 뺀다
 //   }
+//
+// `--lang en`은 같은 시나리오를 영어 화면으로 찍는다. 아래 대상의 한국어 이름은 문구 사전으로 영어를 찾는다(lang.mjs).
 //
 // 대상(target) — 하네스 계약의 이름만 쓴다(화면 구현 방식에 기대지 않는다):
 //   { role, name, exact? }     접근 가능한 역할 + 이름(기본은 부분 일치)
@@ -1026,6 +1029,7 @@ export function createScenarios(fx = buildFixtures()) {
       ],
     }),
     s("b-name-setup-switch", {
+      koOnly: true,
       note: "이름 입력: 스위치에 초점을 두고 Space → 다시 시작하지 않고 바로 영어(<html lang>도), 저장. 짧은 이름 오류도 영어",
       ...nameSetup,
       mock: { ...nameSetup.mock, set_language: null },
@@ -1046,6 +1050,7 @@ export function createScenarios(fx = buildFixtures()) {
       ],
     }),
     s("b-settings-language", {
+      koOnly: true,
       note: "설정: 이 앱 > 언어 줄의 스위치를 누르면 그 줄 문구가 바로 영어(Language), 저장. 다른 문구는 아직 한국어",
       hash: "#/settings",
       mock: { set_language: null },

@@ -1,9 +1,479 @@
 # dongsi 화면 문구(영어). 키는 ko.yml의 부분집합이고, 없는 키는 한국어 문구가 보인다.
 # 자리 표시 이름은 ko.yml과 같아야 한다(조사 표시는 쓰지 않는다). Tip("~해 보아요")은 "Try …" 같은 권유형으로 쓴다.
+# 개수가 든 문장은 복수형이 필요 없게 "Viewers: {count}"처럼 쓴다.
+#
+# 용어(화면 어디서나 같게):
+#   방송 broadcast · 방송자 broadcaster · 방송 중(목록) Live now · 방송 중(위쪽 막대) Live·(방송 화면 제목) Broadcasting
+#   시청 watch · 시청자 viewer · 서버 server · 전용/내장 서버 dedicated/built-in server
+#   송출 send · 송출 방식·호스팅 방식 Hosting · 직접 호스팅 direct hosting
+#   캡처 대상 capture target · 화면(모니터) display · 창 window · 화면 전환 switch target
+#   비트레이트 bitrate · 해상도 resolution · 주사율 frame rate · 인코더 encoder · 소리·오디오 audio(문장에서는 sound)
+#   음소거 mute · 지문 fingerprint · 초대 코드 invite code · 공유 코드 share code · 닉네임 nickname · 비밀번호 password
+#   연결 끊기/다시 연결 Disconnect/Reconnect · 새로 고침 Refresh · 통계 stats · 문제 알리기 Report a problem
+#   제보 report · 진단 diagnostics · 손실 loss · 버림 dropped · 멈춤 freeze · 은닉 concealed
+
+common:
+  close: Close
+  cancel: Cancel
+  save: Save
+  copy: Copy
+  optional: (optional)
+  loading: Loading…
+
+boot:
+  loading: Loading dongsi
 
 language:
   switchLabel: Show in English
   saveFailed: Couldn't save the language setting.
+
+shell:
+  serversNav: Servers
+  home: Home
+  serverMenu: Menu for server '{name}'
+  addServer: Add server
+  onAir: Live
+  startBroadcast: Start broadcast
+  settings: Settings
+  routeLabel: "Hosting:"
+
+errors:
+  versionMismatch: Can't connect because the server ({server}) and the app ({app}) are different versions.
+  versionMismatchUnknown: Can't connect because the server and the app are different versions.
+  updateAppTip: Try updating the app.
+  updateServerTip: Try asking whoever runs the server to update it.
+  connectFailed: Could not connect
+  connectFailedWith: Could not connect ({reason})
+  socketRefused: connection refused
+  socketTimeout: timed out
+  socketUnreachable: address unreachable
+
+format:
+  justNow: Just now
+  minutes: "{m} min"
+  hours: "{h} h"
+  hoursMinutes: "{h} h {m} min"
+  addrMore: "{first} + {more} more"
+  viaLocal: This PC
+
+tile:
+  versionMismatch: Version differs
+  locked: Password required
+  viewers: "{count}"
+  viewersWatching: "Viewers: {count}"
+  mine: My broadcast
+  passwordSaved: Password saved
+
+home:
+  loadFailed: Could not read the server list. {error}
+  reload: Reload
+  firstRunTitle: No servers added yet
+  firstRunBody: Enter a server address, or paste an invite code from a friend.
+  firstRunAdd: Add server
+  firstRunBroadcast: Broadcast from my PC without a server
+  onAirTitle: Live now
+  onAirSub: Broadcasts on your servers and the same network (LAN, Tailscale)
+  refresh: Refresh
+  searching: Searching…
+  emptyPlaceholder: Broadcasts on your servers or the same LAN or Tailscale appear here as soon as they start.
+
+tabs:
+  connectingTooltip: Connecting…
+  fingerprintTooltip: The certificate fingerprint differs. Click to check.
+  closedTooltip: Lost connection to the server.
+  closedTooltipReason: "Lost connection to the server: {reason}"
+  pausedTooltip: Disconnected. You can reconnect from the menu.
+  statusConnecting: Connecting
+  statusFingerprint: Certificate fingerprint differs
+  statusVersion: Version differs
+  statusFailed: Connection failed
+  statusClosed: Connection lost
+  statusOffline: Not connected
+  statusPaused: Disconnected
+  statusIdle: Not connected yet
+  menuDisconnect: Disconnect
+  menuReconnect: Reconnect
+  menuRename: Rename
+  menuRemove: Remove
+
+server:
+  missing: Server not found.
+  missingDetail: It may have been removed from the list.
+  goHome: Go home
+  fpDifferent: Fingerprint differs
+  fpVerified: Fingerprint verified
+  fpNotYet: Never connected
+  publishHere: Broadcast on this server
+  liveTitle: Live now
+  broadcastCount: "{count}"
+  connecting: Connecting to the server…
+  emptyTitle: No one is broadcasting right now.
+  emptyDescription: Broadcasts appear here as soon as someone starts one.
+  fpMismatchTitle: The certificate fingerprint differs
+  fpMismatchDescription: The server may have changed, or this may be a different server. The app won't connect until you check.
+  fpStored: Saved
+  fpActual: Received
+  reconnect: Reconnect
+  closed: Lost connection to the server.
+  connectFailed: Could not connect to the server.
+  paused: Disconnected.
+  pausedDetail: The app won't connect automatically until you restart it.
+
+addServer:
+  title: Add server
+  added: Added server '{name}'
+  updated: Updated server '{name}'
+  alreadySaved: This server is already saved as '{name}'
+  add: Add
+  update: Update
+  inputLabel: Address or invite code
+  inputPlaceholder: "Paste an address such as 192.168.0.10 or example.com:7884,\nor an invite code starting with dongsi1:"
+  devSample: Insert sample invite code (dev)
+  byAddress: Add by address
+  byAddressHint: The certificate fingerprint is checked and remembered on the first connection.
+  address: Address
+  existingAddress: This address is already saved as '{name}'.
+  nameOptional: Name (optional)
+  broadcastInvite: Broadcast invite code
+  broadcastInviteHint: Adding it puts this broadcast's server in your list
+  serverInvite: Server invite code
+  serverInviteHint: Adding it puts this server in your list
+  name: Name
+  noName: (none)
+  addressCandidates: Addresses
+  fingerprint: Fingerprint
+  password: Password
+  passwordIncluded: Password included
+  existingInvite: Updates the addresses of the saved server '{name}'.
+
+renameServer:
+  title: Rename server
+  newName: New name
+  hint: "Changes only your list. Address:"
+
+removeServer:
+  title: Remove server
+  confirm: Remove server '{name}' from the list?
+  passwordsToo: Broadcast passwords saved for this server are removed too.
+  remove: Remove
+  removed: Removed server '{name}'
+
+hosting:
+  lan: LAN
+  direct: Direct hosting
+  server: Added server
+  lanHint: This PC becomes the server. Friends on the same LAN or Tailscale can watch.
+  directHint: Opens a router port with UPnP so people can also watch over the internet.
+  serverHint: Broadcast on a dedicated server. Several people can broadcast at once.
+  noServers: No servers added.
+  directShort: Direct
+  withPort: "{label} · port {port}"
+
+source:
+  title: Capture target
+  refresh: Refresh
+  empty: Nothing to capture.
+  minimized: Minimized
+  groupMonitor: Displays
+  groupWindow: Windows
+  groupTest: Test
+  primaryMonitor: Main display
+  monitor: Display
+  test: Dev
+  window: Window
+  monitorNamed: Display {index} ({name})
+  monitorIndex: Display {index}
+  testPattern: Test pattern
+  followLol: "League of Legends window: switches to the game screen when a game starts and back to the client when it ends."
+  followLolWithAudio: "League of Legends window: switches to the game screen and sound when a game starts and back to the client when it ends."
+
+audioMode:
+  systemExceptDiscord: System audio (without Discord)
+  app: Captured app's audio only
+  testTone: Test tone (A/V sync check)
+
+quality:
+  resolution: Resolution
+  fps: Frame rate
+  fpsCapped: This display runs at {hz} Hz, so you get at most {hz} fps even if you choose {fps} fps.
+  encoderChecking: Checking the encoder…
+  encoderMissing: No hardware H.264 encoder
+  noEncoder: No hardware H.264 encoder (NVIDIA, AMD, Intel) was found, so you cannot broadcast
+  output: Output {width}×{height}
+  outputScaled: Output {width}×{height} (source {sourceWidth}×{sourceHeight})
+  bitrate: Bitrate
+  bitrateSlider: Bitrate slider
+  bitrateEmpty: Empty
+  bitrateValue: "{mbps} Mbps, {zone}"
+  bitrateOkRange: Good {low}–{high} Mbps
+  zoneLow: Low
+  zoneOk: Good
+  zoneHigh: High
+  zoneLowWarning: At this low bitrate, fast motion may look blocky and small text may blur.
+  hostedWarning: This PC is the server, so it uploads {m} Mbps × the number of viewers. Playback may stutter if your connection can't keep up, and each viewer also has to download {m} Mbps.
+  hostedWarningNow: "This PC is the server, so it uploads {m} Mbps × the number of viewers ({total} Mbps with viewers: {viewers}). Playback may stutter if your connection can't keep up, and each viewer also has to download {m} Mbps."
+  serverWarning: Each viewer has to keep downloading {m} Mbps. Viewers on slow connections may see stuttering, and the server has to send it to every viewer.
+  otherWarning: Each viewer has to keep downloading {m} Mbps. Playback may stutter on slow connections.
+  audioBoost: Audio boost
+  audioBoostHint: Makes the sound sent to viewers louder. Peaks that are too loud are automatically limited to avoid distortion.
+
+setup:
+  loading: Loading…
+  title: Start broadcast
+  intro: Pick a screen or window to share, then choose where and how to send it.
+  settingsLabel: Broadcast settings
+  hosting: Hosting
+  server: Server
+  password: Password
+  optional: (optional)
+  passwordPlaceholder: Leave empty to let anyone watch
+  noSource: No capture target
+  devTestStart: "Dev: start with the test pattern"
+  start: Start broadcast
+  starting: Starting…
+  started: Broadcast started
+  noTestPattern: There is no test pattern
+  pickSource: Choose a screen or window to capture
+  pickServer: Choose a server to broadcast on
+
+live:
+  ended: "The broadcast ended: {reason}"
+  title: Broadcasting
+  viewers: "Viewers: {count}"
+  locked: Password protected
+  copyShare: Copy share code
+  shareCopied: Share code copied
+  shareCopiedLocked: Share code copied (includes the password)
+  shareCopyFailed: Could not copy the share code
+  stop: End broadcast
+  stopped: Broadcast ended
+  noViewers: No viewers yet.
+  noViewersTip: Try copying the share code and sending it to a friend.
+  viewerList: Viewer list
+  preview: Screen being sent
+  portFallback: "Another program (such as a dedicated server on this PC) is using port {requested}, so port {port} was opened instead. This broadcast won't appear in automatic detection on your LAN or Tailscale, so tell people with the share code."
+  upnpOpen: "UPnP port open: "
+  doubleNat: The external IP is in a private range (double NAT or CGNAT). People may not be able to connect over the internet.
+  qualityTitle: Change quality
+  applying: Applying…
+  applied: Applied
+  qualityTip: If viewers' video often stutters, try lowering the bitrate a bit. Changes apply right away without interrupting the broadcast.
+  networkLimited: The network is busy, so it's sending at {target} for now (set to {max}). It goes back up automatically when the connection improves.
+  settingsFailed: "Could not change the broadcast settings: {error}"
+  audioBoostFailed: "Could not change the audio boost: {error}"
+  switchSource: Switch target
+  switch: Switch
+  switching: Switching…
+  switched: Switched to {name}
+  switchAudioApp: Only this app's sound is sent.
+  switchAudioSystem: The sound changes to system audio (without Discord).
+
+stats:
+  title: Status
+  connected: Connected
+  connecting: Connecting
+  colVideo: Video
+  colSend: Sending
+  colAudio: Audio
+  videoError: "Video error: "
+  mode: Mode
+  none: None
+  error: Error
+  level: Level
+  capture: Capture
+  captureWaiting: "{name} · waiting for the next window"
+  output: Output
+  encoder: Encoder
+  frames: Frames
+  framesValue: Capture {capture} / encode {encode} fps · dropped {dropped}
+  encoding: Encoding
+  encodingValue: Avg {encode} ms · conv. {convert} ms
+  latency: Capture to output
+  target: Target
+  targetLimited: "{target} · lowered for the network"
+  video: Video
+  estimate: Estimated bandwidth
+  audio: Audio
+  withRed: "{kbps} · incl. RED"
+  loss: Loss
+  keyframeRequests: Keyframe requests
+  discordExcluding: Removing Discord sound
+  discordNotRunning: Discord isn't running (removed automatically once it starts)
+
+watch:
+  defaultName: Broadcast
+  video: Broadcast video
+  viewers: "Viewers: {count}"
+  connecting: Connecting…
+  connectFailed: Could not connect to the server.
+  mediaFailed: The media connection failed.
+  mediaFailedDetail: Check whether your firewall blocks UDP.
+  ended: The broadcast ended.
+  endedDescription: Reconnects automatically when {who} starts broadcasting again.
+  broadcasterFallback: the broadcaster
+  ownTitle: You can't watch your own broadcast on this PC.
+  ownDetail: Its sound would play here and go back into the broadcast, stacking echoes. You can preview what you're sending on the broadcast screen.
+  closeWindow: Close window
+  backToList: Back to list
+  toBroadcast: Go to my broadcast
+  retry: Try again
+  leave: Leave
+  passwordTitle: Password-protected broadcast
+  passwordLabel: Password for {name}'s broadcast
+  passwordRequired: Enter the password
+  checking: Checking
+  confirm: OK
+  rememberPassword: Remember the password for this server
+  unmute: Unmute
+  unmuteKey: Unmute (M)
+  muteKey: Mute (M)
+  volume: Volume
+  stats: Stats
+  popout: Open in new window
+  fullscreen: Full screen
+  statsCopied: Diagnostic stats copied
+  statsCopyFailed: Could not copy the stats
+
+watchStats:
+  measuring: Measuring
+  summary: Summary
+  detailed: Details
+  copyDiagnostics: Copy diagnostic stats
+  copyDiagnosticsTitle: Copy text for AI diagnosis
+  report: Report a problem
+  close: Close stats
+  loading: Loading stats…
+  sectionVideo: Video
+  sectionNetwork: Network · latency
+  sectionAudio: Audio
+  sectionDev: Dev
+  resolution: Resolution
+  codec: Codec
+  bitrate: Bitrate
+  bitrateTrend: Video bitrate trend
+  rttTrend: RTT trend
+  latency: Viewer latency
+  latencyHint: From the server to your screen. Excludes the broadcaster's capture and encoding and the transfer to the server.
+  latencySub: "RTT/2 {rtt} · buffer {buffer} · decode {decode}"
+  buffer: Buffer
+  bufferValue: "{video}/{audio} · target {target} ms"
+  recent10s: Last 10 s
+  lossShort: loss {value}
+  freezeShort: freezes {count}
+  concealShort: concealed {ms}ms
+  recentValue: recent {value}
+  frames: Frames
+  framesValue: Dropped {dropped} · freezes {freezes} ({duration})
+  decode: Decoding
+  decodeValue: "{ms} ms/frame · keyframes {keys}"
+  avOffset: A/V offset
+  jitterBuffer: Jitter buffer
+  bufferTarget: Buffer target
+  expanding: growing
+  loss: Loss
+  lossValue: video {video} · audio {audio}
+  recovery: Recovery
+  recoveryValue: "NACK {nack} · resent {rtx} · PLI {pli}"
+  audioStall: Dropouts
+  concealCount: concealed {count}
+  discarded: dropped {count}
+  seconds: "{s} s"
+  route: Route
+  netJitter: Network jitter
+  netJitterValue: video {video} / audio {audio} ms
+  assembly: Assembly
+  perFrame: "{ms} ms/frame"
+  pauses: Pauses
+  pausesValue: "{count}× {duration}"
+  audioSpeed: Audio speed
+  audioSpeedValue: stretched {inserted} · shortened {removed}
+  framesReceived: Frames received
+  audioCodec: Audio codec
+  targetDelay: Target delay
+  streams: Streams
+  healthFreeze: Video frozen
+  healthAudioGap: Audio dropouts
+  healthLoss: Packet loss
+  healthBuffer: Buffer growing
+  healthDecode: Heavy decoding
+  healthRecovery: Recovering packets
+  healthAv: A/V out of sync
+  healthOk: Normal
+
+report:
+  button: Report a problem
+  title: Report a problem
+  collecting: Collecting diagnostics…
+  prepareFailed: Could not create the diagnostics.
+  descLabel: What happened?
+  descPlaceholder: "Example: while watching, the picture froze and only the sound played."
+  previewSend: Your description and the diagnostics below are sent together.
+  previewSave: Your description and the diagnostics below are saved to a file.
+  previewLabel: Diagnostics to send
+  masked: IP addresses, server addresses, window titles, other people's nicknames and user folders are hidden.
+  cannotSendTip: This build can't send reports directly. Try saving it as a file and giving it to the developer.
+  sent: Report sent.
+  id: Report ID
+  idCopied: Report ID copied
+  idCopyFailed: Could not copy the report ID
+  idTip: Try including this ID when you talk to the developer.
+  sendFailed: The report could not be sent.
+  savedInstead: "{message} A diagnostics file was saved instead."
+  saved: Diagnostics file saved.
+  openFolder: Open folder
+  handOverTip: Try giving the saved file to the developer.
+  save: Save to file
+  saving: Saving…
+  send: Send
+  sending: Sending…
+  retry: Try again
+  sendAgain: Send again
+  noEndpoint: This build has nowhere set to send reports.
+  offline: Could not connect to the report server.
+  offlineTip: Try checking your internet connection and sending again.
+  rateLimited: Too many reports are coming in right now, so yours wasn't accepted.
+  laterTip: Try sending again in a moment.
+  tooLarge: The diagnostics are too large to send.
+  rejected: The report server did not accept this report.
+  unavailable: The report server can't accept reports right now.
+
+update:
+  label: Update {version}
+  iconTitleInstall: "Update {version}: installs it and restarts the app"
+  iconTitlePage: "Update {version}: opens the release page"
+  downloading: Downloading
+  downloadingPercent: Downloading {percent}%
+  iconDownloading: "Update: {progress}"
+  iconDownloadingTitle: "Update {version}: {progress}"
+  restart: Install and restart
+  iconInstalling: Installing update
+  iconInstallingTitle: Installing update {version}
+  failed: Update failed
+  iconFailedTitle: "Update failed: click to see why"
+  failedTitle: Click to see why
+  titleInstall: Installs the new version and restarts the app
+  titlePage: Opens the new version's release page
+  newVersion: New version {version}
+  downloaded: Downloaded new version {version}
+  installing: Installing
+  openPage: Open release page
+  openPageTitle: Check the new version on the release page
+  confirmTitle: Update and restart
+  confirm: Update
+  restartBreaksBroadcast: The app will restart and your broadcast will be cut off.
+  restartBreaksWatch: The app will restart and you will stop watching.
+  retry: Try again
+  downloadFailed: Could not download the new version.
+  downloadFailedTip: Try checking your internet connection and trying again.
+  verifyFailed: The downloaded file's signature did not match, so it was not installed.
+  installFailed: Could not run the installer.
+  manualInstallTip: Try downloading the installer from the release page yourself.
+
+licenses:
+  title: Third-party notices
+  lead: License notices for FFmpeg, the fonts and the libraries dongsi uses. The same text is in THIRD_PARTY_NOTICES.md in the portable folder.
+  fullText: Full third-party notices
+  loadFailed: Could not load the third-party notices.
 
 displayName:
   chars: Only Korean, English letters, numbers, spaces, hyphens (-) and underscores (_) are allowed.
@@ -17,20 +487,28 @@ nameSetup:
   submit: Continue
 
 settings:
+  title: Settings
+  addressCopied: Address copied
+  copyFailed: Could not copy
+  nameSaved: Nickname saved
+  profile: Profile
+  nameLabel: Nickname
+  nameHint: "Others see this name in the broadcast list. 2–9 characters: Korean, English letters, numbers, spaces, hyphens (-) and underscores (_)"
+  previewCaption: This is how others see you
+  thisApp: This app
   language: Language
-
-server:
-  missing: Server not found.
-  missingDetail: It may have been removed from the list.
-
-source:
-  monitorNamed: Display {index} ({name})
-  monitorIndex: Display {index}
-  testPattern: Test pattern
-
-watch:
-  mediaFailed: The media connection failed.
-  mediaFailedDetail: Check whether your firewall blocks UDP.
+  installId: Install ID
+  installIdDesc: Identifies the app on this PC. It is included in broadcast invite codes to tell which broadcaster a password belongs to.
+  version: Version
+  report: Report a problem
+  reportDesc: If the app misbehaves, you can tell the developer and include diagnostics. Everything to be sent is shown before sending.
+  license: License
+  licenseDesc: dongsi is released under the MIT License. The full text is in the LICENSE file in the repository.
+  ffmpegLead: This program uses FFmpeg, distributed under the LGPL 2.1 or later.
+  ffmpegSource: The FFmpeg source bundle is attached to the release at the address below. You can replace the FFmpeg DLLs in the app folder with another compatible build.
+  notices: Third-party notices
+  noticesDesc: License notices for FFmpeg and its libraries, the fonts, and the UI and Rust libraries.
+  view: View
 
 backend:
   serverNotFound: Server not found
@@ -84,7 +562,7 @@ backend:
   reportSaveFailed: "Could not save the diagnostics file: {cause}"
   reportFileMissing: Could not find the saved diagnostics file.
   reportOpenFolder: Could not open the folder.
-  publishStopped: Publishing stopped
+  publishStopped: Stopped sending
   publishError: "Connection error: {error}"
   publishDead: Connection lost
   badRequest: Bad request

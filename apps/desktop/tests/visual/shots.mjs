@@ -1,7 +1,7 @@
 // 화면 비교 하네스 실행기: Rust 앱 없이 build/를 브라우저(설치된 Edge)에서 띄워 시나리오마다 화면을 찍는다.
 //
 //   npm run build
-//   npm run shots -- --out <출력 폴더> [--design <비교할 PNG 폴더>] [--only b-home,b-live] [--url http://127.0.0.1:8150] [--headed]
+//   npm run shots -- --out <출력 폴더> [--design <비교할 PNG 폴더>] [--only b-home,b-live] [--lang en] [--url http://127.0.0.1:8150] [--headed]
 //
 // 자세한 설명은 tests/visual/README.md.
 import fs from "node:fs";
@@ -10,6 +10,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
 import { buildFixtures } from "./fixtures.mjs";
+import { createTranslator } from "./lang.mjs";
 import { createScenarios } from "./scenarios.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -20,7 +21,7 @@ const ACTION_TIMEOUT = 5000;
 
 // ---------- 인자 ----------
 function parseArgs(argv) {
-  const args = { out: path.join(HERE, "out"), design: null, only: null, url: null, headed: false };
+  const args = { out: path.join(HERE, "out"), design: null, only: null, url: null, headed: false, lang: "ko" };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const next = () => {
@@ -33,8 +34,12 @@ function parseArgs(argv) {
     else if (a === "--only") args.only = next().split(",").map((x) => x.trim()).filter(Boolean);
     else if (a === "--url") args.url = next().replace(/#.*$/, "");
     else if (a === "--headed") args.headed = true;
+    else if (a === "--lang") {
+      args.lang = next();
+      if (args.lang !== "ko" && args.lang !== "en") throw new Error("--lang은 ko 또는 en");
+    }
     else if (a === "--help" || a === "-h") {
-      console.log("사용법: npm run shots -- [--out 폴더] [--design 비교할 PNG 폴더] [--only 이름,이름] [--url 주소] [--headed]");
+      console.log("사용법: npm run shots -- [--out 폴더] [--design 비교할 PNG 폴더] [--only 이름,이름] [--lang ko|en] [--url 주소] [--headed]");
       process.exit(0);
     } else throw new Error("알 수 없는 인자: " + a);
   }
@@ -92,23 +97,35 @@ function startStaticServer(root) {
 // ---------- 대상 → Playwright locator ----------
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/** `--lang en`이면 시나리오의 한국어 이름을 영어로 바꾸는 번역기(lang.mjs), 한국어면 null */
+let translator = null;
+const nameOf = (text, exact) => (translator && text !== undefined ? translator.pattern(text, exact) : text);
+const sourceOf = (source) => (translator ? translator.quoted(source) : source);
+
 function locate(page, t) {
   if (t.or) return t.or.map((x) => locate(page, x)).reduce((a, b) => a.or(b)).first();
-  if (t.role) return page.getByRole(t.role, { name: t.name, exact: t.exact }).first();
-  if (t.label) return page.getByLabel(t.label, { exact: t.exact }).first();
-  if (t.text) return page.getByText(t.text, { exact: t.exact }).first();
-  if (t.css) return page.locator(t.css).first();
+  if (t.role) return page.getByRole(t.role, { name: nameOf(t.name, t.exact), exact: t.exact }).first();
+  if (t.label) return page.getByLabel(nameOf(t.label, t.exact), { exact: t.exact }).first();
+  if (t.text) return page.getByText(nameOf(t.text, t.exact), { exact: t.exact }).first();
+  if (t.css) return page.locator(sourceOf(t.css)).first();
   if (t.card) return page.locator('[data-server-id="' + t.card + '"]').first();
   if (t.cardButton) {
     const card = page.locator('[data-server-id="' + t.cardButton + '"]').first();
     // ⋯ 메뉴 단추("'이름' 서버 메뉴")에도 서버 이름이 들어 있으니 뺀다.
-    const re = new RegExp("^(?!.*서버 메뉴).*" + escapeRe(t.name));
+    const menu = menuLabel(t.name);
+    const re = new RegExp("^(?!.*" + escapeRe(menu) + ").*" + escapeRe(t.name));
     return card.getByRole("button", { name: re }).or(card.getByRole("link", { name: re })).first();
   }
-  if (t.cardMenu) return page.getByRole("button", { name: "'" + t.cardMenu + "' 서버 메뉴", exact: true }).first();
-  if (t.menuitem) return page.getByRole("menuitem", { name: t.menuitem }).first();
+  if (t.cardMenu) return page.getByRole("button", { name: menuLabel(t.cardMenu), exact: true }).first();
+  if (t.menuitem) return page.getByRole("menuitem", { name: nameOf(t.menuitem) }).first();
   if (t.tile) return page.getByRole("link", { name: t.tile }).first();
   throw new Error("알 수 없는 대상: " + JSON.stringify(t));
+}
+
+/** 서버 탭 ⋯ 단추의 접근 이름 */
+function menuLabel(server) {
+  const ko = "'" + server + "' 서버 메뉴";
+  return translator ? translator.candidates(ko)[0] : ko;
 }
 
 const describeTarget = (t) => JSON.stringify(t);
@@ -122,7 +139,7 @@ async function runStep(page, step) {
   if (step.wait !== undefined) return page.waitForTimeout(step.wait);
   if (step.emit) return page.evaluate(([e, p]) => window.__mockEmit(e, p), step.emit);
   if (step.hash) return page.evaluate((h) => (location.hash = h), step.hash);
-  if (step.eval) return page.evaluate(step.eval);
+  if (step.eval) return page.evaluate(sourceOf(step.eval));
   throw new Error("알 수 없는 동작: " + JSON.stringify(step));
 }
 
@@ -145,7 +162,7 @@ async function runScenario(browser, baseUrl, sc, fx, outDir) {
   const context = await browser.newContext({
     viewport: sc.viewport,
     deviceScaleFactor: 1,
-    locale: "ko-KR",
+    locale: translator ? "en-US" : "ko-KR",
     colorScheme: "dark",
   });
   const page = await context.newPage();
@@ -321,12 +338,20 @@ function printTable(results) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const fx = buildFixtures();
+  if (args.lang === "en") {
+    translator = createTranslator();
+    // 저장해 둔 화면 언어를 영어로 둔다(createScenarios가 이 값을 베껴 가기 전에).
+    fx.settings.language = "en";
+    fx.newSettings.language = "en";
+  }
   let scenarios = createScenarios(fx);
   if (args.only) {
     const unknown = args.only.filter((n) => !scenarios.some((s) => s.name === n));
     if (unknown.length) throw new Error("없는 시나리오: " + unknown.join(", ") + " (가능: " + scenarios.map((s) => s.name).join(", ") + ")");
     scenarios = scenarios.filter((s) => args.only.includes(s.name));
   }
+  // 한국어 화면에서 시작해야 하는 시나리오(언어 스위치를 누르는 것)는 영어로 찍지 않는다.
+  if (args.lang === "en") scenarios = scenarios.filter((s) => !s.koOnly);
   fs.mkdirSync(args.out, { recursive: true });
 
   let server = null;

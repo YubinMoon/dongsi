@@ -20,6 +20,7 @@ npm run shots -- --out <출력 폴더> [--design <기준 PNG 폴더>]
 | `--out <폴더>` | 결과 폴더. 기본 `tests/visual/out`(git 제외). |
 | `--design <폴더>` | 비교할 기준 PNG 폴더(`<시나리오 이름>.png`, 예: 고치기 전에 찍은 `out`). 없으면 `compare.html`에 앱 화면만 나온다. |
 | `--only a,b` | 이 이름의 시나리오만 돌린다. |
+| `--lang en` | 같은 시나리오를 영어 화면으로 찍는다(기본 `ko`). 저장한 언어를 영어로 두고, 시나리오의 한국어 대상 이름은 문구 사전으로 영어를 찾는다(`lang.mjs`). 한국어에서 시작해야 하는 시나리오(`koOnly`)는 뺀다. |
 | `--url <주소>` | build/를 직접 서빙하지 않고 이 주소(예: 떠 있는 vite dev 서버)를 쓴다. |
 | `--headed` | 브라우저 창을 보이게 한다(디버깅). |
 
@@ -48,6 +49,7 @@ npm run shots -- --out <출력 폴더> [--design <기준 PNG 폴더>]
 | `scenarios.mjs` | 시나리오(화면 상태 하나당 하나. 이름 `b-xxx`는 예전 B 디자인 시안의 화면 이름에서 왔다). |
 | `fixtures.mjs` | 고정 데이터. 예전 시안에 있던 이름·주소·숫자, Rust DTO(`src/lib/types.ts`) 모양. |
 | `mock-ipc.js` | 브라우저에 `addInitScript`로 넣는 가짜 Tauri IPC. |
+| `lang.mjs` | `--lang en`의 대상 이름 번역(문구 사전의 ko → en). |
 
 ## 하네스 계약(화면이 지켜야 하는 이름)
 
