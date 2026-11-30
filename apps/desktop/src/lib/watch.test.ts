@@ -16,7 +16,6 @@ import {
   isPopoutHash,
   isTypingTarget,
   KEYFRAME_RETRY_MS,
-  MEDIA_FAILED_MESSAGE,
   muteButtonLabel,
   passwordLabel,
   passwordSubtitle,
@@ -34,7 +33,7 @@ import {
 } from "./watch";
 import type { WatchStats } from "./watchStats";
 import { WatchStatsTracker } from "./watchStatsWindow";
-import { VIEWER_LATENCY_HINT } from "./viewerLatency";
+import { viewerLatencyHint } from "./viewerLatency";
 
 function stats(over: Partial<WatchStats> = {}): WatchStats {
   return {
@@ -242,7 +241,10 @@ describe("classifyStartError", () => {
 describe("상태 전이", () => {
   it("연결 상태 → 화면 상태", () => {
     expect(statusFromConnectionState("connected")).toEqual({ status: "connected" });
-    expect(statusFromConnectionState("failed")).toEqual({ status: "error", message: MEDIA_FAILED_MESSAGE });
+    expect(statusFromConnectionState("failed")).toEqual({
+      status: "error",
+      message: "미디어 연결에 실패했습니다. 방화벽에서 UDP가 막혀 있는지 확인해 주세요.",
+    });
     expect(statusFromConnectionState("connecting")).toBeNull();
     expect(statusFromConnectionState("disconnected")).toBeNull();
     expect(statusFromConnectionState("closed")).toBeNull();
@@ -461,10 +463,10 @@ describe("compactStatRows · detailedStatSections · sparklineGeometry", () => {
     expect(detailed).toMatchObject({
       value: "43 ms",
       sub: "RTT/2 1.5 · 버퍼 38 · 디코딩 3.1",
-      title: VIEWER_LATENCY_HINT,
+      title: viewerLatencyHint(),
     });
     expect(detailed?.tone).toBeUndefined();
-    expect(compactStatRows(stats(), opts).find((r) => r.key === "latency")?.title).toBe(VIEWER_LATENCY_HINT);
+    expect(compactStatRows(stats(), opts).find((r) => r.key === "latency")?.title).toBe(viewerLatencyHint());
 
     const missing = stats({ decodeMsPerFrame: null });
     expect(detailedStatSections(missing, opts)[1].rows.find((r) => r.key === "latency")).toMatchObject({

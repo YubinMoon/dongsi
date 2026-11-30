@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { viewersLabel } from "$lib/watch";
   import Icon from "../Icon.svelte";
 
@@ -38,9 +39,9 @@
 <div class="bars w-overlay" class:w-hidden={hidden}>
   <div class="w-panel left">
     {#if popout}
-      <button bind:this={leaveControl} type="button" class="w-btn danger" onclick={onclose}><Icon name="x" size={17} /><span>창 닫기</span></button>
+      <button bind:this={leaveControl} type="button" class="w-btn danger" onclick={onclose}><Icon name="x" size={17} /><span>{t("watch.closeWindow")}</span></button>
     {:else}
-      <a bind:this={leaveControl} class="w-btn danger" href={backHref}><Icon name="exit" size={17} /><span>나가기</span></a>
+      <a bind:this={leaveControl} class="w-btn danger" href={backHref}><Icon name="exit" size={17} /><span>{t("watch.leave")}</span></a>
     {/if}
     <span class="sep" aria-hidden="true"></span>
     <div class="who">

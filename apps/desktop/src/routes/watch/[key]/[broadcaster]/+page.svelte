@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { onDestroy, onMount } from "svelte";
   import { page } from "$app/state";
   import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -143,7 +144,7 @@
   });
   const compactRows = $derived(stats ? compactStatRows(stats, statOpts) : []);
   const detailSections = $derived(stats ? detailedStatSections(stats, statOpts) : []);
-  const name = $derived(info?.broadcasterName ?? "방송");
+  const name = $derived(info?.broadcasterName ?? t("watch.defaultName"));
 
   /** 서버의 방송 정보를 읽는다. 방송 중이면 true. */
   async function loadInfo(): Promise<boolean> {
@@ -563,9 +564,9 @@
     if (text === null) return;
     try {
       await navigator.clipboard.writeText(text);
-      toast("진단 통계를 복사했습니다");
+      toast(t("watch.statsCopied"));
     } catch {
-      toast("통계를 복사하지 못했습니다", "error");
+      toast(t("watch.statsCopyFailed"), "error");
     }
   }
 
@@ -763,7 +764,7 @@
   onfocusout={onFocusOut}
   role="presentation"
 >
-  <video bind:this={video} class:shown={status === "connected"} autoplay playsinline aria-label="방송 영상"></video>
+  <video bind:this={video} class:shown={status === "connected"} autoplay playsinline aria-label={t("watch.video")}></video>
 
   {#if status !== "connected"}
     <StageBackdrop {hue} dim={status === "ended" || status === "error" || status === "own"}>

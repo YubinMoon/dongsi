@@ -331,6 +331,111 @@ stats:
   discordExcluding: Discord 소리 빼는 중
   discordNotRunning: Discord가 실행 중이 아님(켜지면 자동으로 뺌)
 
+# 시청 화면(routes/watch/[key]/[broadcaster]/+page.svelte, watch.ts, watch/StatusScreen·PasswordForm·WatchTopBar·WatchControls.svelte)
+watch:
+  # 방송자 이름을 모를 때
+  defaultName: 방송
+  video: 방송 영상
+  viewers: 시청자 {count}명
+  connecting: 연결하는 중…
+  connectFailed: 서버에 연결하지 못했습니다.
+  mediaFailed: 미디어 연결에 실패했습니다. 방화벽에서 UDP가 막혀 있는지 확인해 주세요.
+  ended: 방송이 끝났습니다.
+  # who: 방송자 이름(없으면 아래 broadcasterFallback)
+  endedDescription: "{who:이/가} 다시 방송을 시작하면 자동으로 다시 연결합니다."
+  broadcasterFallback: 방송자
+  ownTitle: 내 방송은 이 PC에서 시청할 수 없습니다.
+  ownDetail: 방송 소리가 이 PC에서 다시 재생되면 그 소리가 방송에 또 들어가 에코가 겹칩니다. 송출 중인 화면은 방송 화면에서 미리 볼 수 있습니다.
+  closeWindow: 창 닫기
+  backToList: 목록으로
+  toBroadcast: 방송 화면으로
+  retry: 다시 시도
+  leave: 나가기
+  passwordTitle: 비밀번호가 걸린 방송
+  passwordLabel: "'{name}' 방송의 비밀번호"
+  passwordRequired: 비밀번호를 입력해 주세요
+  checking: 확인 중
+  confirm: 확인
+  rememberPassword: 이 서버에서 비밀번호 기억하기
+  unmute: 소리 켜기
+  unmuteKey: 소리 켜기 (M)
+  muteKey: 음소거 (M)
+  volume: 음량
+  stats: 통계
+  popout: 새 창으로 보기
+  fullscreen: 전체 화면
+  statsCopied: 진단 통계를 복사했습니다
+  statsCopyFailed: 통계를 복사하지 못했습니다
+
+# 시청 통계(watch/WatchStatsPanel.svelte, watch.ts의 compactStatRows·detailedStatSections, watchStatsWindow.ts의 상태 판정, viewerLatency.ts)
+watchStats:
+  measuring: 측정 중
+  summary: 요약
+  detailed: 상세
+  copyDiagnostics: 진단 통계 복사
+  copyDiagnosticsTitle: AI 진단용 텍스트 복사
+  report: 문제 알리기
+  close: 통계 닫기
+  loading: 통계를 불러오는 중…
+  sectionVideo: 영상
+  sectionNetwork: 네트워크 · 지연
+  sectionAudio: 소리
+  sectionDev: 개발용
+  resolution: 해상도
+  codec: 코덱
+  bitrate: 비트레이트
+  bitrateTrend: 비디오 비트레이트 추이
+  rttTrend: RTT 추이
+  latency: 시청 쪽 지연
+  latencyHint: 서버에서 화면에 나오기까지. 방송자 쪽 캡처·인코딩과 서버까지의 전송은 빠진다.
+  latencySub: "RTT/2 {rtt} · 버퍼 {buffer} · 디코딩 {decode}"
+  buffer: 버퍼
+  bufferValue: "{video}/{audio} · 목표 {target} ms"
+  recent10s: 최근 10초
+  # 아래 짧은 조각은 " · "로 이어 보인다.
+  lossShort: 손실 {value}
+  freezeShort: 멈춤 {count}
+  concealShort: 은닉 {ms}ms
+  recentValue: 최근 {value}
+  frames: 프레임
+  framesValue: 버림 {dropped} · 멈춤 {freezes}회 {duration}
+  decode: 디코딩
+  decodeValue: "{ms} ms/프레임 · 키 {keys}"
+  avOffset: A/V 차이
+  jitterBuffer: 지터 버퍼
+  bufferTarget: 버퍼 목표
+  expanding: 확장 중
+  loss: 손실
+  lossValue: 영상 {video} · 소리 {audio}
+  recovery: 복구
+  recoveryValue: "NACK {nack} · 재전송 {rtx} · PLI {pli}"
+  audioStall: 소리 끊김
+  concealCount: 은닉 {count}회
+  discarded: 버림 {count}
+  seconds: "{s}초"
+  route: 연결 경로
+  netJitter: 망 지터
+  netJitterValue: 영상 {video} / 소리 {audio} ms
+  assembly: 조립
+  perFrame: "{ms} ms/프레임"
+  pauses: 일시정지
+  pausesValue: "{count}회 {duration}"
+  audioSpeed: 소리 속도
+  audioSpeedValue: 늘림 {inserted} · 줄임 {removed}
+  framesReceived: 수신 프레임
+  audioCodec: 오디오 코덱
+  targetDelay: 목표 지연
+  streams: 스트림
+  # 통계 머리의 상태 배지(watchStatsWindow.ts evaluateHealth). AI 진단 복사 글에도 들어간다.
+  healthFreeze: 화면 멈춤
+  healthAudioGap: 소리 끊김
+  healthLoss: 패킷 손실
+  healthBuffer: 버퍼 확장 중
+  healthDecode: 디코딩 부담
+  healthRecovery: 패킷 복구 중
+  healthAv: A/V 어긋남
+  healthOk: 정상
+
 # 사용자 이름 입력란의 오류(DisplayNameField.svelte, displayName.ts). 이름 입력 화면과 설정이 함께 쓴다.
 displayName:
   chars: 한글·영어·숫자·공백·하이픈(-)·언더바(_)만 쓸 수 있습니다.

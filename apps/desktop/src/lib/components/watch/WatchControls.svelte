@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { muteButtonLabel, volumeIconName, type MuteState } from "$lib/watch";
   import Icon from "../Icon.svelte";
 
@@ -44,7 +45,7 @@
 {#if mute.needsUnmute}
   <!-- 자동 재생 정책으로 소리가 막힌 채 재생 중일 때 -->
   <button type="button" class="unmute" onclick={ontogglemute}>
-    <Icon name="volume-x" size={17} />소리 켜기
+    <Icon name="volume-x" size={17} />{t("watch.unmute")}
   </button>
 {/if}
 
@@ -60,7 +61,7 @@
     <Icon name={volumeIconName(mute)} size={19} />
   </button>
   <label class="volume">
-    <span class="sr-only">음량</span>
+    <span class="sr-only">{t("watch.volume")}</span>
     <input
       type="range"
       min="0"
@@ -75,20 +76,20 @@
   <button
     type="button"
     class="w-btn icon"
-    aria-label="통계"
-    title="통계"
+    aria-label={t("watch.stats")}
+    title={t("watch.stats")}
     aria-pressed={showStats}
     onclick={ontogglestats}
   >
     <Icon name="stats" size={18} />
   </button>
   {#if !popout}
-    <button type="button" class="w-btn icon" aria-label="새 창으로 보기" title="새 창으로 보기" onclick={onpopout}>
+    <button type="button" class="w-btn icon" aria-label={t("watch.popout")} title={t("watch.popout")} onclick={onpopout}>
       <Icon name="external" size={18} />
     </button>
   {/if}
   <button type="button" class="w-btn" aria-keyshortcuts="F" onclick={onfullscreen}>
-    <Icon name="fullscreen" size={17} /><span>전체 화면</span><kbd class="w-kbd" aria-hidden="true">F</kbd>
+    <Icon name="fullscreen" size={17} /><span>{t("watch.fullscreen")}</span><kbd class="w-kbd" aria-hidden="true">F</kbd>
   </button>
 </div>
 

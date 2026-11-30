@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import type { StatRow, StatSection } from "$lib/watch";
   import type { WatchHealth } from "$lib/watchStatsWindow";
   import Icon from "../Icon.svelte";
@@ -61,10 +62,10 @@
 {/snippet}
 
 <!-- 통계 패널: 오른쪽 위 막대 아래. 기본은 요약 모드, 헤더 단추로 상세 전환·AI 진단 복사·닫기. -->
-<section class="w-panel stats" class:detailed aria-label="통계">
+<section class="w-panel stats" class:detailed aria-label={t("watch.stats")}>
   <header class="head">
     {#if loading || !health}
-      <span class="badge"><span class="dot muted-dot" aria-hidden="true"></span>측정 중</span>
+      <span class="badge"><span class="dot muted-dot" aria-hidden="true"></span>{t("watchStats.measuring")}</span>
     {:else}
       <span class="badge {health.tone}" data-health={health.tone}>
         <span class="dot {health.tone}-dot" aria-hidden="true"></span>{health.label}
@@ -77,13 +78,13 @@
         aria-expanded={detailed}
         onclick={ontogglemode}
       >
-        {detailed ? "요약" : "상세"}
+        {detailed ? t("watchStats.summary") : t("watchStats.detailed")}
       </button>
       <button
         type="button"
         class="action-btn icon"
-        aria-label="진단 통계 복사"
-        title="AI 진단용 텍스트 복사"
+        aria-label={t("watchStats.copyDiagnostics")}
+        title={t("watchStats.copyDiagnosticsTitle")}
         disabled={loading}
         onclick={oncopy}
       >
@@ -93,8 +94,8 @@
         <button
           type="button"
           class="action-btn icon"
-          aria-label="문제 알리기"
-          title="문제 알리기"
+          aria-label={t("watchStats.report")}
+          title={t("watchStats.report")}
           onclick={onreport}
         >
           <Icon name="flag" size={14} />
@@ -103,8 +104,8 @@
       <button
         type="button"
         class="action-btn icon"
-        aria-label="통계 닫기"
-        title="통계 닫기"
+        aria-label={t("watchStats.close")}
+        title={t("watchStats.close")}
         onclick={onclose}
       >
         <Icon name="x" size={14} />
@@ -113,7 +114,7 @@
   </header>
 
   {#if loading}
-    <p class="loading">통계를 불러오는 중…</p>
+    <p class="loading">{t("watchStats.loading")}</p>
   {:else if !detailed}
     <div class="body">
       {@render rowList(compactRows)}

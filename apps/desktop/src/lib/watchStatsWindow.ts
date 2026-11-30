@@ -3,6 +3,7 @@
 
 import { PLAYOUT_BUFFER_DEFAULTS } from "./playoutBuffer";
 import { AUDIO_GAP_MS } from "./watchLog";
+import { t } from "./i18n/index.svelte";
 import { viewerLatencyMs } from "./viewerLatency";
 import type { WatchStats } from "./watchStats";
 
@@ -144,31 +145,31 @@ export function evaluateHealth(input: {
 
   // ----- 문제(err): 체감 끊김 또는 미복구 손실 -----
   if (r.freezes > 0 || r.keyframeRequests > 0) {
-    errLabel ??= "화면 멈춤";
+    errLabel ??= t("watchStats.healthFreeze");
     reasons.push(
       `video_freeze(count=${r.freezes},dur_ms=${Math.round(r.freezeMs)},kf_req=${r.keyframeRequests})`,
     );
   }
   if (r.audioConcealMs >= AUDIO_GAP_MS) {
-    errLabel ??= "소리 끊김";
+    errLabel ??= t("watchStats.healthAudioGap");
     reasons.push(`audio_gap(conceal_ms=${Math.round(r.audioConcealMs)})`);
   }
   const unrecovered = r.videoUnrecoveredLost ?? r.videoPacketsLost ?? 0;
   if (r.videoLossRatePct !== null && r.videoLossRatePct >= 2 && unrecovered > 0) {
-    errLabel ??= "패킷 손실";
+    errLabel ??= t("watchStats.healthLoss");
     reasons.push(`video_loss(${r.videoLossRatePct.toFixed(1)}%,unrecovered_est=${unrecovered})`);
   }
 
   // ----- 주의(warn): 자동 완충·복구 중·디코딩 부담·동기 이상 -----
   if (bufferMs > BUFFER_BASE_MS) {
-    warnLabel ??= "버퍼 확장 중";
+    warnLabel ??= t("watchStats.healthBuffer");
     reasons.push(`buffer_expanded(${Math.round(bufferMs)}ms>${BUFFER_BASE_MS}ms)`);
   }
   const fpsBudgetBase = input.targetFps && input.targetFps > 0 ? input.targetFps : s.fps;
   if (s.decodeMsPerFrame !== null && fpsBudgetBase !== null && fpsBudgetBase > 0) {
     const budgetMs = 1000 / fpsBudgetBase;
     if (s.decodeMsPerFrame > budgetMs * 0.75) {
-      warnLabel ??= "디코딩 부담";
+      warnLabel ??= t("watchStats.healthDecode");
       reasons.push(`decode_load(${s.decodeMsPerFrame.toFixed(1)}ms/${budgetMs.toFixed(1)}ms)`);
     }
   }
@@ -176,17 +177,17 @@ export function evaluateHealth(input: {
     ((r.videoPacketsLost ?? 0) > 0 && (r.retransmittedPackets ?? 0) > 0) ||
     (r.videoLossRatePct !== null && r.videoLossRatePct >= 0.5)
   ) {
-    warnLabel ??= "패킷 복구 중";
+    warnLabel ??= t("watchStats.healthRecovery");
     reasons.push(`packet_recovery(lost=${r.videoPacketsLost ?? 0},rtx=${r.retransmittedPackets ?? 0})`);
   }
   if (s.avOffsetMs !== null && Math.abs(s.avOffsetMs) >= 60) {
-    warnLabel ??= "A/V 어긋남";
+    warnLabel ??= t("watchStats.healthAv");
     reasons.push(`av_offset(${Math.round(s.avOffsetMs)}ms)`);
   }
 
   if (errLabel) return { tone: "err", label: errLabel, reasons };
   if (warnLabel) return { tone: "warn", label: warnLabel, reasons };
-  return { tone: "ok", label: "정상", reasons: [] };
+  return { tone: "ok", label: t("watchStats.healthOk"), reasons: [] };
 }
 
 export class WatchStatsTracker {

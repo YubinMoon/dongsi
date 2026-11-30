@@ -244,6 +244,101 @@ export type MessageKey =
   | "stats.keyframeRequests"
   | "stats.discordExcluding"
   | "stats.discordNotRunning"
+  | "watch.defaultName"
+  | "watch.video"
+  | "watch.viewers"
+  | "watch.connecting"
+  | "watch.connectFailed"
+  | "watch.mediaFailed"
+  | "watch.ended"
+  | "watch.endedDescription"
+  | "watch.broadcasterFallback"
+  | "watch.ownTitle"
+  | "watch.ownDetail"
+  | "watch.closeWindow"
+  | "watch.backToList"
+  | "watch.toBroadcast"
+  | "watch.retry"
+  | "watch.leave"
+  | "watch.passwordTitle"
+  | "watch.passwordLabel"
+  | "watch.passwordRequired"
+  | "watch.checking"
+  | "watch.confirm"
+  | "watch.rememberPassword"
+  | "watch.unmute"
+  | "watch.unmuteKey"
+  | "watch.muteKey"
+  | "watch.volume"
+  | "watch.stats"
+  | "watch.popout"
+  | "watch.fullscreen"
+  | "watch.statsCopied"
+  | "watch.statsCopyFailed"
+  | "watchStats.measuring"
+  | "watchStats.summary"
+  | "watchStats.detailed"
+  | "watchStats.copyDiagnostics"
+  | "watchStats.copyDiagnosticsTitle"
+  | "watchStats.report"
+  | "watchStats.close"
+  | "watchStats.loading"
+  | "watchStats.sectionVideo"
+  | "watchStats.sectionNetwork"
+  | "watchStats.sectionAudio"
+  | "watchStats.sectionDev"
+  | "watchStats.resolution"
+  | "watchStats.codec"
+  | "watchStats.bitrate"
+  | "watchStats.bitrateTrend"
+  | "watchStats.rttTrend"
+  | "watchStats.latency"
+  | "watchStats.latencyHint"
+  | "watchStats.latencySub"
+  | "watchStats.buffer"
+  | "watchStats.bufferValue"
+  | "watchStats.recent10s"
+  | "watchStats.lossShort"
+  | "watchStats.freezeShort"
+  | "watchStats.concealShort"
+  | "watchStats.recentValue"
+  | "watchStats.frames"
+  | "watchStats.framesValue"
+  | "watchStats.decode"
+  | "watchStats.decodeValue"
+  | "watchStats.avOffset"
+  | "watchStats.jitterBuffer"
+  | "watchStats.bufferTarget"
+  | "watchStats.expanding"
+  | "watchStats.loss"
+  | "watchStats.lossValue"
+  | "watchStats.recovery"
+  | "watchStats.recoveryValue"
+  | "watchStats.audioStall"
+  | "watchStats.concealCount"
+  | "watchStats.discarded"
+  | "watchStats.seconds"
+  | "watchStats.route"
+  | "watchStats.netJitter"
+  | "watchStats.netJitterValue"
+  | "watchStats.assembly"
+  | "watchStats.perFrame"
+  | "watchStats.pauses"
+  | "watchStats.pausesValue"
+  | "watchStats.audioSpeed"
+  | "watchStats.audioSpeedValue"
+  | "watchStats.framesReceived"
+  | "watchStats.audioCodec"
+  | "watchStats.targetDelay"
+  | "watchStats.streams"
+  | "watchStats.healthFreeze"
+  | "watchStats.healthAudioGap"
+  | "watchStats.healthLoss"
+  | "watchStats.healthBuffer"
+  | "watchStats.healthDecode"
+  | "watchStats.healthRecovery"
+  | "watchStats.healthAv"
+  | "watchStats.healthOk"
   | "displayName.chars"
   | "displayName.length"
   | "nameSetup.title"
@@ -296,6 +391,26 @@ export interface MessageParams {
   "stats.encodingValue": { encode: string | number; convert: string | number; };
   "stats.targetLimited": { target: string | number; };
   "stats.withRed": { kbps: string | number; };
+  "watch.viewers": { count: string | number; };
+  "watch.endedDescription": { who: string | number; };
+  "watch.passwordLabel": { name: string | number; };
+  "watchStats.latencySub": { rtt: string | number; buffer: string | number; decode: string | number; };
+  "watchStats.bufferValue": { video: string | number; audio: string | number; target: string | number; };
+  "watchStats.lossShort": { value: string | number; };
+  "watchStats.freezeShort": { count: string | number; };
+  "watchStats.concealShort": { ms: string | number; };
+  "watchStats.recentValue": { value: string | number; };
+  "watchStats.framesValue": { dropped: string | number; freezes: string | number; duration: string | number; };
+  "watchStats.decodeValue": { ms: string | number; keys: string | number; };
+  "watchStats.lossValue": { video: string | number; audio: string | number; };
+  "watchStats.recoveryValue": { nack: string | number; rtx: string | number; pli: string | number; };
+  "watchStats.concealCount": { count: string | number; };
+  "watchStats.discarded": { count: string | number; };
+  "watchStats.seconds": { s: string | number; };
+  "watchStats.netJitterValue": { video: string | number; audio: string | number; };
+  "watchStats.perFrame": { ms: string | number; };
+  "watchStats.pausesValue": { count: string | number; duration: string | number; };
+  "watchStats.audioSpeedValue": { inserted: string | number; removed: string | number; };
 }
 
 export const ko: Readonly<Record<MessageKey, string>> = {
@@ -540,6 +655,101 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "stats.keyframeRequests": "키프레임 요청",
   "stats.discordExcluding": "Discord 소리 빼는 중",
   "stats.discordNotRunning": "Discord가 실행 중이 아님(켜지면 자동으로 뺌)",
+  "watch.defaultName": "방송",
+  "watch.video": "방송 영상",
+  "watch.viewers": "시청자 {count}명",
+  "watch.connecting": "연결하는 중…",
+  "watch.connectFailed": "서버에 연결하지 못했습니다.",
+  "watch.mediaFailed": "미디어 연결에 실패했습니다. 방화벽에서 UDP가 막혀 있는지 확인해 주세요.",
+  "watch.ended": "방송이 끝났습니다.",
+  "watch.endedDescription": "{who:이/가} 다시 방송을 시작하면 자동으로 다시 연결합니다.",
+  "watch.broadcasterFallback": "방송자",
+  "watch.ownTitle": "내 방송은 이 PC에서 시청할 수 없습니다.",
+  "watch.ownDetail": "방송 소리가 이 PC에서 다시 재생되면 그 소리가 방송에 또 들어가 에코가 겹칩니다. 송출 중인 화면은 방송 화면에서 미리 볼 수 있습니다.",
+  "watch.closeWindow": "창 닫기",
+  "watch.backToList": "목록으로",
+  "watch.toBroadcast": "방송 화면으로",
+  "watch.retry": "다시 시도",
+  "watch.leave": "나가기",
+  "watch.passwordTitle": "비밀번호가 걸린 방송",
+  "watch.passwordLabel": "'{name}' 방송의 비밀번호",
+  "watch.passwordRequired": "비밀번호를 입력해 주세요",
+  "watch.checking": "확인 중",
+  "watch.confirm": "확인",
+  "watch.rememberPassword": "이 서버에서 비밀번호 기억하기",
+  "watch.unmute": "소리 켜기",
+  "watch.unmuteKey": "소리 켜기 (M)",
+  "watch.muteKey": "음소거 (M)",
+  "watch.volume": "음량",
+  "watch.stats": "통계",
+  "watch.popout": "새 창으로 보기",
+  "watch.fullscreen": "전체 화면",
+  "watch.statsCopied": "진단 통계를 복사했습니다",
+  "watch.statsCopyFailed": "통계를 복사하지 못했습니다",
+  "watchStats.measuring": "측정 중",
+  "watchStats.summary": "요약",
+  "watchStats.detailed": "상세",
+  "watchStats.copyDiagnostics": "진단 통계 복사",
+  "watchStats.copyDiagnosticsTitle": "AI 진단용 텍스트 복사",
+  "watchStats.report": "문제 알리기",
+  "watchStats.close": "통계 닫기",
+  "watchStats.loading": "통계를 불러오는 중…",
+  "watchStats.sectionVideo": "영상",
+  "watchStats.sectionNetwork": "네트워크 · 지연",
+  "watchStats.sectionAudio": "소리",
+  "watchStats.sectionDev": "개발용",
+  "watchStats.resolution": "해상도",
+  "watchStats.codec": "코덱",
+  "watchStats.bitrate": "비트레이트",
+  "watchStats.bitrateTrend": "비디오 비트레이트 추이",
+  "watchStats.rttTrend": "RTT 추이",
+  "watchStats.latency": "시청 쪽 지연",
+  "watchStats.latencyHint": "서버에서 화면에 나오기까지. 방송자 쪽 캡처·인코딩과 서버까지의 전송은 빠진다.",
+  "watchStats.latencySub": "RTT/2 {rtt} · 버퍼 {buffer} · 디코딩 {decode}",
+  "watchStats.buffer": "버퍼",
+  "watchStats.bufferValue": "{video}/{audio} · 목표 {target} ms",
+  "watchStats.recent10s": "최근 10초",
+  "watchStats.lossShort": "손실 {value}",
+  "watchStats.freezeShort": "멈춤 {count}",
+  "watchStats.concealShort": "은닉 {ms}ms",
+  "watchStats.recentValue": "최근 {value}",
+  "watchStats.frames": "프레임",
+  "watchStats.framesValue": "버림 {dropped} · 멈춤 {freezes}회 {duration}",
+  "watchStats.decode": "디코딩",
+  "watchStats.decodeValue": "{ms} ms/프레임 · 키 {keys}",
+  "watchStats.avOffset": "A/V 차이",
+  "watchStats.jitterBuffer": "지터 버퍼",
+  "watchStats.bufferTarget": "버퍼 목표",
+  "watchStats.expanding": "확장 중",
+  "watchStats.loss": "손실",
+  "watchStats.lossValue": "영상 {video} · 소리 {audio}",
+  "watchStats.recovery": "복구",
+  "watchStats.recoveryValue": "NACK {nack} · 재전송 {rtx} · PLI {pli}",
+  "watchStats.audioStall": "소리 끊김",
+  "watchStats.concealCount": "은닉 {count}회",
+  "watchStats.discarded": "버림 {count}",
+  "watchStats.seconds": "{s}초",
+  "watchStats.route": "연결 경로",
+  "watchStats.netJitter": "망 지터",
+  "watchStats.netJitterValue": "영상 {video} / 소리 {audio} ms",
+  "watchStats.assembly": "조립",
+  "watchStats.perFrame": "{ms} ms/프레임",
+  "watchStats.pauses": "일시정지",
+  "watchStats.pausesValue": "{count}회 {duration}",
+  "watchStats.audioSpeed": "소리 속도",
+  "watchStats.audioSpeedValue": "늘림 {inserted} · 줄임 {removed}",
+  "watchStats.framesReceived": "수신 프레임",
+  "watchStats.audioCodec": "오디오 코덱",
+  "watchStats.targetDelay": "목표 지연",
+  "watchStats.streams": "스트림",
+  "watchStats.healthFreeze": "화면 멈춤",
+  "watchStats.healthAudioGap": "소리 끊김",
+  "watchStats.healthLoss": "패킷 손실",
+  "watchStats.healthBuffer": "버퍼 확장 중",
+  "watchStats.healthDecode": "디코딩 부담",
+  "watchStats.healthRecovery": "패킷 복구 중",
+  "watchStats.healthAv": "A/V 어긋남",
+  "watchStats.healthOk": "정상",
   "displayName.chars": "한글·영어·숫자·공백·하이픈(-)·언더바(_)만 쓸 수 있습니다.",
   "displayName.length": "이름은 2자 이상 9자 이하로 적어야 합니다.",
   "nameSetup.title": "닉네임을 정해주세요",

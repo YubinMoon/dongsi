@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { initial } from "$lib/format";
   import { hueFor, tileVars } from "$lib/hue";
-  import { passwordLabel, PASSWORD_REQUIRED_MESSAGE } from "$lib/watch";
+  import { passwordLabel } from "$lib/watch";
   import Icon from "../Icon.svelte";
 
   let {
@@ -41,7 +42,7 @@
     event.preventDefault();
     if (busy) return;
     if (!password) {
-      localError = PASSWORD_REQUIRED_MESSAGE;
+      localError = t("watch.passwordRequired");
       input?.focus();
       return;
     }
@@ -57,7 +58,7 @@
       <span class="lock"><Icon name="lock" size={12} /></span>
     </span>
     <div class="titles">
-      <h2>비밀번호가 걸린 방송</h2>
+      <h2>{t("watch.passwordTitle")}</h2>
       <span class="sub">{subtitle}</span>
     </div>
   </div>
@@ -77,7 +78,7 @@
         oninput={() => (localError = null)}
       />
       <button type="submit" class="btn primary submit" disabled={busy} aria-busy={busy}>
-        {#if busy}<span class="spin" aria-hidden="true"></span><span class="sr-only">확인 중</span>{:else}확인{/if}
+        {#if busy}<span class="spin" aria-hidden="true"></span><span class="sr-only">{t("watch.checking")}</span>{:else}{t("watch.confirm")}{/if}
       </button>
     </div>
     {#if shownError}<p id="{uid}-err" class="err" role="alert">{shownError}</p>{/if}
@@ -85,7 +86,7 @@
 
   <label class="check">
     <input type="checkbox" bind:checked={remember} />
-    이 서버에서 비밀번호 기억하기
+    {t("watch.rememberPassword")}
   </label>
 </form>
 

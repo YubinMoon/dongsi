@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { splitMessage } from "$lib/errors";
   import type { ReportContext } from "$lib/types";
-  import { ENDED_MESSAGE, endedDescription, OWN_BROADCAST_DETAIL, OWN_BROADCAST_TITLE } from "$lib/watch";
+  import { endedDescription } from "$lib/watch";
   import Icon from "../Icon.svelte";
   import ReportButton from "../ReportButton.svelte";
   import Spinner from "../Spinner.svelte";
@@ -43,18 +44,18 @@
 {#if kind === "connecting"}
   <div class="inner" role="status">
     <Spinner size={36} />
-    <p class="title">연결하는 중…</p>
+    <p class="title">{t("watch.connecting")}</p>
   </div>
 {:else if kind === "ended"}
   <div class="inner">
     <span class="icon" aria-hidden="true"><Icon name="square" size={22} /></span>
-    <p class="title">{ENDED_MESSAGE}</p>
+    <p class="title">{t("watch.ended")}</p>
     <p class="desc">{endedDescription(name)}</p>
     <div class="actions">
       {#if popout}
-        <button type="button" class="btn primary" onclick={onclose}>창 닫기</button>
+        <button type="button" class="btn primary" onclick={onclose}>{t("watch.closeWindow")}</button>
       {:else}
-        <a class="btn primary" href={backHref}>목록으로</a>
+        <a class="btn primary" href={backHref}>{t("watch.backToList")}</a>
       {/if}
     </div>
   </div>
@@ -62,13 +63,13 @@
   <!-- 내 방송(D-065): 이 PC에서 재생하면 에코가 쌓이므로 시청하지 않는다. 다시 시도는 두지 않는다. -->
   <div class="inner" role="status">
     <span class="icon" aria-hidden="true"><Icon name="broadcast" size={22} /></span>
-    <p class="title">{OWN_BROADCAST_TITLE}</p>
-    <p class="desc">{OWN_BROADCAST_DETAIL}</p>
+    <p class="title">{t("watch.ownTitle")}</p>
+    <p class="desc">{t("watch.ownDetail")}</p>
     <div class="actions">
       {#if popout}
-        <button type="button" class="btn primary" onclick={onclose}>창 닫기</button>
+        <button type="button" class="btn primary" onclick={onclose}>{t("watch.closeWindow")}</button>
       {:else}
-        <a class="btn primary" href="#/broadcast">방송 화면으로</a>
+        <a class="btn primary" href="#/broadcast">{t("watch.toBroadcast")}</a>
       {/if}
     </div>
   </div>
@@ -81,7 +82,7 @@
     <div class="actions">
       {#if appUpdate}<UpdateAction />{/if}
       <button type="button" class="btn" class:primary={!appUpdate} onclick={onretry}>
-        <Icon name="refresh" size={15} />다시 시도
+        <Icon name="refresh" size={15} />{t("watch.retry")}
       </button>
     </div>
     {#if report}<ReportButton context={report} small ghost />{/if}

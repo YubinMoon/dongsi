@@ -2,12 +2,12 @@ import { protocolMismatch, stripOsError, versionMismatchCopy } from "./errors";
 import type { AttemptState } from "./tabs";
 import { fmtMbps } from "./bitrate";
 import { fmt, qualityLabel } from "./format";
-import { josa } from "./josa";
+import { t } from "./i18n/index.svelte";
 import { PLAYOUT_BUFFER_DEFAULTS } from "./playoutBuffer";
 import { AUDIO_GAP_MS } from "./watchLog";
 import type { WatchStats } from "./watchStats";
 import type { WatchStatsSnapshot } from "./watchStatsWindow";
-import { VIEWER_LATENCY_HINT, viewerLatencyMs } from "./viewerLatency";
+import { viewerLatencyHint, viewerLatencyMs } from "./viewerLatency";
 
 /**
  * 시청 화면의 상태. `connected`가 아니면 영상 자리에 상태 화면이 보인다.
@@ -17,15 +17,6 @@ import { VIEWER_LATENCY_HINT, viewerLatencyMs } from "./viewerLatency";
  */
 export type WatchStatus = "connecting" | "connected" | "password" | "ended" | "error" | "own";
 
-export const MEDIA_FAILED_MESSAGE =
-  "미디어 연결에 실패했습니다. 방화벽에서 UDP가 막혀 있는지 확인해 주세요.";
-export const ENDED_MESSAGE = "방송이 끝났습니다.";
-export const PASSWORD_REQUIRED_MESSAGE = "비밀번호를 입력해 주세요";
-/** 내 방송을 열었을 때(D-065). 이 PC에서 방송 소리를 다시 틀면 오디오 루프백이 그 소리를 또 담아 에코가 쌓인다. */
-export const OWN_BROADCAST_TITLE = "내 방송은 이 PC에서 시청할 수 없습니다.";
-export const OWN_BROADCAST_DETAIL =
-  "방송 소리가 이 PC에서 다시 재생되면 그 소리가 방송에 또 들어가 에코가 겹칩니다. 송출 중인 화면은 방송 화면에서 미리 볼 수 있습니다.";
-const CONNECT_FAILED_MESSAGE = "서버에 연결하지 못했습니다.";
 
 // ---------- 이동 ----------
 
@@ -50,7 +41,7 @@ export function isPopoutWindow(): boolean {
 
 /** 위쪽 막대 오른쪽 시청자 수(눈 아이콘 + 숫자)의 이름(aria-label·title) */
 export function viewersLabel(count: number): string {
-  return `시청자 ${count}명`;
+  return t("watch.viewers", { count });
 }
 
 /** 비밀번호 폼 카드의 보조 줄: "도윤 · 1440p · 30fps". 방송 정보가 없으면 이름만. */
@@ -61,19 +52,19 @@ export function passwordSubtitle(name: string, info: { height: number; fps: numb
 
 /** 끝남 화면의 설명. 조사는 이름의 받침에 맞춘다. */
 export function endedDescription(name: string): string {
-  const who = name.trim() || "방송자";
-  return `${who}${josa(who, "이/가")} 다시 방송을 시작하면 자동으로 다시 연결합니다.`;
+  const who = name.trim() || t("watch.broadcasterFallback");
+  return t("watch.endedDescription", { who });
 }
 
 /** 비밀번호 입력란의 label */
 export function passwordLabel(name: string): string {
-  return `'${name}' 방송의 비밀번호`;
+  return t("watch.passwordLabel", { name });
 }
 
 /** 서버 연결 실패 카드(`conn.card[key]`)에서 보여 줄 문장 */
 export function cardFailureMessage(card: { kind: string; message?: string } | undefined): string {
   if (card && card.kind !== "connecting" && card.message) return stripOsError(card.message);
-  return CONNECT_FAILED_MESSAGE;
+  return t("watch.connectFailed");
 }
 
 /** 서버 연결 실패 카드(`conn.card[key]`)에서 보여 줄 문장과 선택적 `Tip` */
@@ -126,7 +117,7 @@ export function classifyStartError(
     case "wrongPassword":
       return { status: "password", message: err.message, passwordError: err.message };
     case "notFound":
-      return { status: "ended", message: ENDED_MESSAGE, passwordError: null };
+      return { status: "ended", message: t("watch.ended"), passwordError: null };
     case "ownBroadcast":
       return { status: "own", message: err.message, passwordError: null };
     case "protocolMismatch": {
@@ -149,7 +140,7 @@ export function statusFromConnectionState(
   state: string,
 ): { status: "connected" } | { status: "error"; message: string } | null {
   if (state === "connected") return { status: "connected" };
-  if (state === "failed") return { status: "error", message: MEDIA_FAILED_MESSAGE };
+  if (state === "failed") return { status: "error", message: t("watch.mediaFailed") };
   return null;
 }
 
@@ -209,7 +200,7 @@ export function volumeIconName(state: MuteState): "volume" | "volume-x" {
 
 /** 음량 단추의 aria-label */
 export function muteButtonLabel(state: MuteState): string {
-  return effectiveMuted(state) ? "소리 켜기 (M)" : "음소거 (M)";
+  return effectiveMuted(state) ? t("watch.unmuteKey") : t("watch.muteKey");
 }
 
 // ---------- 멈춤 감지 ----------
@@ -409,7 +400,7 @@ export function sparklineGeometry(
 
 /** 초 단위(소수 1자리) 표시. 값은 ms. */
 function fmtSec(ms: number | null): string {
-  return `${fmt(ms === null ? null : ms / 1000, 1)}초`;
+  return t("watchStats.seconds", { s: fmt(ms === null ? null : ms / 1000, 1) });
 }
 
 /** 부호가 있는 ms 표시: 12 → "+12 ms", -8 → "-8 ms", 0 → "0 ms". */
@@ -467,15 +458,19 @@ export function compactStatRows(stats: WatchStats, opts: StatViewOptions): StatR
 
   const bufferText =
     opts.bufferMs != null
-      ? `${fmt(stats.videoJitterMs)}/${fmt(stats.audioJitterMs)} · 목표 ${fmt(opts.bufferMs)} ms`
+      ? t("watchStats.bufferValue", {
+          video: fmt(stats.videoJitterMs),
+          audio: fmt(stats.audioJitterMs),
+          target: fmt(opts.bufferMs),
+        })
       : `${fmt(stats.videoJitterMs)} / ${fmt(stats.audioJitterMs)} ms`;
 
-  let qualityText = "손실 – · 멈춤 0";
+  let qualityText = [t("watchStats.lossShort", { value: "–" }), t("watchStats.freezeShort", { count: 0 })].join(" · ");
   let qualityTone: StatTone | undefined;
   if (r) {
     const lossStr = r.videoLossRatePct === null ? "–" : `${fmt(r.videoLossRatePct, 1)}%`;
-    const parts = [`손실 ${lossStr}`, `멈춤 ${r.freezes}`];
-    if (r.audioConcealMs > 0) parts.push(`은닉 ${fmt(r.audioConcealMs)}ms`);
+    const parts = [t("watchStats.lossShort", { value: lossStr }), t("watchStats.freezeShort", { count: r.freezes })];
+    if (r.audioConcealMs > 0) parts.push(t("watchStats.concealShort", { ms: fmt(r.audioConcealMs) }));
     qualityText = parts.join(" · ");
     if (r.freezes > 0 || r.keyframeRequests > 0 || r.audioConcealMs >= AUDIO_GAP_MS || lossTone(opts) === "err") {
       qualityTone = "err";
@@ -489,31 +484,31 @@ export function compactStatRows(stats: WatchStats, opts: StatViewOptions): StatR
   return [
     {
       key: "resolution",
-      label: "해상도",
+      label: t("watchStats.resolution"),
       value: `${stats.width}×${stats.height} · ${fmt(stats.fps)}fps`,
     },
     {
       key: "bitrate",
-      label: "비트레이트",
+      label: t("watchStats.bitrate"),
       value: `${fmtMbps(stats.videoKbps)}${red ? " · RED" : ""}`,
       spark: opts.snapshot?.history.videoMbps,
-      sparkLabel: "비디오 비트레이트 추이",
+      sparkLabel: t("watchStats.bitrateTrend"),
     },
     {
       key: "latency",
-      label: "시청 쪽 지연",
+      label: t("watchStats.latency"),
       value: `${fmt(viewerLatencyMs(stats))} ms · RTT ${fmt(stats.rttMs)} ms`,
-      title: VIEWER_LATENCY_HINT,
+      title: viewerLatencyHint(),
     },
     {
       key: "jitterBuffer",
-      label: "버퍼",
+      label: t("watchStats.buffer"),
       value: bufferText,
       tone: expanded ? "warn" : undefined,
     },
     {
       key: "recentQuality",
-      label: "최근 10초",
+      label: t("watchStats.recent10s"),
       value: qualityText,
       tone: qualityTone,
     },
@@ -533,112 +528,134 @@ export function detailedStatSections(stats: WatchStats, opts: StatViewOptions): 
 
   const videoSection: StatSection = {
     id: "video",
-    title: "영상",
+    title: t("watchStats.sectionVideo"),
     rows: [
       {
         key: "resolution",
-        label: "해상도",
+        label: t("watchStats.resolution"),
         value: `${stats.width}×${stats.height} · ${fmt(stats.fps)}fps`,
       },
       {
         key: "codec",
-        label: "코덱",
+        label: t("watchStats.codec"),
         value: `${stats.codec ?? "–"}${stats.decoder ? ` (${stats.decoder})` : ""}`,
       },
       {
         key: "bitrate",
-        label: "비트레이트",
+        label: t("watchStats.bitrate"),
         value: fmtMbps(stats.videoKbps),
         spark: opts.snapshot?.history.videoMbps,
-        sparkLabel: "비디오 비트레이트 추이",
+        sparkLabel: t("watchStats.bitrateTrend"),
       },
       {
         key: "frames",
-        label: "프레임",
-        value: `버림 ${fmt(stats.framesDropped)} · 멈춤 ${fmt(stats.freezeCount)}회 ${fmtSec(stats.totalFreezesDurationMs)}`,
+        label: t("watchStats.frames"),
+        value: t("watchStats.framesValue", {
+          dropped: fmt(stats.framesDropped),
+          freezes: fmt(stats.freezeCount),
+          duration: fmtSec(stats.totalFreezesDurationMs),
+        }),
         tone: frameTone(opts),
       },
       {
         key: "decode",
-        label: "디코딩",
-        value: `${fmt(stats.decodeMsPerFrame, 1)} ms/프레임 · 키 ${fmt(stats.keyFramesDecoded)}`,
+        label: t("watchStats.decode"),
+        value: t("watchStats.decodeValue", { ms: fmt(stats.decodeMsPerFrame, 1), keys: fmt(stats.keyFramesDecoded) }),
         tone: decodeTone(stats, opts.targetFps),
       },
     ],
   };
 
-  const recentLossPrefix =
-    r && r.videoLossRatePct !== null ? `최근 ${fmt(r.videoLossRatePct, 1)}% · ` : "";
+  const recentLoss =
+    r && r.videoLossRatePct !== null ? t("watchStats.recentValue", { value: `${fmt(r.videoLossRatePct, 1)}%` }) : null;
 
   const networkSection: StatSection = {
     id: "network",
-    title: "네트워크 · 지연",
+    title: t("watchStats.sectionNetwork"),
     rows: [
       {
         key: "rtt",
         label: "RTT",
         value: `${fmt(stats.rttMs)} ms`,
         spark: opts.snapshot?.history.rttMs,
-        sparkLabel: "RTT 추이",
+        sparkLabel: t("watchStats.rttTrend"),
       },
       {
         key: "latency",
-        label: "시청 쪽 지연",
+        label: t("watchStats.latency"),
         value: `${fmt(viewerLatencyMs(stats))} ms`,
-        sub: `RTT/2 ${fmt(stats.rttMs === null ? null : stats.rttMs / 2, 1)} · 버퍼 ${fmt(stats.videoJitterMs)} · 디코딩 ${fmt(stats.decodeMsPerFrame, 1)}`,
-        title: VIEWER_LATENCY_HINT,
+        sub: t("watchStats.latencySub", {
+          rtt: fmt(stats.rttMs === null ? null : stats.rttMs / 2, 1),
+          buffer: fmt(stats.videoJitterMs),
+          decode: fmt(stats.decodeMsPerFrame, 1),
+        }),
+        title: viewerLatencyHint(),
       },
       {
         key: "avOffset",
-        label: "A/V 차이",
+        label: t("watchStats.avOffset"),
         value: fmtSignedMs(stats.avOffsetMs),
         tone: avTone,
       },
       {
         key: "jitterBuffer",
-        label: "지터 버퍼",
+        label: t("watchStats.jitterBuffer"),
         value: `${fmt(stats.videoJitterMs)} / ${fmt(stats.audioJitterMs)} ms`,
       },
       ...(opts.bufferMs != null
         ? [
             {
               key: "bufferTarget",
-              label: "버퍼 목표",
-              value: `${fmt(opts.bufferMs)} ms${expanded ? " · 확장 중" : ""}`,
+              label: t("watchStats.bufferTarget"),
+              value: `${fmt(opts.bufferMs)} ms${expanded ? ` · ${t("watchStats.expanding")}` : ""}`,
               tone: expanded ? ("warn" as const) : undefined,
             },
           ]
         : []),
       {
         key: "loss",
-        label: "손실",
-        value: `${recentLossPrefix}영상 ${fmt(stats.videoPacketsLost)} · 소리 ${fmt(stats.audioPacketsLost)}`,
+        label: t("watchStats.loss"),
+        value: [
+          recentLoss,
+          t("watchStats.lossValue", { video: fmt(stats.videoPacketsLost), audio: fmt(stats.audioPacketsLost) }),
+        ]
+          .filter(Boolean)
+          .join(" · "),
         tone: lossTone(opts),
       },
       {
         key: "recovery",
-        label: "복구",
-        value: `NACK ${fmt(stats.nackCount)} · 재전송 ${fmt(stats.retransmittedPacketsReceived)} · PLI ${fmt(stats.pliCount)}`,
+        label: t("watchStats.recovery"),
+        value: t("watchStats.recoveryValue", {
+          nack: fmt(stats.nackCount),
+          rtx: fmt(stats.retransmittedPacketsReceived),
+          pli: fmt(stats.pliCount),
+        }),
       },
     ],
   };
 
-  const recentConcealPrefix = r ? `최근 ${fmt(r.audioConcealMs)}ms · ` : "";
+  const recentConceal = r ? t("watchStats.recentValue", { value: `${fmt(r.audioConcealMs)}ms` }) : null;
+  const concealed = t("watchStats.concealCount", { count: fmt(stats.concealmentEvents) });
   const audioSection: StatSection = {
     id: "audio",
-    title: "소리",
+    title: t("watchStats.sectionAudio"),
     rows: [
       {
         key: "audioBitrate",
-        label: "비트레이트",
+        label: t("watchStats.bitrate"),
         value: `${fmt(stats.audioKbps)} kbps${red ? " · RED" : ""}`,
       },
       {
         key: "audioStall",
-        label: "소리 끊김",
-        value: red
-          ? `${recentConcealPrefix}은닉 ${fmt(stats.concealmentEvents)}회`
-          : `${recentConcealPrefix}은닉 ${fmt(stats.concealmentEvents)}회 · 버림 ${fmt(stats.audioPacketsDiscarded)}`,
+        label: t("watchStats.audioStall"),
+        value: [
+          recentConceal,
+          concealed,
+          red ? null : t("watchStats.discarded", { count: fmt(stats.audioPacketsDiscarded) }),
+        ]
+          .filter(Boolean)
+          .join(" · "),
         tone: audioStallTone(opts),
       },
     ],
@@ -649,22 +666,37 @@ export function detailedStatSections(stats: WatchStats, opts: StatViewOptions): 
   if (opts.dev) {
     const devRows: StatRow[] = [];
     if (stats.connectionRoute) {
-      devRows.push({ key: "route", label: "연결 경로", value: stats.connectionRoute });
+      devRows.push({ key: "route", label: t("watchStats.route"), value: stats.connectionRoute });
     }
     devRows.push(
-      { label: "망 지터", value: `영상 ${fmt(stats.videoNetJitterMs, 1)} / 소리 ${fmt(stats.audioNetJitterMs, 1)} ms` },
-      { label: "조립", value: `${fmt(stats.assemblyMsPerFrame, 1)} ms/프레임` },
-      { label: "일시정지", value: `${fmt(stats.pauseCount)}회 ${fmtSec(stats.totalPausesDurationMs)}` },
       {
-        label: "소리 속도",
-        value: `늘림 ${fmt(stats.insertedSamplesForDeceleration)} · 줄임 ${fmt(stats.removedSamplesForAcceleration)}`,
+        label: t("watchStats.netJitter"),
+        value: t("watchStats.netJitterValue", {
+          video: fmt(stats.videoNetJitterMs, 1),
+          audio: fmt(stats.audioNetJitterMs, 1),
+        }),
       },
-      { label: "수신 프레임", value: fmt(stats.framesReceived) },
-      { label: "오디오 코덱", value: stats.audioCodec ?? "–" },
-      { label: "목표 지연", value: `${fmt(stats.videoTargetMs)} / ${fmt(stats.audioTargetMs)} ms` },
-      { label: "스트림", value: opts.streamIds.join(" ") || "–" },
+      { label: t("watchStats.assembly"), value: t("watchStats.perFrame", { ms: fmt(stats.assemblyMsPerFrame, 1) }) },
+      {
+        label: t("watchStats.pauses"),
+        value: t("watchStats.pausesValue", {
+          count: fmt(stats.pauseCount),
+          duration: fmtSec(stats.totalPausesDurationMs),
+        }),
+      },
+      {
+        label: t("watchStats.audioSpeed"),
+        value: t("watchStats.audioSpeedValue", {
+          inserted: fmt(stats.insertedSamplesForDeceleration),
+          removed: fmt(stats.removedSamplesForAcceleration),
+        }),
+      },
+      { label: t("watchStats.framesReceived"), value: fmt(stats.framesReceived) },
+      { label: t("watchStats.audioCodec"), value: stats.audioCodec ?? "–" },
+      { label: t("watchStats.targetDelay"), value: `${fmt(stats.videoTargetMs)} / ${fmt(stats.audioTargetMs)} ms` },
+      { label: t("watchStats.streams"), value: opts.streamIds.join(" ") || "–" },
     );
-    sections.push({ id: "dev", title: "개발용", rows: devRows });
+    sections.push({ id: "dev", title: t("watchStats.sectionDev"), rows: devRows });
   }
 
   return sections;
