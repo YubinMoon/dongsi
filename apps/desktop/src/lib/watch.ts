@@ -1,4 +1,4 @@
-import { protocolMismatch, stripOsError, versionMismatchCopy } from "./errors";
+import { errorCode, errorMessage, errorParts, protocolMismatch, versionMismatchCopy, type Sentence } from "./errors";
 import type { AttemptState } from "./tabs";
 import { fmtMbps } from "./bitrate";
 import { fmt, qualityLabel } from "./format";
@@ -61,22 +61,22 @@ export function passwordLabel(name: string): string {
   return t("watch.passwordLabel", { name });
 }
 
-/** 서버 연결 실패 카드(`conn.card[key]`)에서 보여 줄 문장 */
-export function cardFailureMessage(card: { kind: string; message?: string } | undefined): string {
-  if (card && card.kind !== "connecting" && card.message) return stripOsError(card.message);
-  return t("watch.connectFailed");
+/** 서버 연결 실패 카드(`conn.card[key]`)에서 보여 줄 문장(제목·설명) */
+export function cardFailureMessage(card: AttemptState | undefined): Sentence {
+  if (card && card.kind !== "connecting") return errorParts(card.error);
+  return { title: t("watch.connectFailed"), detail: null };
 }
 
 /** 서버 연결 실패 카드(`conn.card[key]`)에서 보여 줄 문장과 선택적 `Tip` */
 export function cardFailure(card: AttemptState | undefined): {
-  message: string;
+  message: Sentence;
   tip: string | null;
   /** 앱을 업데이트해야 풀린다: 업데이트 단추를 둔다. */
   appUpdate?: boolean;
 } {
   if (card?.kind === "version") {
     const { message, tip, side } = versionMismatchCopy(card.detail);
-    return { message, tip, appUpdate: side === "app" };
+    return { message: { title: message, detail: null }, tip, appUpdate: side === "app" };
   }
   return { message: cardFailureMessage(card), tip: null };
 }
@@ -85,7 +85,8 @@ export function cardFailure(card: AttemptState | undefined): {
 
 export interface StartFailure {
   status: "password" | "ended" | "error" | "own";
-  message: string;
+  /** 상태 화면의 제목·설명 */
+  message: Sentence;
   /** 비밀번호 폼 입력란 아래 오류 줄. null이면 보이지 않는다. */
   passwordError: string | null;
   /** 오류 화면 아래에 붙이는 조언(`Tip`). */
@@ -96,51 +97,49 @@ export interface StartFailure {
 
 /**
  * 시청 시작(`watch_broadcast`)이 실패했을 때 다음 상태와 문구를 정한다.
- * - passwordRequired: 폼으로. 직접 입력해 보낸 뒤(submitted)에만 오류 줄을 보인다(처음 들어올 때는 폼 자체가 안내다).
+ * - passwordRequired·passwordChanged(기억한 비밀번호가 바뀜): 폼으로. 직접 입력해 보낸 뒤(submitted)에만 오류 줄을 보인다
+ *   (처음 들어올 때는 폼 자체가 안내다).
  * - wrongPassword: 폼으로 돌아와 오류 줄을 보인다.
  * - notFound: 방송이 끝났다.
  * - ownBroadcast: 내 방송이다(D-065). 다시 시도 없이 안내만 한다.
  * - protocolMismatch: 버전 불일치 오류 문구와 `Tip`을 돌려준다.
  * - 그 밖: 오류 화면(폼에서 보낸 경우도 같다).
  */
-export function classifyStartError(
-  err: { code: string | null; message: string; detail?: unknown },
-  submitted: boolean,
-): StartFailure {
-  switch (err.code) {
+export function classifyStartError(err: unknown, submitted: boolean): StartFailure {
+  const message = errorParts(err);
+  switch (errorCode(err)) {
     case "passwordRequired":
-      return {
-        status: "password",
-        message: err.message,
-        passwordError: submitted ? err.message : null,
-      };
+    case "passwordChanged":
+      return { status: "password", message, passwordError: submitted ? errorMessage(err) : null };
     case "wrongPassword":
-      return { status: "password", message: err.message, passwordError: err.message };
+      return { status: "password", message, passwordError: errorMessage(err) };
     case "notFound":
-      return { status: "ended", message: t("watch.ended"), passwordError: null };
+      return { status: "ended", message: { title: t("watch.ended"), detail: null }, passwordError: null };
     case "ownBroadcast":
-      return { status: "own", message: err.message, passwordError: null };
+      return { status: "own", message, passwordError: null };
     case "protocolMismatch": {
       const copy = versionMismatchCopy(protocolMismatch(err));
       return {
         status: "error",
-        message: copy.message,
+        message: { title: copy.message, detail: null },
         passwordError: null,
         tip: copy.tip,
         appUpdate: copy.side === "app",
       };
     }
     default:
-      return { status: "error", message: stripOsError(err.message), passwordError: null };
+      return { status: "error", message, passwordError: null };
   }
 }
 
 /** RTCPeerConnection 연결 상태가 화면 상태를 바꾸는가. 바꾸지 않으면 null(`disconnected`는 무시한다). */
 export function statusFromConnectionState(
   state: string,
-): { status: "connected" } | { status: "error"; message: string } | null {
+): { status: "connected" } | { status: "error"; message: Sentence } | null {
   if (state === "connected") return { status: "connected" };
-  if (state === "failed") return { status: "error", message: t("watch.mediaFailed") };
+  if (state === "failed") {
+    return { status: "error", message: { title: t("watch.mediaFailed"), detail: t("watch.mediaFailedDetail") } };
+  }
   return null;
 }
 

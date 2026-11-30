@@ -21,6 +21,8 @@ import {
   PLACEHOLDER as COMPILE_PLACEHOLDER,
   flatten,
   placeholderNames,
+  render,
+  renderRust,
   validate,
 } from "./compile.js";
 import enSource from "./en.yml?raw";
@@ -28,6 +30,7 @@ import { PLACEHOLDER } from "./format";
 import { applyLanguage, detectLanguage, initLanguage, isLanguage, language, setLanguage, t } from "./index.svelte";
 import koSource from "./ko.yml?raw";
 import generated from "./messages.gen.ts?raw";
+import nativeGenerated from "../../../src-tauri/src/native_text.gen.rs?raw";
 import { parseYaml } from "./yaml.js";
 
 const lf = (text: string) => text.replace(/\r\n/g, "\n");
@@ -46,8 +49,9 @@ afterEach(() => {
 describe("문구 사전(ko.yml·en.yml)", () => {
   const result = compile(lf(koSource), lf(enSource));
 
-  it("검사를 통과하고 messages.gen.ts가 최신이다(아니면 npm run i18n)", () => {
+  it("검사를 통과하고 messages.gen.ts·native_text.gen.rs가 최신이다(아니면 npm run i18n)", () => {
     expect(lf(generated)).toBe(result.source);
+    expect(lf(nativeGenerated)).toBe(result.rust);
     // 빠진 en 키는 실패가 아니다(한국어 문구가 대신 보인다). 수만 출력에 남긴다.
     console.info("문구 " + result.ko.size + "개 중 en에 없는 키 " + result.missing.length + "개");
   });
@@ -97,6 +101,30 @@ describe("사전 검사(validate)", () => {
     expect(validate(dict({ "a.x": "{name:이/가}" }), dict({ "a.x": "{name:이/가}" })).errors).toEqual([
       "en a.x: 조사 표시는 ko에서만 쓴다",
     ]);
+  });
+
+  it("native 영역은 en이 꼭 있어야 하고 조사 표시를 쓰지 않는다", () => {
+    expect(validate(dict({ "native.title": "제목" }), new Map()).errors).toEqual([
+      "en native.title: native 문구는 en.yml에도 있어야 한다",
+    ]);
+    expect(validate(dict({ "native.who": "{name:이/가}" }), dict({ "native.who": "{name}" })).errors).toEqual([
+      "ko native.who: native 문구에는 조사 표시를 쓰지 않는다",
+    ]);
+    expect(validate(dict({ "native.a.b": "가" }), dict({ "native.a.b": "A" })).errors).toEqual([
+      "ko native.a.b: native 키는 영역 아래 한 단계 camelCase",
+    ]);
+  });
+
+  it("native 영역은 화면 사전에 넣지 않고 Rust 파일로 만든다", () => {
+    const ko = dict({ "a.x": "가", "native.windowTitle": 'dongsi "시청"', "native.viewers": "시청자 {count}명" });
+    const en = dict({ "a.x": "A", "native.windowTitle": 'dongsi "Watch"', "native.viewers": "Viewers: {count}" });
+    expect(render(ko, en)).not.toContain("native.");
+    const rust = renderRust(ko, en);
+    expect(rust).toContain("pub enum Key {\n    WindowTitle,\n    Viewers,\n}");
+    expect(rust).toContain("pub const ALL: [Key; 2] = [Key::WindowTitle, Key::Viewers];");
+    expect(rust).toContain('        Key::WindowTitle => "dongsi \\"시청\\"",');
+    expect(rust).toContain('        Key::Viewers => "Viewers: {count}",');
+    expect(rust).not.toContain("a.x");
   });
 
   it("en에 없는 키는 오류가 아니라 missing", () => {

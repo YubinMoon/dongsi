@@ -1,7 +1,7 @@
-import { closedReasonDetail, connectFailure, versionMismatchCopy } from "./errors";
+import { closedReasonDetail, connectFailure, errorParts, joinSentence, versionMismatchCopy } from "./errors";
 import { t } from "./i18n/index.svelte";
 import type { IconName } from "./components/icons";
-import type { FingerprintView, ProtocolMismatchDetail, ServerView } from "./types";
+import type { CmdError, FingerprintView, ProtocolMismatchDetail, ServerView } from "./types";
 
 /*
  * 위쪽 바의 서버 탭(D-073): 저장한 서버를 저장 순서대로 모두 탭으로 둔다.
@@ -10,25 +10,28 @@ import type { FingerprintView, ProtocolMismatchDetail, ServerView } from "./type
  * 모든 함수는 순수 함수이고 새 값을 돌려준다.
  */
 
-/** 연결 안 된 서버의 마지막 접속 시도 결과. 연결되면 지운다. */
+/**
+ * 연결 안 된 서버의 마지막 접속 시도 결과. 연결되면 지운다.
+ * `error`는 접속이 던진 오류 그대로다(보통 백엔드 `CmdError`). 문장은 보일 때 지금 언어로 만든다.
+ */
 export type AttemptState =
   /** 사용자가 직접(탭 메뉴·다시 연결) 시도하는 중 */
   | { kind: "connecting" }
   /** 사용자가 직접 시도했다가 실패했다(빨간 점, D-054). */
-  | { kind: "failed"; message: string }
+  | { kind: "failed"; error: unknown }
   /** 자동 연결(D-071)이 실패했다(회색 점). 뒤에서 다시 시도한다. */
-  | { kind: "offline"; message: string }
+  | { kind: "offline"; error: unknown }
   /** 인증서 지문이 저장한 것과 다르다(호박색, D-054). 사용자가 다시 연결할 때까지 자동으로 시도하지 않는다. */
   | {
       kind: "fingerprint";
-      message: string;
+      error: unknown;
       stored: FingerprintView | null;
       actual: FingerprintView | null;
     }
   /** 서버와 앱의 프로토콜 버전이 다르다(호박색). 60초 간격으로 느리게 다시 시도한다. */
   | {
       kind: "version";
-      message: string;
+      error: unknown;
       detail: ProtocolMismatchDetail | null;
     };
 
@@ -43,7 +46,7 @@ export interface ConnSnapshot {
   /** 사용자가 연결을 끊은 서버(이번 실행 동안 자동 연결하지 않음) */
   paused: Record<string, boolean | undefined>;
   /** 연결돼 있다가 끊긴 서버의 이유(`server-closed`) */
-  closedReason: Record<string, string | undefined>;
+  closedReason: Record<string, CmdError | undefined>;
 }
 
 /**
@@ -56,7 +59,10 @@ export type ServerStatus =
   | { kind: "connecting" }
   | {
       kind: "fingerprint";
+      /** 백엔드 문장 전체 */
       message: string;
+      /** 문장의 둘째 줄("서버를 다시 설치했다면 …"). 없으면 null. */
+      hint: string | null;
       /** 저장한 지문과 실제 지문을 둘 다 알 때만 있다(없으면 message만 보인다). */
       compare: { stored: FingerprintView; actual: FingerprintView } | null;
     }
@@ -89,21 +95,27 @@ export function serverStatus(key: string, s: ConnSnapshot): ServerStatus {
   if (attempt?.kind === "connecting") return { kind: "connecting" };
   if (attempt?.kind === "fingerprint") {
     const { stored, actual } = attempt;
-    return { kind: "fingerprint", message: attempt.message, compare: stored && actual ? { stored, actual } : null };
+    const parts = errorParts(attempt.error);
+    return {
+      kind: "fingerprint",
+      message: joinSentence(parts),
+      hint: parts.detail,
+      compare: stored && actual ? { stored, actual } : null,
+    };
   }
   if (attempt?.kind === "version") {
     const { message, tip, side } = versionMismatchCopy(attempt.detail);
     return { kind: "version", message, tip, side, detail: attempt.detail, retrying };
   }
   if (attempt?.kind === "failed") {
-    const { short, full } = connectFailure(attempt.message);
+    const { short, full } = connectFailure(attempt.error);
     return { kind: "failed", message: short, title: full, retrying };
   }
   // 보던 중에 끊긴 서버는 다시 연결될 때까지 "끊어졌습니다"를 보인다(뒤의 자동 재시도 실패는 조용히).
   const reason = s.closedReason[key];
   if (reason !== undefined) return { kind: "closed", reason: closedReasonDetail(reason), retrying };
   if (attempt?.kind === "offline") {
-    const { short, full } = connectFailure(attempt.message);
+    const { short, full } = connectFailure(attempt.error);
     return { kind: "offline", message: short, title: full, retrying };
   }
   if (retrying) return { kind: "connecting" };

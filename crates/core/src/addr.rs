@@ -43,13 +43,13 @@ pub struct ServerAddr {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum AddrError {
-    #[error("주소를 입력해 주세요")]
+    #[error("enter an address")]
     Empty,
-    #[error("http:// 같은 접두어는 빼고 주소만 입력해 주세요")]
+    #[error("enter the address without a scheme such as http://")]
     HasScheme,
-    #[error("포트가 올바르지 않습니다: {0} (1~65535)")]
+    #[error("invalid port: {0} (1-65535)")]
     InvalidPort(String),
-    #[error("주소 형식이 올바르지 않습니다: {0}")]
+    #[error("invalid address: {0}")]
     InvalidHost(String),
 }
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorMessage } from "$lib/errors";
   import { t } from "$lib/i18n/index.svelte";
   import ReportButton from "../ReportButton.svelte";
   import Panel from "./Panel.svelte";
@@ -23,13 +24,17 @@
     const rows: StatRow[] = [audioModeRow(status.audio)];
     const d = discordRow(status.audio, audio);
     if (d) rows.push(d);
-    if (audio.lastError) rows.push({ label: t("stats.error"), value: audio.lastError, tone: "warn" });
+    if (audio.lastError) rows.push({ label: t("stats.error"), value: errorMessage(audio.lastError), tone: "warn" });
     return rows;
   });
 
   /** 방송 중 "문제 알리기": 방송 상태는 백엔드가 직접 읽으므로 화면에 보이는 오류만 넘긴다. */
   function report(): ReportContext {
-    const errors = [status.videoError, audio?.lastError ? `소리: ${audio.lastError}` : null].filter(Boolean);
+    // 제보 진단 글("소리: …")은 개발자가 읽는 것이라 한국어 그대로 둔다(report.rs와 같다).
+    const errors = [
+      status.videoError ? errorMessage(status.videoError) : null,
+      audio?.lastError ? `소리: ${errorMessage(audio.lastError)}` : null,
+    ].filter(Boolean);
     return { situation: "broadcasting", errorMessage: errors.join(" / ") || null };
   }
 </script>
@@ -76,7 +81,7 @@
   </div>
 
   {#if status.videoError}
-    <p class="video-error" role="alert"><span class="sr-only">{t("stats.videoError")}</span>{status.videoError}</p>
+    <p class="video-error" role="alert"><span class="sr-only">{t("stats.videoError")}</span>{errorMessage(status.videoError)}</p>
   {/if}
 </Panel>
 

@@ -15,6 +15,7 @@ pub mod follow;
 pub mod hub;
 pub mod live;
 pub mod logfile;
+pub mod native;
 pub mod paths;
 pub mod report;
 mod sample;
@@ -129,6 +130,7 @@ pub fn run() {
                 );
             }
             let store = store::Store::open(&paths.data_dir)?;
+            native::set_language(store.state().language);
             app.manage(commands::AppState::new(store));
             app.manage(hub::Hub::new(Arc::new(hub::TauriHubHost::new(
                 app.handle().clone(),

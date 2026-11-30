@@ -15,7 +15,7 @@ use serde::Serialize;
 use tracing::warn;
 
 use crate::commands::{AppState, FingerprintView};
-use crate::error::{CmdError, CmdResult};
+use crate::error::{CmdError, CmdResult, server_error};
 use crate::hub::{Hub, ServerConn, Target, parse_broadcaster};
 
 /// 로컬 감지로 찾은 서버의 허브 키 접두사.
@@ -24,16 +24,13 @@ pub const LOCAL_KEY_PREFIX: &str = "local-";
 /// 서버 이름을 서버 목록에 쓸 때의 최대 글자 수(초대 코드 이름 한도).
 const MAX_SAVED_NAME_CHARS: usize = dongsi_core::invite::MAX_NAME_CHARS;
 
-/// 내 방송을 시청하려 할 때 돌려주는 문장(코드 `ownBroadcast`, D-065).
-pub const OWN_BROADCAST_MESSAGE: &str = "내 방송은 이 PC에서 시청할 수 없습니다. 방송 소리가 이 PC에서 다시 재생되면 그 소리가 방송에 또 들어가 에코가 겹칩니다.";
-
 /// 내 방송(같은 설치 ID)이면 `ownBroadcast` 오류를 돌려준다(D-065).
 ///
 /// 이 PC에서 내 방송을 소리와 함께 틀면 오디오 루프백(시스템 소리 − Discord)이 그 소리를 다시 담아
 /// 방송에 섞고, 그것이 또 재생되어 에코가 쌓인다. 그래서 방송자 본인의 시청은 시작하지 않는다.
 pub fn ensure_not_mine(state: &AppState, broadcaster: InstallId) -> CmdResult<()> {
     if broadcaster == state.identity().0 {
-        return Err(CmdError::with_code(OWN_BROADCAST_MESSAGE, "ownBroadcast"));
+        return Err(CmdError::own_broadcast());
     }
     Ok(())
 }
@@ -161,8 +158,8 @@ impl WatchSessions {
 /// 시청을 시작한다(`Watch` 요청). `password`가 없으면 기억한 비밀번호를 쓴다.
 ///
 /// - 내 방송이면 서버에 묻지 않고 `ownBroadcast`로 거부한다([`ensure_not_mine`]).
-/// - 비밀번호 오류는 `passwordRequired`·`wrongPassword`·`notFound` 코드로 바꾼다. 기억한 비밀번호가
-///   틀리면 지우고 "비밀번호가 바뀌었습니다. 다시 입력해 주세요."(`passwordRequired`)를 돌려준다.
+/// - 서버 오류는 코드 그대로(`passwordRequired`·`wrongPassword`·`notFound` 등) 돌려준다. 기억한 비밀번호가
+///   틀리면 지우고 `passwordChanged`("비밀번호가 바뀌었습니다. 다시 입력해 주세요.")를 돌려준다.
 /// - 비밀번호가 맞고 `remember`면 기억한다. 저장한 서버 키면 그 서버에, 로컬 감지 키(`local-…`)면
 ///   그 서버를 서버 목록에 저장하고 기억한다(이름=서버 이름, 주소=감지된 주소, 지문 고정).
 ///   같은 지문의 저장한 서버가 이미 있으면 새로 만들지 않고 그 서버에 기억한다(D-057).
@@ -177,7 +174,7 @@ pub async fn watch(
     offer: String,
 ) -> CmdResult<WatchResult> {
     if offer.len() > MAX_SDP_BYTES {
-        return Err(CmdError::new("SDP가 너무 깁니다"));
+        return Err(CmdError::sdp_too_long());
     }
     let broadcaster = parse_broadcaster(broadcaster_id)?;
     ensure_not_mine(state, broadcaster)?;
@@ -239,26 +236,26 @@ pub async fn watch(
                 servers_changed,
             })
         }
-        ServerMsg::Error { code, message, .. } => Err(match code {
-            ErrorCode::PasswordRequired => CmdError::with_code(message, "passwordRequired"),
-            ErrorCode::WrongPassword => {
-                if using_saved && let Some(id) = saved_id {
-                    // 방송자가 비밀번호를 바꿨다. 기억한 값을 지운다.
-                    let _ = state
-                        .lock()
-                        .update(|s| Ok(s.servers.forget_password(id, &broadcaster)?));
-                    CmdError::with_code(
-                        "비밀번호가 바뀌었습니다. 다시 입력해 주세요.",
-                        "passwordRequired",
-                    )
-                } else {
-                    CmdError::with_code(message, "wrongPassword")
-                }
+        ServerMsg::Error {
+            code: ErrorCode::WrongPassword,
+            ..
+        } if using_saved && saved_id.is_some() => {
+            // 방송자가 비밀번호를 바꿨다. 기억한 값을 지운다.
+            if let Some(id) = saved_id {
+                let _ = state
+                    .lock()
+                    .update(|s| Ok(s.servers.forget_password(id, &broadcaster)?));
             }
-            ErrorCode::NotFound => CmdError::with_code(message, "notFound"),
-            _ => CmdError::new(message),
-        }),
-        _ => Err(CmdError::new("서버 응답이 올바르지 않습니다")),
+            Err(CmdError::password_changed())
+        }
+        ServerMsg::Error {
+            code,
+            message,
+            server_version,
+            server_protocol,
+            ..
+        } => Err(server_error(code, message, server_version, server_protocol)),
+        _ => Err(CmdError::bad_response()),
     }
 }
 

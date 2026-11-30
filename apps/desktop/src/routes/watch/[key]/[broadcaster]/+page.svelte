@@ -4,7 +4,8 @@
   import { page } from "$app/state";
   import { listen, type UnlistenFn } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
-  import { api, errorCode, errorDetail, errorMessage } from "$lib/api";
+  import { api, errorCode, errorMessage } from "$lib/api";
+  import { errorParts, joinSentence, type Sentence } from "$lib/errors";
   import { hueFor } from "$lib/hue";
   import { conn, connect, dismissCard } from "$lib/stores/connections.svelte";
   import { serverById } from "$lib/stores/servers.svelte";
@@ -63,7 +64,9 @@
 
   let status = $state<WatchStatus>("connecting");
   /** 오류 화면의 문장 */
-  let message = $state("");
+  const NO_MESSAGE: Sentence = { title: "", detail: null };
+  /** 오류 화면의 제목·설명 */
+  let message = $state<Sentence>(NO_MESSAGE);
   /** 오류 화면 아래에 붙이는 조언(`Tip`) */
   let errorTip = $state<string | null>(null);
   /** 오류 화면에 업데이트 단추를 둔다(서버가 앱보다 새 버전) */
@@ -171,7 +174,7 @@
   /** 정보를 읽고 시청을 시작한다(처음 들어올 때, 다시 시도할 때). */
   async function begin() {
     status = "connecting";
-    message = "";
+    message = NO_MESSAGE;
     errorTip = null;
     errorAppUpdate = false;
     errorCodeText = null;
@@ -253,7 +256,7 @@
       passwordBusy = true;
     } else {
       status = "connecting";
-      message = "";
+      message = NO_MESSAGE;
       errorTip = null;
       errorAppUpdate = false;
       errorCodeText = null;
@@ -317,10 +320,7 @@
       if (peer !== pc) return;
       pc.close();
       peer = null;
-      const failure = classifyStartError(
-        { code: errorCode(e), message: errorMessage(e), detail: errorDetail(e) },
-        submitted,
-      );
+      const failure = classifyStartError(e, submitted);
       status = failure.status;
       message = failure.message;
       errorTip = failure.tip ?? null;
@@ -550,7 +550,7 @@
 
   /** 오류 화면의 "문제 알리기" 상황 */
   function errorReport(): ReportContext {
-    return { situation: "watchError", errorCode: errorCodeText, errorMessage: message, tip: errorTip };
+    return { situation: "watchError", errorCode: errorCodeText, errorMessage: joinSentence(message), tip: errorTip };
   }
 
   /** 통계 패널의 "문제 알리기": 지금 시청 통계를 상황 줄로 넘긴다. */
@@ -718,7 +718,7 @@
           stop();
           passwordBusy = false;
           status = "error";
-          message = e.payload.reason;
+          message = errorParts(e.payload.reason);
           errorTip = null;
           errorAppUpdate = false;
           errorCodeText = "serverClosed";

@@ -25,6 +25,7 @@ use dongsi_desktop_lib::viewing::{self, LocalServerView, WatchResult};
 use dongsi_net::discovery::{self, Via};
 use dongsi_net::ifaces::primary_lan_ip;
 use dongsi_net::publish::{Publisher, SR_INTERVAL};
+use dongsi_net::{NetError, UpnpStage};
 use str0m::change::SdpAnswer;
 use str0m::format::Codec;
 use str0m::media::{Direction, MediaKind};
@@ -298,7 +299,7 @@ impl PortMapping for FakeMapping {
         self.external
     }
 
-    fn renew(&self) -> BoxFuture<'_, Result<(), String>> {
+    fn renew(&self) -> BoxFuture<'_, Result<(), NetError>> {
         Box::pin(async { Ok(()) })
     }
 
@@ -314,10 +315,13 @@ impl PortMapper for FakeMapper {
         &self,
         lan_ip: Ipv4Addr,
         port: u16,
-    ) -> BoxFuture<'_, Result<Arc<dyn PortMapping>, String>> {
+    ) -> BoxFuture<'_, Result<Arc<dyn PortMapping>, NetError>> {
         self.calls.lock().unwrap().push((lan_ip, port));
         let result = match &self.router {
-            Router::Missing(msg) => Err(msg.clone()),
+            Router::Missing(msg) => Err(NetError::Upnp {
+                stage: UpnpStage::Discover,
+                detail: msg.clone(),
+            }),
             Router::Maps { ip, port: ext } => Ok(Arc::new(FakeMapping {
                 external: SocketAddr::new(*ip, ext.unwrap_or(port)),
                 removed: self.removed.clone(),

@@ -36,6 +36,8 @@ export function buildFixtures(nowMs = Date.now()) {
   // ---------- 설정 ----------
   const settings = {
     displayName: "지우",
+    // 기본 이름(`사용자-…`)인지는 백엔드가 알린다(store.rs `display_name_is_default`).
+    displayNameIsDefault: false,
     needsDisplayName: false,
     firstRunDone: true,
     installId: "a1b2c3d4e5f6g7h8i9j0kA",
@@ -43,7 +45,13 @@ export function buildFixtures(nowMs = Date.now()) {
     language: "ko",
   };
   /** 처음 실행(이름을 정하기 전): 기본 이름, 홈의 처음 실행 안내도 아직 끝나지 않았다 */
-  const newSettings = { ...settings, displayName: "사용자-a1b2", needsDisplayName: true, firstRunDone: false };
+  const newSettings = {
+    ...settings,
+    displayName: "사용자-a1b2",
+    displayNameIsDefault: true,
+    needsDisplayName: true,
+    firstRunDone: false,
+  };
 
   // ---------- 서버 목록(시안: 우리집 서버, 민수 PC, 회사 테일넷) ----------
   const fpHome = fingerprint("3A:9F:12:C4:7B:E0:55:D1");
@@ -237,11 +245,11 @@ export function buildFixtures(nowMs = Date.now()) {
 
   // ---------- 방송 시작(b-broadcast-setup) ----------
   const sources = [
-    { id: "monitor:65537", kind: "monitor", name: "화면 1 (DELL U2723QE)", width: 3840, height: 2160, primary: true, processName: null, discord: false, follow: null, refreshRate: 60 },
-    { id: "monitor:65541", kind: "monitor", name: "화면 2 (LG 24MP)", width: 1920, height: 1080, primary: false, processName: null, discord: false, follow: null, refreshRate: 75 },
-    { id: "window:526404", kind: "window", name: "ELDEN RING™", width: 2560, height: 1440, primary: false, processName: "eldenring.exe", discord: false, follow: null, refreshRate: 60 },
-    { id: "window:788120", kind: "window", name: "YouTube - Chrome", width: 1920, height: 1040, primary: false, processName: "chrome.exe", discord: false, follow: null, refreshRate: 60 },
-    { id: "window:330992", kind: "window", name: "dongsi — Visual Studio Code", width: 1720, height: 1000, primary: false, processName: "Code.exe", discord: false, follow: null, refreshRate: 75 },
+    { id: "monitor:65537", kind: "monitor", name: "Display 1 (DELL U2723QE)", width: 3840, height: 2160, primary: true, processName: null, discord: false, follow: null, refreshRate: 60, monitor: { index: 1, name: "DELL U2723QE" } },
+    { id: "monitor:65541", kind: "monitor", name: "Display 2 (LG 24MP)", width: 1920, height: 1080, primary: false, processName: null, discord: false, follow: null, refreshRate: 75, monitor: { index: 2, name: "LG 24MP" } },
+    { id: "window:526404", kind: "window", name: "ELDEN RING™", width: 2560, height: 1440, primary: false, processName: "eldenring.exe", discord: false, follow: null, refreshRate: 60, monitor: null },
+    { id: "window:788120", kind: "window", name: "YouTube - Chrome", width: 1920, height: 1040, primary: false, processName: "chrome.exe", discord: false, follow: null, refreshRate: 60, monitor: null },
+    { id: "window:330992", kind: "window", name: "dongsi — Visual Studio Code", width: 1720, height: 1000, primary: false, processName: "Code.exe", discord: false, follow: null, refreshRate: 75, monitor: null },
   ];
   /** 미리 보기: 단색 바탕 + 띠 하나(SVG). 실제는 JPEG data URL. 화면 2는 그림 없음, VS Code 창은 최소화. */
   const shot = (w, h, bg, band) =>
@@ -324,6 +332,8 @@ export function buildFixtures(nowMs = Date.now()) {
     serverName: "지우",
     sourceId: "window:526404",
     sourceName: "ELDEN RING™",
+    sourceKind: "window",
+    sourceMonitor: null,
     sourceWaiting: false,
     audio: "systemExceptDiscord",
     audioBoost: 100,

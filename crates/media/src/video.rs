@@ -330,7 +330,7 @@ struct Shared {
     encoder_kbps: AtomicU32,
     /// 대상이 닫혀 새 대상을 기다리는 중(`hold`).
     waiting: AtomicBool,
-    error: Mutex<Option<String>>,
+    error: Mutex<Option<MediaError>>,
     stats: Mutex<StatsState>,
     started: Instant,
     /// 송출 화면 미리 보기 칸(화면이 요청할 때만 워커가 채운다).
@@ -354,7 +354,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 impl Shared {
     fn set_error(&self, e: &MediaError) {
         tracing::error!("비디오 파이프라인 오류: {e}");
-        *lock(&self.error) = Some(e.to_string());
+        *lock(&self.error) = Some(e.clone());
     }
 
     fn stats(&self) -> VideoStats {
@@ -655,7 +655,7 @@ impl VideoPipeline {
     }
 
     /// 마지막 오류(예: 캡처 대상이 닫힘).
-    pub fn last_error(&self) -> Option<String> {
+    pub fn last_error(&self) -> Option<MediaError> {
         lock(&self.shared.error).clone()
     }
 

@@ -16,6 +16,7 @@ use crate::broadcast::Broadcaster;
 use crate::commands::AppState;
 use crate::error::{CmdError, CmdResult};
 use crate::hub::{Hub, parse_broadcaster};
+use crate::native;
 use crate::paths::{AppEnv, AppPaths};
 use crate::viewing::{
     self, BroadcastThumbnail, LocalServerView, ServerLive, WatchAnswer, WatchSessions,
@@ -167,11 +168,11 @@ pub async fn open_watch_window(
     // 메인 창과 같은 출처(개발: vite 서버, 배포: 앱 내장)에서 해시 경로만 바꾼다.
     let main = app
         .get_webview_window("main")
-        .ok_or_else(|| CmdError::new("메인 창이 없습니다"))?;
-    let mut url = main.url().map_err(|e| CmdError::new(e.to_string()))?;
+        .ok_or_else(CmdError::no_main_window)?;
+    let mut url = main.url()?;
     url.set_fragment(Some(&format!("/watch/{key}/{broadcaster_id}?popout=1")));
     let title = if title.trim().is_empty() {
-        "dongsi 시청".to_owned()
+        native::text(native::Key::WatchWindowTitle).to_owned()
     } else {
         format!("{} - dongsi", title.trim())
     };
@@ -187,6 +188,6 @@ pub async fn open_watch_window(
     }
     builder
         .build()
-        .map_err(|e| CmdError::new(format!("창을 열지 못했습니다: {e}")))?;
+        .map_err(|e| CmdError::window_open(e.into()))?;
     Ok(())
 }

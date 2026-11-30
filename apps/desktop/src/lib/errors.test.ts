@@ -1,26 +1,30 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   closedReasonDetail,
   connectFailure,
-  DEFAULT_CLOSED_REASON,
   errorCode,
   errorDetail,
   errorMessage,
+  errorParts,
   fingerprintMismatch,
+  joinSentence,
   protocolMismatch,
-  splitMessage,
-  stripOsError,
   versionMismatchCopy,
 } from "./errors";
+import { applyLanguage } from "./i18n/index.svelte";
+
+afterEach(() => applyLanguage("ko"));
 
 const fp = (n: string) => ({ short: n.slice(0, 4), full: n });
 
 describe("errorMessage / errorCode / errorDetail", () => {
-  it("CmdError 모양", () => {
-    const err = { message: "실패", code: "x", detail: { a: 1 } };
-    expect(errorMessage(err)).toBe("실패");
+  it("CmdError 모양: 모르는 코드면 백엔드 글", () => {
+    const err = { message: "failed", code: "x", detail: { a: 1 } };
+    expect(errorMessage(err)).toBe("failed");
     expect(errorCode(err)).toBe("x");
     expect(errorDetail(err)).toEqual({ a: 1 });
+    // 코드 없는 오류(OS·외부 라이브러리 글)도 그대로
+    expect(errorMessage({ message: "액세스가 거부되었습니다." })).toBe("액세스가 거부되었습니다.");
   });
 
   it("문자열·Error·null", () => {
@@ -145,123 +149,121 @@ describe("protocolMismatch · versionMismatchCopy", () => {
   });
 });
 
-describe("splitMessage", () => {
-  it("첫 문장과 나머지로 나눈다", () => {
-    expect(splitMessage("미디어 연결에 실패했습니다. 방화벽에서 UDP가 막혀 있는지 확인해 주세요.")).toEqual({
-      title: "미디어 연결에 실패했습니다.",
-      detail: "방화벽에서 UDP가 막혀 있는지 확인해 주세요.",
+describe("errorParts: 백엔드 코드 → 문장", () => {
+  it("코드로 문장을 고르고 detail 값을 넣는다(서버가 보낸 글은 쓰지 않는다)", () => {
+    expect(errorMessage({ message: "Server not found", code: "serverNotFound" })).toBe("서버를 찾을 수 없습니다");
+    expect(errorMessage({ message: "Wrong password", code: "wrongPassword" })).toBe("비밀번호가 맞지 않습니다");
+    expect(errorMessage({ message: "too long", code: "passwordTooLong", detail: { max: 128 } })).toBe(
+      "비밀번호가 너무 깁니다(최대 128자)",
+    );
+  });
+
+  it("영어를 고르면 영어 문장", () => {
+    applyLanguage("en");
+    expect(errorMessage({ message: "x", code: "serverNotFound" })).toBe("Server not found");
+    expect(errorMessage({ message: "x", code: "connectTimeout", detail: { addr: "1.2.3.4:7884" } })).toBe(
+      "Could not connect to 1.2.3.4:7884 (timed out)",
+    );
+  });
+
+  it("두 문장은 제목과 설명으로 나눠 오고, 한 줄로는 잇는다", () => {
+    const err = { message: "Too many attempts", code: "rateLimited" };
+    expect(errorParts(err)).toEqual({
+      title: "시도가 너무 많습니다.",
+      detail: "잠시 뒤에 다시 시도해 주세요",
+    });
+    expect(errorMessage(err)).toBe("시도가 너무 많습니다. 잠시 뒤에 다시 시도해 주세요");
+    expect(joinSentence({ title: "A.", detail: null })).toBe("A.");
+  });
+
+  it("감싼 오류(cause)도 문장으로 넣고, 지문은 짧은 표시로 넣는다", () => {
+    const cause = { message: "x", code: "passwordTooLong", detail: { max: 128 } };
+    expect(errorMessage({ message: "y", code: "inviteCreate", detail: { cause } })).toBe(
+      "초대 코드를 만들지 못했습니다: 비밀번호가 너무 깁니다(최대 128자)",
+    );
+    const fpErr = {
+      message: "m",
+      code: "fingerprintMismatch",
+      detail: { stored: fp("3A:9F:12:C4"), actual: fp("5C:21:00:11") },
+    };
+    expect(errorParts(fpErr)).toEqual({
+      title: "서버 인증서 지문이 저장된 것과 다릅니다(저장 3A:9…, 받은 값 5C:2…).",
+      detail: "서버를 다시 설치했다면 목록에서 삭제하고 새 초대 코드로 추가해 주세요.",
     });
   });
 
-  it("한 문장이면 detail은 null", () => {
-    expect(splitMessage("서버에 연결하지 못했습니다.")).toEqual({ title: "서버에 연결하지 못했습니다.", detail: null });
-    expect(splitMessage("마침표 없는 문장")).toEqual({ title: "마침표 없는 문장", detail: null });
+  it("버전 불일치는 versionMismatchCopy의 문장", () => {
+    const err = {
+      message: "x",
+      code: "protocolMismatch",
+      detail: { appVersion: "0.2.0", appProtocol: 6, serverVersion: "0.3.0", serverProtocol: 7 },
+    };
+    expect(errorParts(err)).toEqual({ title: "서버(0.3.0)와 앱(0.2.0)의 버전이 달라 연결할 수 없습니다.", detail: null });
   });
 
-  it("숫자·주소 안의 점은 자르지 않는다", () => {
-    expect(splitMessage("H.264 인코더가 없습니다.")).toEqual({ title: "H.264 인코더가 없습니다.", detail: null });
-    expect(splitMessage("192.168.0.10:7884에 연결하지 못했습니다. 주소를 확인해 주세요.")).toEqual({
-      title: "192.168.0.10:7884에 연결하지 못했습니다.",
-      detail: "주소를 확인해 주세요.",
-    });
-  });
-
-  it("셋 이상이면 나머지를 모두 설명에 넣는다", () => {
-    expect(splitMessage("A입니다. B입니다. C입니다.")).toEqual({ title: "A입니다.", detail: "B입니다. C입니다." });
-  });
-
-  it("물음표·느낌표와 줄바꿈", () => {
-    expect(splitMessage("정말요? 네.")).toEqual({ title: "정말요?", detail: "네." });
-    expect(splitMessage("첫 줄.\n둘째 줄.")).toEqual({ title: "첫 줄.", detail: "둘째 줄." });
-  });
-
-  it("앞뒤 공백과 빈 문자열", () => {
-    expect(splitMessage("  끝.  ")).toEqual({ title: "끝.", detail: null });
-    expect(splitMessage("")).toEqual({ title: "", detail: null });
+  it("오류 모양이 아니면 글자로", () => {
+    expect(errorParts("문자열")).toEqual({ title: "문자열", detail: null });
+    expect(errorParts(null)).toEqual({ title: "null", detail: null });
   });
 });
 
 describe("closedReasonDetail", () => {
-  it("기본 문구면 null (끝의 마침표·공백 무시)", () => {
-    expect(closedReasonDetail(DEFAULT_CLOSED_REASON)).toBeNull();
-    expect(closedReasonDetail(DEFAULT_CLOSED_REASON + ".")).toBeNull();
-    expect(closedReasonDetail(DEFAULT_CLOSED_REASON + ". ")).toBeNull();
-    expect(closedReasonDetail("  " + DEFAULT_CLOSED_REASON + "  ")).toBeNull();
+  it("기본 이유(connectionLost)면 null", () => {
+    expect(closedReasonDetail({ message: "Lost connection to the server", code: "connectionLost" })).toBeNull();
   });
 
-  it("다른 이유는 그대로", () => {
-    expect(closedReasonDetail("서버가 닫혔습니다.")).toBe("서버가 닫혔습니다.");
-    expect(closedReasonDetail("연결을 끊었습니다")).toBe("연결을 끊었습니다");
+  it("다른 이유는 그 문장, 코드를 모르면 서버 글", () => {
+    expect(closedReasonDetail({ message: "Server closed", code: "serverClosed" })).toBe("서버가 닫혔습니다");
+    expect(closedReasonDetail({ message: "Disconnected", code: "disconnected" })).toBe("연결을 끊었습니다");
+    expect(closedReasonDetail({ message: "Maintenance" })).toBe("Maintenance");
   });
 
   it("비어 있으면 null", () => {
-    expect(closedReasonDetail("")).toBeNull();
-    expect(closedReasonDetail("  ")).toBeNull();
-  });
-});
-
-describe("stripOsError", () => {
-  it("끝의 (os error N)만 지운다", () => {
-    expect(stripOsError("대상 컴퓨터에서 연결을 거부했으므로 연결하지 못했습니다. (os error 10061)")).toBe(
-      "대상 컴퓨터에서 연결을 거부했으므로 연결하지 못했습니다.",
-    );
-    expect(stripOsError("실패 (os error 5)  ")).toBe("실패");
-    expect(stripOsError("(os error 5)가 가운데 있음")).toBe("(os error 5)가 가운데 있음");
-    expect(stripOsError("오류 없음")).toBe("오류 없음");
+    expect(closedReasonDetail({ message: "" })).toBeNull();
+    expect(closedReasonDetail({ message: "  " })).toBeNull();
   });
 });
 
 describe("connectFailure", () => {
-  const refused =
-    "127.0.0.1:8471에 접속하지 못했습니다: 대상 컴퓨터에서 연결을 거부했으므로 연결하지 못했습니다. (os error 10061)";
-  const stripped =
-    "127.0.0.1:8471에 접속하지 못했습니다: 대상 컴퓨터에서 연결을 거부했으므로 연결하지 못했습니다.";
-
-  it("연결 거부(10061)", () => {
-    expect(connectFailure(refused)).toEqual({ short: "접속하지 못했습니다(연결 거부)", full: stripped });
+  const failed = (os: number | undefined, error = "대상 컴퓨터에서 연결을 거부했으므로 연결하지 못했습니다.") => ({
+    message: "Could not connect",
+    code: "connectFailed",
+    detail: { addr: "127.0.0.1:8471", error, ...(os === undefined ? {} : { os }) },
   });
 
-  it("시간 초과(10060)", () => {
-    expect(
-      connectFailure("10.0.0.5:7884에 접속하지 못했습니다: 연결된 구성원으로부터 응답이 없어 연결하지 못했습니다. (os error 10060)").short,
-    ).toBe("접속하지 못했습니다(시간 초과)");
+  it("연결 거부(10061): OS 오류 번호로 고른다", () => {
+    expect(connectFailure(failed(10061))).toEqual({
+      short: "접속하지 못했습니다(연결 거부)",
+      full: "127.0.0.1:8471에 접속하지 못했습니다: 대상 컴퓨터에서 연결을 거부했으므로 연결하지 못했습니다.",
+    });
   });
 
-  it("주소에 닿을 수 없음(10065, 10051)", () => {
-    for (const code of [10065, 10051]) {
-      expect(connectFailure(`192.168.9.9:7884에 접속하지 못했습니다: 닿을 수 없습니다. (os error ${code})`).short).toBe(
-        "접속하지 못했습니다(주소에 닿을 수 없음)",
-      );
-    }
+  it("시간 초과(10060)와 주소에 닿을 수 없음(10065, 10051)", () => {
+    expect(connectFailure(failed(10060)).short).toBe("접속하지 못했습니다(시간 초과)");
+    for (const os of [10065, 10051]) expect(connectFailure(failed(os)).short).toBe("접속하지 못했습니다(주소에 닿을 수 없음)");
   });
 
-  it("이미 (시간 초과) 꼴이면 주소만 빼고 전체 문장은 title로", () => {
-    expect(connectFailure("100.88.12.7:7900에 접속하지 못했습니다(시간 초과)")).toEqual({
+  it("접속 시간 초과(connectTimeout)", () => {
+    expect(connectFailure({ message: "x", code: "connectTimeout", detail: { addr: "100.88.12.7:7900" } })).toEqual({
       short: "접속하지 못했습니다(시간 초과)",
       full: "100.88.12.7:7900에 접속하지 못했습니다(시간 초과)",
     });
   });
 
-  it("모르는 번호는 주소 접두사와 os error만 뺀다", () => {
-    expect(connectFailure("[::1]:7884에 접속하지 못했습니다: 권한이 없습니다. (os error 10013)")).toEqual({
-      short: "권한이 없습니다.",
-      full: "[::1]:7884에 접속하지 못했습니다: 권한이 없습니다.",
-    });
-    expect(connectFailure("서버.example:7884에 접속하지 못했습니다: 알 수 없는 오류").short).toBe("알 수 없는 오류");
+  it("모르는 번호나 번호가 없으면 OS가 만든 이유만, 그것도 없으면 기본 문구", () => {
+    expect(connectFailure(failed(10013, "권한이 없습니다.")).short).toBe("권한이 없습니다.");
+    expect(connectFailure(failed(undefined, "알 수 없는 오류")).short).toBe("알 수 없는 오류");
+    expect(connectFailure(failed(undefined, "  ")).short).toBe("접속하지 못했습니다");
   });
 
-  it("도메인 주소·번호 없는 문장", () => {
-    expect(connectFailure("example.com:7884에 접속하지 못했습니다").short).toBe("접속하지 못했습니다");
-    expect(connectFailure("접속하지 못했습니다").short).toBe("접속하지 못했습니다");
-  });
-
-  it("접속 실패 문장이 아니면 os error만 뺀다", () => {
-    expect(connectFailure("서버가 응답하지 않습니다")).toEqual({
+  it("접속 실패가 아니면 전체 문장", () => {
+    expect(connectFailure({ message: "x", code: "noResponse" })).toEqual({
       short: "서버가 응답하지 않습니다",
       full: "서버가 응답하지 않습니다",
     });
-    expect(connectFailure("x의 주소를 찾지 못했습니다: 알 수 없는 호스트입니다. (os error 11001)").short).toBe(
-      "x의 주소를 찾지 못했습니다: 알 수 없는 호스트입니다.",
-    );
+    expect(
+      connectFailure({ message: "x", code: "resolveFailed", detail: { host: "x", error: "알 수 없는 호스트입니다." } })
+        .short,
+    ).toBe("x의 주소를 찾지 못했습니다: 알 수 없는 호스트입니다.");
   });
 });

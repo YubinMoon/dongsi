@@ -14,7 +14,7 @@ use crate::b64;
 pub struct Fingerprint([u8; Fingerprint::LEN]);
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("인증서 지문 형식이 올바르지 않습니다")]
+#[error("invalid certificate fingerprint")]
 pub struct FingerprintError;
 
 impl Fingerprint {

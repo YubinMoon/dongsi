@@ -51,23 +51,23 @@ const JOIN_DOMAIN: u8 = b'd';
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum InviteError {
-    #[error("초대 코드가 아닙니다")]
+    #[error("not an invite code")]
     NotInvite,
-    #[error("지원하지 않는 초대 코드 버전입니다(v{0}). 앱을 업데이트해 주세요")]
+    #[error("unsupported invite code version (v{0}); update the app")]
     UnsupportedVersion(u32),
-    #[error("초대 코드가 손상되었습니다. 코드 전체를 다시 복사해 주세요")]
+    #[error("the invite code is damaged; copy the whole code again")]
     Malformed,
-    #[error("초대 코드가 너무 깁니다")]
+    #[error("the invite code is too long")]
     TooLong,
-    #[error("초대 코드에 접속 주소가 없습니다")]
+    #[error("the invite code has no address")]
     NoAddress,
-    #[error("접속 주소가 너무 많습니다(최대 {}개)", MAX_ADDRS)]
+    #[error("too many addresses (at most {})", MAX_ADDRS)]
     TooManyAddrs,
-    #[error("이름이 너무 깁니다(최대 {}자)", MAX_NAME_CHARS)]
+    #[error("the name is too long (at most {} characters)", MAX_NAME_CHARS)]
     NameTooLong,
-    #[error("비밀번호가 너무 깁니다(최대 {}자)", MAX_PASSWORD_CHARS)]
+    #[error("the password is too long (at most {} characters)", MAX_PASSWORD_CHARS)]
     PasswordTooLong,
-    #[error("비밀번호는 방송 초대 코드에만 넣을 수 있습니다")]
+    #[error("only a broadcast invite code can carry a password")]
     PasswordWithoutBroadcaster,
 }
 

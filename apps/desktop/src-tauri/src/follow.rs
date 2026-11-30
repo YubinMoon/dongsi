@@ -251,6 +251,7 @@ mod tests {
             primary: false,
             process_id: Some(h as u32),
             process_name: Some(exe.to_owned()),
+            monitor: None,
         }
     }
 

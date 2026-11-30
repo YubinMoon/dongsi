@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServerLive, ServerView } from "$lib/types";
 
+/** 서버가 닫힐 때 오는 이유(`Closing { code: shutdown }`) */
+const SHUTDOWN = { message: "Server closed", code: "serverClosed" };
+
 const mocks = vi.hoisted(() => ({
   connectServer: vi.fn(),
   disconnectServer: vi.fn(),
@@ -121,7 +124,7 @@ describe("connect", () => {
     mocks.connectServer.mockRejectedValue({ message: "연결하지 못했습니다" });
     serverStore.list = [saved("a", true)];
     expect(await connect("a")).toBeNull();
-    expect(conn.card.a).toEqual({ kind: "failed", message: "연결하지 못했습니다" });
+    expect(conn.card.a).toEqual({ kind: "failed", error: { message: "연결하지 못했습니다" } });
     expect(conn.connected).toEqual([]);
     expect(statusOf("a").kind).toBe("failed");
     expect(conn.trying.a).toBeUndefined();
@@ -137,8 +140,17 @@ describe("connect", () => {
     });
     serverStore.list = [saved("a", true)];
     await connect("a");
-    expect(conn.card.a).toEqual({ kind: "fingerprint", message: "지문이 다릅니다", stored, actual });
-    expect(statusOf("a")).toEqual({ kind: "fingerprint", message: "지문이 다릅니다", compare: { stored, actual } });
+    expect(conn.card.a).toEqual({
+      kind: "fingerprint",
+      error: { message: "지문이 다릅니다", code: "fingerprintMismatch", detail: { stored, actual } },
+      stored,
+      actual,
+    });
+    expect(statusOf("a")).toMatchObject({
+      kind: "fingerprint",
+      hint: "서버를 다시 설치했다면 목록에서 삭제하고 새 초대 코드로 추가해 주세요.",
+      compare: { stored, actual },
+    });
   });
 
   it("지문 불일치인데 detail이 없으면 저장된 지문만 담는다", async () => {
@@ -147,7 +159,7 @@ describe("connect", () => {
     await connect("a");
     expect(conn.card.a).toEqual({
       kind: "fingerprint",
-      message: "지문이 다릅니다",
+      error: { message: "지문이 다릅니다", code: "fingerprintMismatch" },
       stored: { short: "ab", full: "abcd" },
       actual: null,
     });
@@ -176,8 +188,8 @@ describe("disconnect", () => {
   });
 
   it("끊김 이유와 실패 기록도 지운다", async () => {
-    conn.closedReason.a = "서버가 닫혔습니다";
-    conn.card.a = { kind: "failed", message: "x" };
+    conn.closedReason.a = SHUTDOWN;
+    conn.card.a = { kind: "failed", error: { message: "x" } };
     await disconnect("a");
     expect(conn.closedReason.a).toBeUndefined();
     expect(conn.card.a).toBeUndefined();
@@ -187,8 +199,8 @@ describe("disconnect", () => {
   it("방송 중이라 거절되면 연결을 그대로 두고 false", async () => {
     mocks.connectServer.mockResolvedValue(live("a"));
     mocks.disconnectServer.mockRejectedValue({
-      message: "방송 중인 서버는 연결을 끊을 수 없습니다. 방송을 먼저 끝내 주세요.",
-      code: "broadcasting",
+      message: "Cannot disconnect from the server you are broadcasting on. End the broadcast first.",
+      code: "broadcastingNoDisconnect",
     });
     serverStore.list = [saved("a", true)];
     await connect("a");
@@ -214,7 +226,7 @@ describe("disconnect", () => {
     serverStore.list = [saved("a", true)];
     await connect("a");
     mocks.disconnectServer.mockImplementation(async () => {
-      mocks.handlers["server-closed"]({ payload: { key: "a", reason: "연결을 끊었습니다" } });
+      mocks.handlers["server-closed"]({ payload: { key: "a", reason: { message: "Disconnected", code: "disconnected" } } });
     });
     await disconnect("a");
     expect(conn.connected).toEqual([]);
@@ -229,10 +241,11 @@ describe("server-closed", () => {
     mocks.connectServer.mockResolvedValue(live("a"));
     serverStore.list = [saved("a", true)];
     await connect("a");
-    mocks.handlers["server-closed"]({ payload: { key: "a", reason: "서버가 닫혔습니다" } });
+    mocks.handlers["server-closed"]({ payload: { key: "a", reason: SHUTDOWN } });
     expect(conn.connected).toEqual([]);
-    expect(conn.closedReason.a).toBe("서버가 닫혔습니다");
+    expect(conn.closedReason.a).toEqual(SHUTDOWN);
     expect(isConnected("a")).toBe(false);
+    // 이유는 코드로 문장을 고른다(서버가 보낸 영어 글은 쓰지 않는다).
     expect(statusOf("a")).toEqual({ kind: "closed", reason: "서버가 닫혔습니다", retrying: false });
     await connect("a");
     expect(conn.closedReason.a).toBeUndefined();
@@ -244,10 +257,10 @@ describe("server-closed", () => {
     mocks.connectServer.mockResolvedValue(live("a"));
     serverStore.list = [saved("a", true)];
     await connect("a");
-    mocks.handlers["server-closed"]({ payload: { key: "a", reason: "서버가 닫혔습니다" } });
+    mocks.handlers["server-closed"]({ payload: { key: "a", reason: SHUTDOWN } });
     mocks.connectServer.mockRejectedValue({ message: "연결 거부" });
     await connect("a", { quiet: true });
-    expect(conn.card.a).toEqual({ kind: "offline", message: "연결 거부" });
+    expect(conn.card.a).toEqual({ kind: "offline", error: { message: "연결 거부" } });
     expect(statusOf("a").kind).toBe("closed");
   });
 
@@ -257,7 +270,7 @@ describe("server-closed", () => {
     serverStore.list = [saved("a", true)];
     await connect("a");
     await disconnect("a");
-    mocks.handlers["server-closed"]({ payload: { key: "a", reason: "연결을 끊었습니다" } });
+    mocks.handlers["server-closed"]({ payload: { key: "a", reason: { message: "Disconnected", code: "disconnected" } } });
     expect(conn.connected).toEqual([]);
     expect(conn.closedReason.a).toBeUndefined();
   });
@@ -288,10 +301,10 @@ describe("자동 연결(D-071)", () => {
     mocks.connectServer.mockRejectedValue({ message: "서버가 응답하지 않습니다" });
     serverStore.list = [saved("a", true)];
     expect(await connect("a", { quiet: true })).toBeNull();
-    expect(conn.card.a).toEqual({ kind: "offline", message: "서버가 응답하지 않습니다" });
+    expect(conn.card.a).toEqual({ kind: "offline", error: { message: "서버가 응답하지 않습니다" } });
     expect(statusOf("a").kind).toBe("offline");
     await connect("a");
-    expect(conn.card.a).toEqual({ kind: "failed", message: "서버가 응답하지 않습니다" });
+    expect(conn.card.a).toEqual({ kind: "failed", error: { message: "서버가 응답하지 않습니다" } });
     await connect("a", { quiet: true });
     expect(conn.card.a.kind).toBe("failed");
   });
@@ -320,7 +333,7 @@ describe("자동 연결(D-071)", () => {
     expect(await clicked).toBeNull();
     await quiet;
     expect(mocks.connectServer).toHaveBeenCalledTimes(1);
-    expect(conn.card.a).toEqual({ kind: "failed", message: "접속하지 못했습니다" });
+    expect(conn.card.a).toEqual({ kind: "failed", error: { message: "접속하지 못했습니다" } });
   });
 
   it("목록을 읽기 전에는 하지 않고, 읽은 뒤에는 연결 안 된 저장한 서버에 모두 연결한다", async () => {
@@ -385,7 +398,7 @@ describe("자동 연결(D-071)", () => {
     mocks.connectServer.mockResolvedValue(live("a"));
     serverStore.list = [saved("a", true)];
     await connect("a");
-    mocks.handlers["server-closed"]({ payload: { key: "a", reason: "서버가 닫혔습니다" } });
+    mocks.handlers["server-closed"]({ payload: { key: "a", reason: SHUTDOWN } });
     expect(statusOf("a").kind).toBe("closed");
 
     mocks.connectServer.mockRejectedValue({
@@ -433,7 +446,7 @@ describe("자동 연결(D-071)", () => {
     mocks.connectServer.mockClear();
     // 다시 끊기지 않고 서버 쪽에서 끊기면 자동으로 다시 연결된다
     await initConnections();
-    mocks.handlers["server-closed"]({ payload: { key: "a", reason: "서버가 닫혔습니다" } });
+    mocks.handlers["server-closed"]({ payload: { key: "a", reason: SHUTDOWN } });
     expect(isConnected("a")).toBe(false);
     autoConnectTick();
     expect(mocks.connectServer).not.toHaveBeenCalled();
@@ -445,12 +458,12 @@ describe("자동 연결(D-071)", () => {
 
   it("방송 중이라 끊지 못하면 자동 연결 대상으로 남는다", async () => {
     mocks.connectServer.mockImplementation(async (key: string) => live(key));
-    mocks.disconnectServer.mockRejectedValue({ message: "방송 중", code: "broadcasting" });
+    mocks.disconnectServer.mockRejectedValue({ message: "busy", code: "broadcastingNoDisconnect" });
     serverStore.list = [saved("a", true)];
     await connect("a");
     await disconnect("a");
     await initConnections();
-    mocks.handlers["server-closed"]({ payload: { key: "a", reason: "서버가 닫혔습니다" } });
+    mocks.handlers["server-closed"]({ payload: { key: "a", reason: SHUTDOWN } });
     mocks.connectServer.mockClear();
     autoConnectTick(Date.now() + 2500);
     await flush();

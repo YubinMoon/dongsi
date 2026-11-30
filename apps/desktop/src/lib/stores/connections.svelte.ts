@@ -3,7 +3,7 @@ import { api } from "$lib/api";
 import { errorCode, errorMessage, fingerprintMismatch, protocolMismatch } from "$lib/errors";
 import { addConnected, mergeBackend, removeKey, serverStatus, type AttemptState, type ServerStatus } from "$lib/tabs";
 import { toast } from "$lib/toast.svelte";
-import type { KeyEvent, ServerClosedEvent, ServerLive } from "$lib/types";
+import type { CmdError, KeyEvent, ServerClosedEvent, ServerLive } from "$lib/types";
 import { refreshServers, serverById, serverStore } from "./servers.svelte";
 
 export type { AttemptState } from "$lib/tabs";
@@ -24,8 +24,8 @@ export const conn = $state({
   trying: {} as Record<string, true>,
   /** 사용자가 연결을 끊은 서버. 이번 실행 동안 자동 연결하지 않는다(D-071). */
   paused: {} as Record<string, true>,
-  /** 연결돼 있다가 끊긴 서버의 이유(`server-closed`의 reason). 다시 연결되면 지운다. */
-  closedReason: {} as Record<string, string>,
+  /** 연결돼 있다가 끊긴 서버의 이유(`server-closed`의 reason, 코드+값). 다시 연결되면 지운다. */
+  closedReason: {} as Record<string, CmdError>,
   /** 연결된 서버 key → 마지막으로 읽은 서버 상태(방송 목록 등) */
   live: {} as Record<string, ServerLive>,
 });
@@ -34,7 +34,7 @@ let inited = false;
 /** 연결 목록이 바뀔 때마다 올린다. 늦게 도착한 `connected_servers` 응답이 더 새로운 상태를 덮지 않게 한다. */
 let epoch = 0;
 const pending = new Map<string, Promise<ServerLive | null>>();
-/** 사용자가 끊는 중인 서버. 그동안 오는 `server-closed`("연결을 끊었습니다")는 끊김으로 보이지 않게 무시한다. */
+/** 사용자가 끊는 중인 서버. 그동안 오는 `server-closed`(`disconnected`)는 끊김으로 보이지 않게 무시한다. */
 const disconnecting = new Set<string>();
 
 // ---------- 자동 연결(D-071) ----------
@@ -215,28 +215,29 @@ async function doConnect(key: string): Promise<ServerLive | null> {
     if (firstTime) await refreshServers();
     return live;
   } catch (e) {
-    const message = errorMessage(e);
+    // 오류는 받은 그대로 둔다. 문장은 보일 때 지금 언어로 만든다(tabs.ts `serverStatus`).
+    const error = e;
     const failures = (retry.get(key)?.failures ?? 0) + 1;
     if (errorCode(e) === "fingerprintMismatch") {
       const detail = fingerprintMismatch(e);
       retry.set(key, { failures, nextAt: Date.now() + retryDelay(failures) });
       conn.card[key] = {
         kind: "fingerprint",
-        message,
+        error,
         stored: detail?.stored ?? serverById(key)?.fingerprint ?? null,
         actual: detail?.actual ?? null,
       };
     } else if (errorCode(e) === "protocolMismatch") {
       const detail = protocolMismatch(e);
       retry.set(key, { failures, nextAt: Date.now() + MISMATCH_RETRY_MS });
-      conn.card[key] = { kind: "version", message, detail };
+      conn.card[key] = { kind: "version", error, detail };
     } else {
       retry.set(key, { failures, nextAt: Date.now() + retryDelay(failures) });
       if (loud.has(key)) {
-        conn.card[key] = { kind: "failed", message };
+        conn.card[key] = { kind: "failed", error };
       } else if (conn.card[key]?.kind !== "failed" && conn.card[key]?.kind !== "version") {
         // 자동 연결 실패. 사용자가 직접 시도해 남은 실패(failed)·버전 불일치(version)는 그대로 둔다.
-        conn.card[key] = { kind: "offline", message };
+        conn.card[key] = { kind: "offline", error };
       }
     }
     return null;
@@ -271,7 +272,7 @@ export function connect(key: string, opts: { quiet?: boolean } = {}): Promise<Se
 
 /**
  * 연결을 끊는다. 탭은 남고(저장한 서버, D-073) "연결 끊음"으로 보이며, 이번 실행 동안 자동 연결하지 않는다.
- * 백엔드가 거절하면(방송 중인 서버: 코드 `broadcasting`) 알림을 띄우고 연결을 그대로 두며 false.
+ * 백엔드가 거절하면(방송 중인 서버: 코드 `broadcastingNoDisconnect`) 알림을 띄우고 연결을 그대로 두며 false.
  * `localOnly`: 백엔드가 이미 연결을 닫은 경우(서버 삭제) 이쪽 상태만 지운다.
  */
 export async function disconnect(key: string, opts: { localOnly?: boolean } = {}): Promise<boolean> {

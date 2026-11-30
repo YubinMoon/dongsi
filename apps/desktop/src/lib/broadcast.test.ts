@@ -56,6 +56,7 @@ const src = (over: Partial<SourceView>): SourceView => ({
   discord: false,
   follow: null,
   refreshRate: 60,
+  monitor: null,
   ...over,
 });
 
@@ -375,11 +376,24 @@ describe("공유 안내", () => {
     expect(n.map((x) => x.id)).toEqual(["upnp"]);
   });
   it("UPnP 오류는 호박 안내, 외부 주소가 있으면 오류는 숨김", () => {
-    expect(shareNotices({ port: 7884, requestedPort: 7884, portFallback: false, upnp: { external: null, doubleNat: false, error: "게이트웨이를 못 찾음" } })).toEqual([
-      { id: "upnpError", tone: "warn", text: "게이트웨이를 못 찾음" },
+    const upnpError = {
+      message: "x",
+      code: "upnpFailed",
+      detail: {
+        cause: { message: "y", code: "upnpDiscover", detail: { error: "timeout" } },
+        port: 7884,
+        lan: "192.168.0.10",
+      },
+    };
+    expect(shareNotices({ port: 7884, requestedPort: 7884, portFallback: false, upnp: { external: null, doubleNat: false, error: upnpError } })).toEqual([
+      {
+        id: "upnpError",
+        tone: "warn",
+        text: "UPnP 공유기를 찾지 못했습니다: timeout. 공유기에서 TCP·UDP 7884 포트를 이 PC(192.168.0.10)로 직접 열어 주세요.",
+      },
     ]);
     expect(
-      shareNotices({ port: 7884, requestedPort: 7884, portFallback: false, upnp: { external: "1.2.3.4:7884", doubleNat: false, error: "무시" } }).map((x) => x.id),
+      shareNotices({ port: 7884, requestedPort: 7884, portFallback: false, upnp: { external: "1.2.3.4:7884", doubleNat: false, error: { message: "무시" } } }).map((x) => x.id),
     ).toEqual(["upnp"]);
     expect(shareNotices({ port: 7884, requestedPort: 7884, portFallback: false, upnp: { external: null, doubleNat: false, error: null } })).toEqual([]);
   });

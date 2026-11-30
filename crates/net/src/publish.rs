@@ -88,12 +88,37 @@ fn sr_wallclock(capture: Instant) -> Instant {
     capture.checked_sub(WALLCLOCK_BACKDATE).unwrap_or(capture)
 }
 
+/// 송출 연결이 닫힌 이유. 앱은 종류로 화면 문장을 만든다(`Display`는 로그용 영어).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum CloseReason {
+    /// 이쪽에서 송출을 끝냈다.
+    Stopped,
+    /// RTC 처리 중 오류가 났다(`detail`은 str0m의 글).
+    Error { detail: String },
+    /// RTC 연결이 더 살아 있지 않다.
+    Dead,
+    /// ICE 연결이 끊겼다(서버와 연결이 끊어졌다).
+    Disconnected,
+}
+
+impl std::fmt::Display for CloseReason {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            CloseReason::Stopped => f.write_str("publishing stopped"),
+            CloseReason::Error { detail } => write!(f, "connection error: {detail}"),
+            CloseReason::Dead => f.write_str("connection lost"),
+            CloseReason::Disconnected => f.write_str("lost connection to the server"),
+        }
+    }
+}
+
 /// 송출 상태.
 #[derive(Debug, Clone, Default, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PublishStats {
     pub connected: bool,
-    pub closed: Option<String>,
+    pub closed: Option<CloseReason>,
     pub video_kbps: f32,
     pub audio_kbps: f32,
     pub rtt_ms: Option<f32>,
@@ -195,7 +220,7 @@ impl PendingPublisher {
             .enable_bwe(Some(kbps(rate.initial_estimate_kbps())))
             .build(Instant::now());
         let candidate = Candidate::host(local, "udp")
-            .map_err(|e| NetError::Rtc(format!("후보 주소 오류: {e}")))?;
+            .map_err(|e| NetError::Rtc(format!("bad candidate address: {e}")))?;
         rtc.add_local_candidate(candidate);
 
         let mut api = rtc.sdp_api();
@@ -217,7 +242,7 @@ impl PendingPublisher {
         });
         let (offer, pending) = api
             .apply()
-            .ok_or_else(|| NetError::Rtc("SDP offer를 만들지 못했습니다".into()))?;
+            .ok_or_else(|| NetError::Rtc("could not create the SDP offer".into()))?;
         Ok(Self {
             rtc,
             pending,
@@ -243,10 +268,10 @@ impl PendingPublisher {
             ..
         } = self;
         let answer = SdpAnswer::from_sdp_string(answer)
-            .map_err(|e| NetError::Rtc(format!("SDP answer 형식 오류: {e}")))?;
+            .map_err(|e| NetError::Rtc(format!("bad SDP answer: {e}")))?;
         rtc.sdp_api()
             .accept_answer(pending, answer)
-            .map_err(|e| NetError::Rtc(format!("SDP answer를 받지 못했습니다: {e}")))?;
+            .map_err(|e| NetError::Rtc(format!("SDP answer was not accepted: {e}")))?;
         // SDP API가 만든 비디오 송신 스트림에 RTX 비율 상한을 건다(D-087). 스트림은 `accept_answer`가 만든다
         // (`str0m/change/sdp.rs:1039-1047`). 못 찾아도 송출은 계속한다.
         let video_rtx = match rtc.direct_api().stream_tx_by_mid(video_mid, None) {
@@ -517,9 +542,7 @@ impl RtcLoop {
         }
         let mut stats = self.shared.stats.lock().unwrap();
         stats.connected = false;
-        stats
-            .closed
-            .get_or_insert_with(|| "송출을 끝냈습니다".into());
+        stats.closed.get_or_insert(CloseReason::Stopped);
     }
 
     /// false면 종료.
@@ -541,7 +564,9 @@ impl RtcLoop {
                 );
                 if let Err(e) = self.rtc.handle_input(input) {
                     warn!("송출 RTC 입력 오류: {e}");
-                    self.close_with(format!("연결 오류: {e}"));
+                    self.close_with(CloseReason::Error {
+                        detail: e.to_string(),
+                    });
                     return false;
                 }
             }
@@ -629,7 +654,7 @@ impl RtcLoop {
     fn drive(&mut self) -> Option<Instant> {
         loop {
             if !self.rtc.is_alive() {
-                self.close_with("연결이 끊어졌습니다".into());
+                self.close_with(CloseReason::Dead);
                 return None;
             }
             match self.rtc.poll_output() {
@@ -650,7 +675,9 @@ impl RtcLoop {
                 Ok(Output::Event(e)) => self.handle_event(e),
                 Err(e) => {
                     warn!("송출 RTC 오류: {e}");
-                    self.close_with(format!("연결 오류: {e}"));
+                    self.close_with(CloseReason::Error {
+                        detail: e.to_string(),
+                    });
                     return None;
                 }
             }
@@ -666,7 +693,7 @@ impl RtcLoop {
                 self.diag.kf_connected += 1;
             }
             Event::IceConnectionStateChange(IceConnectionState::Disconnected) => {
-                self.close_with("서버와 연결이 끊어졌습니다".into());
+                self.close_with(CloseReason::Disconnected);
                 self.rtc.disconnect();
             }
             Event::KeyframeRequest(_) => {
@@ -752,7 +779,7 @@ impl RtcLoop {
         }
     }
 
-    fn close_with(&mut self, reason: String) {
+    fn close_with(&mut self, reason: CloseReason) {
         let mut stats = self.shared.stats.lock().unwrap();
         stats.connected = false;
         stats.closed.get_or_insert(reason);

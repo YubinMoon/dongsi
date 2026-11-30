@@ -20,14 +20,23 @@ pub use publish::tune_socket as tune_udp_socket;
 
 use dongsi_core::Fingerprint;
 
+/// 네트워크 오류. 서버와 같이 쓰므로 `Display`는 영어(로그용)이고, 앱은 종류와 값으로 화면 문장을 만든다
+/// (`apps/desktop/src-tauri/src/error.rs`).
 #[derive(Debug, thiserror::Error)]
 pub enum NetError {
-    #[error("입출력 오류: {0}")]
+    #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
-    #[error("TLS 오류: {0}")]
+    /// TLS 설정·인증서 오류(기술적 세부).
+    #[error("TLS error: {0}")]
     Tls(String),
+    /// TLS 연결(핸드셰이크)이 실패했다.
+    #[error("TLS handshake failed: {0}")]
+    TlsHandshake(String),
+    /// 서버가 인증서를 보내지 않았다.
+    #[error("the server sent no certificate")]
+    NoCertificate,
     #[error(
-        "서버 인증서 지문이 다릅니다. 저장된 지문 {}…, 실제 지문 {}…. 서버가 바뀌었거나 다른 서버일 수 있습니다",
+        "server certificate fingerprint differs: stored {}…, actual {}…",
         expected.short(),
         actual.short()
     )]
@@ -35,14 +44,63 @@ pub enum NetError {
         expected: Fingerprint,
         actual: Fingerprint,
     },
-    #[error("{0}")]
-    Connect(String),
-    #[error("{0}")]
-    Timeout(String),
-    #[error("연결이 닫혔습니다")]
+    /// 접속할 주소가 하나도 없다.
+    #[error("no address to connect to")]
+    NoAddress,
+    /// 도메인 이름을 IP로 바꾸지 못했다.
+    #[error("could not resolve {host}: {source}")]
+    Resolve {
+        host: String,
+        #[source]
+        source: std::io::Error,
+    },
+    /// 도메인 이름에 IP가 하나도 없다.
+    #[error("{addr} has no address")]
+    Unresolved { addr: String },
+    /// TCP 접속이 실패했다.
+    #[error("could not connect to {addr}: {source}")]
+    Connect {
+        addr: String,
+        #[source]
+        source: std::io::Error,
+    },
+    /// 접속 시도가 제한 시간 안에 끝나지 않았다.
+    #[error("could not connect to {addr} (timed out)")]
+    Timeout { addr: String },
+    /// WebSocket 연결(업그레이드)이 실패했다.
+    #[error("WebSocket handshake failed: {0}")]
+    WebSocket(String),
+    /// 접속 시도 작업이 끝나지 못했다(패닉·취소).
+    #[error("connection attempt failed: {0}")]
+    Attempt(String),
+    #[error("connection closed")]
     Closed,
-    #[error("WebRTC 오류: {0}")]
+    #[error("WebRTC error: {0}")]
     Rtc(String),
-    #[error("{0}")]
-    Upnp(String),
+    #[error("{stage}: {detail}")]
+    Upnp { stage: UpnpStage, detail: String },
+}
+
+/// UPnP 포트 매핑의 어느 단계에서 실패했나.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpnpStage {
+    /// 공유기(IGD)를 찾지 못했다.
+    Discover,
+    /// 공유기의 외부 IP를 받지 못했다.
+    ExternalIp,
+    /// 포트를 열지 못했다.
+    AddPort,
+    /// 임대를 갱신하지 못했다.
+    Renew,
+}
+
+impl std::fmt::Display for UpnpStage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            UpnpStage::Discover => "could not find a UPnP gateway",
+            UpnpStage::ExternalIp => "could not get the external IP",
+            UpnpStage::AddPort => "could not open the port",
+            UpnpStage::Renew => "could not renew the port lease",
+        })
+    }
 }

@@ -13,6 +13,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use dongsi_core::{Fingerprint, Host, InstallId, Invite, ServerAddr};
+use dongsi_net::NetError;
 use dongsi_net::ifaces::{IfaceKind, Ipv4Iface};
 use dongsi_net::tls::Identity;
 use dongsi_net::upnp::{self, UpnpMapping};
@@ -21,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use tracing::warn;
 
 use crate::error::{CmdError, CmdResult};
-use crate::hub::{HOST_KEY, Hub, REASON_BROADCAST_ENDED, Target};
+use crate::hub::{HOST_KEY, Hub, Target};
 
 /// 내장 서버: 방송 하나, 시청자 최대 10명(D-005).
 pub const EMBEDDED_MAX_VIEWERS: usize = 10;
@@ -43,19 +44,19 @@ pub trait PortMapping: Send + Sync {
     /// 인터넷에서 보이는 외부 주소와 포트.
     fn external(&self) -> SocketAddr;
     /// 임대를 갱신한다(임대 시간의 절반마다 부른다).
-    fn renew(&self) -> BoxFuture<'_, Result<(), String>>;
+    fn renew(&self) -> BoxFuture<'_, Result<(), NetError>>;
     /// 매핑을 지운다.
     fn remove(&self) -> BoxFuture<'_, ()>;
 }
 
 /// 공유기에 포트를 여는 방법. 앱은 UPnP([`UpnpMapper`])를, 시험은 가짜를 쓴다.
 pub trait PortMapper: Send + Sync {
-    /// `lan_ip:port`로 TCP·UDP 포트를 연다. 실패하면 사용자에게 보여 줄 이유를 돌려준다.
+    /// `lan_ip:port`로 TCP·UDP 포트를 연다. 실패하면 이유(`NetError::Upnp`)를 돌려준다.
     fn map_ports(
         &self,
         lan_ip: Ipv4Addr,
         port: u16,
-    ) -> BoxFuture<'_, Result<Arc<dyn PortMapping>, String>>;
+    ) -> BoxFuture<'_, Result<Arc<dyn PortMapping>, NetError>>;
 }
 
 /// 실제 UPnP 구현.
@@ -66,11 +67,9 @@ impl PortMapper for UpnpMapper {
         &self,
         lan_ip: Ipv4Addr,
         port: u16,
-    ) -> BoxFuture<'_, Result<Arc<dyn PortMapping>, String>> {
+    ) -> BoxFuture<'_, Result<Arc<dyn PortMapping>, NetError>> {
         Box::pin(async move {
-            let mapping = upnp::map_ports(lan_ip, port)
-                .await
-                .map_err(|e| e.to_string())?;
+            let mapping = upnp::map_ports(lan_ip, port).await?;
             Ok(Arc::new(UpnpPortMapping(mapping)) as Arc<dyn PortMapping>)
         })
     }
@@ -83,8 +82,8 @@ impl PortMapping for UpnpPortMapping {
         SocketAddr::new(self.0.external_ip, self.0.external_port)
     }
 
-    fn renew(&self) -> BoxFuture<'_, Result<(), String>> {
-        Box::pin(async move { self.0.renew().await.map_err(|e| e.to_string()) })
+    fn renew(&self) -> BoxFuture<'_, Result<(), NetError>> {
+        Box::pin(self.0.renew())
     }
 
     fn remove(&self) -> BoxFuture<'_, ()> {
@@ -114,7 +113,7 @@ pub struct Embedded {
     host_token: String,
     mapping: Option<Arc<dyn PortMapping>>,
     renew: Option<tokio::task::JoinHandle<()>>,
-    upnp_error: Option<String>,
+    upnp_error: Option<CmdError>,
 }
 
 /// 화면에 보내는 UPnP 상태.
@@ -124,7 +123,8 @@ pub struct UpnpView {
     pub external: Option<String>,
     /// 외부 IP가 사설 대역(이중 NAT·CGNAT)이라 인터넷에서 접속하지 못할 수 있다.
     pub double_nat: bool,
-    pub error: Option<String>,
+    /// UPnP가 실패한 이유(코드+값). 화면이 문장을 만든다.
+    pub error: Option<CmdError>,
 }
 
 impl Embedded {
@@ -164,8 +164,8 @@ impl Embedded {
         self.mapping.as_ref()
     }
 
-    pub fn upnp_error(&self) -> Option<&str> {
-        self.upnp_error.as_deref()
+    pub fn upnp_error(&self) -> Option<&CmdError> {
+        self.upnp_error.as_ref()
     }
 
     /// `direct`일 때만 있다.
@@ -194,9 +194,9 @@ impl Embedded {
         }
     }
 
-    /// Hub의 `host` 연결을 닫고(`방송을 끝냈습니다`) 대상을 지운 뒤 [`Embedded::shutdown`]한다.
+    /// Hub의 `host` 연결을 닫고([`CmdError::broadcast_ended`]) 대상을 지운 뒤 [`Embedded::shutdown`]한다.
     pub async fn teardown(self, hub: &Hub) {
-        hub.disconnect(HOST_KEY, REASON_BROADCAST_ENDED);
+        hub.disconnect(HOST_KEY, &CmdError::broadcast_ended());
         hub.remove_target(HOST_KEY);
         self.shutdown().await;
     }
@@ -210,9 +210,8 @@ pub async fn start_embedded(
     params: EmbeddedParams<'_>,
     mapper: &dyn PortMapper,
 ) -> CmdResult<Embedded> {
-    std::fs::create_dir_all(params.dir).map_err(|e| CmdError::new(e.to_string()))?;
-    let identity =
-        Identity::load_or_generate(params.dir).map_err(|e| CmdError::new(e.to_string()))?;
+    std::fs::create_dir_all(params.dir)?;
+    let identity = Identity::load_or_generate(params.dir)?;
     let token = InstallId::generate().to_string();
     let server = dongsi_server::start(
         ServerConfig {
@@ -228,7 +227,7 @@ pub async fn start_embedded(
         &identity,
     )
     .await
-    .map_err(|e| CmdError::new(format!("내장 서버를 열지 못했습니다: {e}")))?;
+    .map_err(|e| CmdError::embedded_server(&e))?;
     let port = server.port();
     hub.set_target(
         HOST_KEY,
@@ -254,7 +253,7 @@ pub async fn start_embedded(
     };
     if params.hosting == HostingKind::Direct {
         match params.lan_ip {
-            None => embedded.upnp_error = Some("LAN 주소를 찾지 못했습니다".into()),
+            None => embedded.upnp_error = Some(CmdError::upnp_no_lan()),
             Some(lan) => match mapper.map_ports(lan, port).await {
                 Ok(mapping) => {
                     let external_port = mapping.external().port();
@@ -274,9 +273,7 @@ pub async fn start_embedded(
                 }
                 Err(e) => {
                     warn!("UPnP 실패: {e}");
-                    embedded.upnp_error = Some(format!(
-                        "{e}. 공유기에서 TCP·UDP {port} 포트를 이 PC({lan})로 직접 열어 주세요."
-                    ));
+                    embedded.upnp_error = Some(CmdError::upnp_failed(e.into(), port, lan));
                 }
             },
         }
@@ -351,6 +348,6 @@ pub fn broadcast_invite(
         broadcaster,
         password.map(str::to_owned),
     )
-    .map_err(|e| CmdError::new(format!("초대 코드를 만들지 못했습니다: {e}")))?;
+    .map_err(|e| CmdError::invite_create(e.into()))?;
     Ok(invite.encode())
 }

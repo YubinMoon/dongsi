@@ -70,6 +70,7 @@ export type MessageKey =
   | "tabs.menuRename"
   | "tabs.menuRemove"
   | "server.missing"
+  | "server.missingDetail"
   | "server.goHome"
   | "server.fpDifferent"
   | "server.fpVerified"
@@ -142,6 +143,9 @@ export type MessageKey =
   | "source.monitor"
   | "source.test"
   | "source.window"
+  | "source.monitorNamed"
+  | "source.monitorIndex"
+  | "source.testPattern"
   | "source.followLol"
   | "source.followLolWithAudio"
   | "audioMode.systemExceptDiscord"
@@ -253,6 +257,7 @@ export type MessageKey =
   | "watch.connecting"
   | "watch.connectFailed"
   | "watch.mediaFailed"
+  | "watch.mediaFailedDetail"
   | "watch.ended"
   | "watch.endedDescription"
   | "watch.broadcasterFallback"
@@ -439,7 +444,125 @@ export type MessageKey =
   | "settings.ffmpegSource"
   | "settings.notices"
   | "settings.noticesDesc"
-  | "settings.view";
+  | "settings.view"
+  | "backend.serverNotFound"
+  | "backend.broadcasterNotFound"
+  | "backend.devOnly"
+  | "backend.broadcastingNoDisconnect"
+  | "backend.broadcastingNoDisconnectDetail"
+  | "backend.broadcastingNoRemove"
+  | "backend.broadcastingNoRemoveDetail"
+  | "backend.alreadyBroadcasting"
+  | "backend.notBroadcasting"
+  | "backend.passwordTooLong"
+  | "backend.sourceNotFound"
+  | "backend.sourceGone"
+  | "backend.sourceGoneDetail"
+  | "backend.cannotSwitchSource"
+  | "backend.noServerChosen"
+  | "backend.captureStopped"
+  | "backend.connectionLost"
+  | "backend.disconnected"
+  | "backend.serverRemoved"
+  | "backend.broadcastEnded"
+  | "backend.badResponse"
+  | "backend.noResponse"
+  | "backend.serverHungUp"
+  | "backend.ownBroadcast"
+  | "backend.ownBroadcastDetail"
+  | "backend.sdpTooLong"
+  | "backend.passwordChanged"
+  | "backend.passwordChangedDetail"
+  | "backend.embeddedPort"
+  | "backend.embeddedServer"
+  | "backend.upnpNoLan"
+  | "backend.upnpFailed"
+  | "backend.upnpFailedDetail"
+  | "backend.inviteCreate"
+  | "backend.noMainWindow"
+  | "backend.windowOpen"
+  | "backend.saveFailed"
+  | "backend.releasePage"
+  | "backend.fingerprintMismatch"
+  | "backend.fingerprintMismatchDetail"
+  | "backend.nameChars"
+  | "backend.nameLength"
+  | "backend.reportBusy"
+  | "backend.reportCooldown"
+  | "backend.reportCooldownDetail"
+  | "backend.reportExpired"
+  | "backend.reportExpiredDetail"
+  | "backend.reportNoFolder"
+  | "backend.reportSaveFailed"
+  | "backend.reportFileMissing"
+  | "backend.reportOpenFolder"
+  | "backend.publishStopped"
+  | "backend.publishError"
+  | "backend.publishDead"
+  | "backend.badRequest"
+  | "backend.notAllowed"
+  | "backend.alreadyPublishing"
+  | "backend.notFound"
+  | "backend.notFoundDetail"
+  | "backend.passwordRequired"
+  | "backend.wrongPassword"
+  | "backend.rateLimited"
+  | "backend.rateLimitedDetail"
+  | "backend.serverFull"
+  | "backend.serverInternal"
+  | "backend.serverClosed"
+  | "backend.ioError"
+  | "backend.tlsError"
+  | "backend.tlsHandshake"
+  | "backend.noCertificate"
+  | "backend.noAddress"
+  | "backend.resolveFailed"
+  | "backend.unresolved"
+  | "backend.connectFailed"
+  | "backend.connectTimeout"
+  | "backend.websocketFailed"
+  | "backend.connectAttempt"
+  | "backend.connectionClosed"
+  | "backend.webrtcError"
+  | "backend.upnpDiscover"
+  | "backend.upnpExternalIp"
+  | "backend.upnpAddPort"
+  | "backend.upnpRenew"
+  | "backend.addrEmpty"
+  | "backend.addrHasScheme"
+  | "backend.addrInvalidPort"
+  | "backend.addrInvalidHost"
+  | "backend.inviteNotInvite"
+  | "backend.inviteVersion"
+  | "backend.inviteVersionDetail"
+  | "backend.inviteMalformed"
+  | "backend.inviteMalformedDetail"
+  | "backend.inviteTooLong"
+  | "backend.inviteNoAddress"
+  | "backend.inviteTooManyAddrs"
+  | "backend.inviteNameTooLong"
+  | "backend.invitePasswordWithoutBroadcaster"
+  | "backend.serverNameEmpty"
+  | "backend.serverNameTooLong"
+  | "backend.passwordEmpty"
+  | "backend.fingerprintInvalid"
+  | "backend.idInvalid"
+  | "backend.mediaCaptureUnsupported"
+  | "backend.mediaSourceNotFound"
+  | "backend.mediaInvalidSourceId"
+  | "backend.mediaCapture"
+  | "backend.mediaSourceClosed"
+  | "backend.mediaGraphics"
+  | "backend.mediaDeviceLost"
+  | "backend.mediaDeviceLostDetail"
+  | "backend.mediaNoEncoder"
+  | "backend.mediaNoGpuConvert"
+  | "backend.mediaGpuConvert"
+  | "backend.mediaEncoder"
+  | "backend.mediaAudio"
+  | "backend.mediaAudioEncoder"
+  | "backend.mediaDisplayAffinity"
+  | "backend.mediaThread";
 
 /** 자리 표시가 있는 문구에 넘길 값 */
 export interface MessageParams {
@@ -463,6 +586,8 @@ export interface MessageParams {
   "removeServer.confirm": { name: string | number; };
   "removeServer.removed": { name: string | number; };
   "hosting.withPort": { label: string | number; port: string | number; };
+  "source.monitorNamed": { index: string | number; name: string | number; };
+  "source.monitorIndex": { index: string | number; };
   "quality.fpsCapped": { hz: string | number; fps: string | number; };
   "quality.output": { width: string | number; height: string | number; };
   "quality.outputScaled": { width: string | number; height: string | number; sourceWidth: string | number; sourceHeight: string | number; };
@@ -514,6 +639,51 @@ export interface MessageParams {
   "update.iconInstallingTitle": { version: string | number; };
   "update.newVersion": { version: string | number; };
   "update.downloaded": { version: string | number; };
+  "backend.passwordTooLong": { max: string | number; };
+  "backend.embeddedPort": { port: string | number; error: string | number; };
+  "backend.embeddedServer": { cause: string | number; };
+  "backend.upnpFailed": { cause: string | number; };
+  "backend.upnpFailedDetail": { port: string | number; lan: string | number; };
+  "backend.inviteCreate": { cause: string | number; };
+  "backend.windowOpen": { cause: string | number; };
+  "backend.saveFailed": { cause: string | number; };
+  "backend.fingerprintMismatch": { stored: string | number; actual: string | number; };
+  "backend.nameLength": { min: string | number; max: string | number; };
+  "backend.reportNoFolder": { cause: string | number; };
+  "backend.reportSaveFailed": { cause: string | number; };
+  "backend.publishError": { error: string | number; };
+  "backend.ioError": { error: string | number; };
+  "backend.tlsError": { error: string | number; };
+  "backend.tlsHandshake": { error: string | number; };
+  "backend.resolveFailed": { host: string | number; error: string | number; };
+  "backend.unresolved": { addr: string | number; };
+  "backend.connectFailed": { addr: string | number; error: string | number; };
+  "backend.connectTimeout": { addr: string | number; };
+  "backend.websocketFailed": { error: string | number; };
+  "backend.connectAttempt": { error: string | number; };
+  "backend.webrtcError": { error: string | number; };
+  "backend.upnpDiscover": { error: string | number; };
+  "backend.upnpExternalIp": { error: string | number; };
+  "backend.upnpAddPort": { error: string | number; };
+  "backend.upnpRenew": { error: string | number; };
+  "backend.addrInvalidPort": { port: string | number; };
+  "backend.addrInvalidHost": { addr: string | number; };
+  "backend.inviteVersion": { version: string | number; };
+  "backend.inviteTooManyAddrs": { max: string | number; };
+  "backend.inviteNameTooLong": { max: string | number; };
+  "backend.serverNameTooLong": { max: string | number; };
+  "backend.mediaSourceNotFound": { detail: string | number; };
+  "backend.mediaInvalidSourceId": { detail: string | number; };
+  "backend.mediaCapture": { detail: string | number; };
+  "backend.mediaGraphics": { detail: string | number; };
+  "backend.mediaDeviceLost": { detail: string | number; };
+  "backend.mediaNoGpuConvert": { detail: string | number; };
+  "backend.mediaGpuConvert": { detail: string | number; };
+  "backend.mediaEncoder": { encoder: string | number; detail: string | number; };
+  "backend.mediaAudio": { detail: string | number; };
+  "backend.mediaAudioEncoder": { detail: string | number; };
+  "backend.mediaDisplayAffinity": { detail: string | number; };
+  "backend.mediaThread": { detail: string | number; };
 }
 
 export const ko: Readonly<Record<MessageKey, string>> = {
@@ -583,7 +753,8 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "tabs.menuReconnect": "다시 연결",
   "tabs.menuRename": "이름 변경",
   "tabs.menuRemove": "삭제",
-  "server.missing": "서버를 찾을 수 없습니다. 목록에서 삭제되었을 수 있습니다.",
+  "server.missing": "서버를 찾을 수 없습니다.",
+  "server.missingDetail": "목록에서 삭제되었을 수 있습니다.",
   "server.goHome": "홈으로",
   "server.fpDifferent": "지문 다름",
   "server.fpVerified": "지문 확인됨",
@@ -656,6 +827,9 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "source.monitor": "화면",
   "source.test": "개발용",
   "source.window": "창",
+  "source.monitorNamed": "화면 {index} ({name})",
+  "source.monitorIndex": "화면 {index}",
+  "source.testPattern": "테스트 패턴",
   "source.followLol": "롤 창: 게임이 시작되면 게임 화면으로 넘어가고, 게임이 끝나면 클라이언트로 돌아옵니다.",
   "source.followLolWithAudio": "롤 창: 게임이 시작되면 게임 화면과 소리로 넘어가고, 게임이 끝나면 클라이언트로 돌아옵니다.",
   "audioMode.systemExceptDiscord": "시스템 소리 (Discord 제외)",
@@ -766,7 +940,8 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "watch.viewers": "시청자 {count}명",
   "watch.connecting": "연결하는 중…",
   "watch.connectFailed": "서버에 연결하지 못했습니다.",
-  "watch.mediaFailed": "미디어 연결에 실패했습니다. 방화벽에서 UDP가 막혀 있는지 확인해 주세요.",
+  "watch.mediaFailed": "미디어 연결에 실패했습니다.",
+  "watch.mediaFailedDetail": "방화벽에서 UDP가 막혀 있는지 확인해 주세요.",
   "watch.ended": "방송이 끝났습니다.",
   "watch.endedDescription": "{who:이/가} 다시 방송을 시작하면 자동으로 다시 연결합니다.",
   "watch.broadcasterFallback": "방송자",
@@ -954,11 +1129,136 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "settings.notices": "제3자 고지",
   "settings.noticesDesc": "FFmpeg와 그 안의 라이브러리, 글꼴, 화면·Rust 라이브러리의 라이선스 고지입니다.",
   "settings.view": "보기",
+  "backend.serverNotFound": "서버를 찾을 수 없습니다",
+  "backend.broadcasterNotFound": "방송자를 찾을 수 없습니다",
+  "backend.devOnly": "개발 빌드에서만 쓸 수 있습니다",
+  "backend.broadcastingNoDisconnect": "방송 중인 서버는 연결을 끊을 수 없습니다.",
+  "backend.broadcastingNoDisconnectDetail": "방송을 먼저 끝내 주세요.",
+  "backend.broadcastingNoRemove": "방송 중인 서버는 삭제할 수 없습니다.",
+  "backend.broadcastingNoRemoveDetail": "방송을 먼저 끝내 주세요.",
+  "backend.alreadyBroadcasting": "이미 방송 중입니다",
+  "backend.notBroadcasting": "방송 중이 아닙니다",
+  "backend.passwordTooLong": "비밀번호가 너무 깁니다(최대 {max}자)",
+  "backend.sourceNotFound": "캡처 대상을 찾을 수 없습니다",
+  "backend.sourceGone": "캡처 대상을 찾을 수 없습니다.",
+  "backend.sourceGoneDetail": "목록을 새로 고쳐 주세요.",
+  "backend.cannotSwitchSource": "이 대상으로는 바꿀 수 없습니다",
+  "backend.noServerChosen": "방송할 서버를 골라 주세요",
+  "backend.captureStopped": "캡처가 멈췄습니다",
+  "backend.connectionLost": "서버와 연결이 끊어졌습니다",
+  "backend.disconnected": "연결을 끊었습니다",
+  "backend.serverRemoved": "서버를 삭제했습니다",
+  "backend.broadcastEnded": "방송을 끝냈습니다",
+  "backend.badResponse": "서버 응답이 올바르지 않습니다",
+  "backend.noResponse": "서버가 응답하지 않습니다",
+  "backend.serverHungUp": "서버가 연결을 끊었습니다",
+  "backend.ownBroadcast": "내 방송은 이 PC에서 시청할 수 없습니다.",
+  "backend.ownBroadcastDetail": "방송 소리가 이 PC에서 다시 재생되면 그 소리가 방송에 또 들어가 에코가 겹칩니다.",
+  "backend.sdpTooLong": "SDP가 너무 깁니다",
+  "backend.passwordChanged": "비밀번호가 바뀌었습니다.",
+  "backend.passwordChangedDetail": "다시 입력해 주세요.",
+  "backend.embeddedPort": "내장 서버를 열지 못했습니다: 포트 {port}을 열지 못했습니다: {error}",
+  "backend.embeddedServer": "내장 서버를 열지 못했습니다: {cause}",
+  "backend.upnpNoLan": "LAN 주소를 찾지 못했습니다",
+  "backend.upnpFailed": "{cause}.",
+  "backend.upnpFailedDetail": "공유기에서 TCP·UDP {port} 포트를 이 PC({lan})로 직접 열어 주세요.",
+  "backend.inviteCreate": "초대 코드를 만들지 못했습니다: {cause}",
+  "backend.noMainWindow": "메인 창이 없습니다",
+  "backend.windowOpen": "창을 열지 못했습니다: {cause}",
+  "backend.saveFailed": "설정을 저장하지 못했습니다: {cause}",
+  "backend.releasePage": "릴리스 페이지를 열지 못했습니다.",
+  "backend.fingerprintMismatch": "서버 인증서 지문이 저장된 것과 다릅니다(저장 {stored}…, 받은 값 {actual}…).",
+  "backend.fingerprintMismatchDetail": "서버를 다시 설치했다면 목록에서 삭제하고 새 초대 코드로 추가해 주세요.",
+  "backend.nameChars": "한글·영어·숫자·공백·하이픈(-)·언더바(_)만 쓸 수 있습니다.",
+  "backend.nameLength": "이름은 {min}자 이상 {max}자 이하로 적어야 합니다.",
+  "backend.reportBusy": "제보를 보내는 중입니다.",
+  "backend.reportCooldown": "방금 제보를 보냈습니다.",
+  "backend.reportCooldownDetail": "잠시 뒤 다시 보내 주세요.",
+  "backend.reportExpired": "제보 내용이 사라졌습니다.",
+  "backend.reportExpiredDetail": "창을 닫고 다시 열어 주세요.",
+  "backend.reportNoFolder": "저장할 폴더를 찾지 못했습니다: {cause}",
+  "backend.reportSaveFailed": "진단 파일을 저장하지 못했습니다: {cause}",
+  "backend.reportFileMissing": "저장한 진단 파일을 찾지 못했습니다.",
+  "backend.reportOpenFolder": "폴더를 열지 못했습니다.",
+  "backend.publishStopped": "송출을 끝냈습니다",
+  "backend.publishError": "연결 오류: {error}",
+  "backend.publishDead": "연결이 끊어졌습니다",
+  "backend.badRequest": "잘못된 요청입니다",
+  "backend.notAllowed": "이 서버에서는 방송할 수 없습니다",
+  "backend.alreadyPublishing": "이미 이 서버에서 방송 중입니다",
+  "backend.notFound": "방송을 찾을 수 없습니다.",
+  "backend.notFoundDetail": "이미 끝났을 수 있습니다",
+  "backend.passwordRequired": "비밀번호가 필요한 방송입니다",
+  "backend.wrongPassword": "비밀번호가 맞지 않습니다",
+  "backend.rateLimited": "시도가 너무 많습니다.",
+  "backend.rateLimitedDetail": "잠시 뒤에 다시 시도해 주세요",
+  "backend.serverFull": "서버가 가득 찼습니다",
+  "backend.serverInternal": "서버 내부 오류입니다",
+  "backend.serverClosed": "서버가 닫혔습니다",
+  "backend.ioError": "입출력 오류: {error}",
+  "backend.tlsError": "TLS 오류: {error}",
+  "backend.tlsHandshake": "TLS 오류: TLS 연결에 실패했습니다: {error}",
+  "backend.noCertificate": "TLS 오류: 서버 인증서를 받지 못했습니다",
+  "backend.noAddress": "주소가 없습니다",
+  "backend.resolveFailed": "{host}의 주소를 찾지 못했습니다: {error}",
+  "backend.unresolved": "{addr}의 주소가 없습니다",
+  "backend.connectFailed": "{addr}에 접속하지 못했습니다: {error}",
+  "backend.connectTimeout": "{addr}에 접속하지 못했습니다(시간 초과)",
+  "backend.websocketFailed": "WebSocket 연결 실패: {error}",
+  "backend.connectAttempt": "접속하지 못했습니다: {error}",
+  "backend.connectionClosed": "연결이 닫혔습니다",
+  "backend.webrtcError": "WebRTC 오류: {error}",
+  "backend.upnpDiscover": "UPnP 공유기를 찾지 못했습니다: {error}",
+  "backend.upnpExternalIp": "외부 IP를 확인하지 못했습니다: {error}",
+  "backend.upnpAddPort": "포트를 열지 못했습니다: {error}",
+  "backend.upnpRenew": "포트 임대를 갱신하지 못했습니다: {error}",
+  "backend.addrEmpty": "주소를 입력해 주세요",
+  "backend.addrHasScheme": "http:// 같은 접두어는 빼고 주소만 입력해 주세요",
+  "backend.addrInvalidPort": "포트가 올바르지 않습니다: {port} (1~65535)",
+  "backend.addrInvalidHost": "주소 형식이 올바르지 않습니다: {addr}",
+  "backend.inviteNotInvite": "초대 코드가 아닙니다",
+  "backend.inviteVersion": "지원하지 않는 초대 코드 버전입니다(v{version}).",
+  "backend.inviteVersionDetail": "앱을 업데이트해 주세요",
+  "backend.inviteMalformed": "초대 코드가 손상되었습니다.",
+  "backend.inviteMalformedDetail": "코드 전체를 다시 복사해 주세요",
+  "backend.inviteTooLong": "초대 코드가 너무 깁니다",
+  "backend.inviteNoAddress": "초대 코드에 접속 주소가 없습니다",
+  "backend.inviteTooManyAddrs": "접속 주소가 너무 많습니다(최대 {max}개)",
+  "backend.inviteNameTooLong": "이름이 너무 깁니다(최대 {max}자)",
+  "backend.invitePasswordWithoutBroadcaster": "비밀번호는 방송 초대 코드에만 넣을 수 있습니다",
+  "backend.serverNameEmpty": "서버 이름을 입력해 주세요",
+  "backend.serverNameTooLong": "서버 이름이 너무 깁니다(최대 {max}자)",
+  "backend.passwordEmpty": "비밀번호를 입력해 주세요",
+  "backend.fingerprintInvalid": "인증서 지문 형식이 올바르지 않습니다",
+  "backend.idInvalid": "ID 형식이 올바르지 않습니다",
+  "backend.mediaCaptureUnsupported": "이 PC에서는 화면 캡처(Windows.Graphics.Capture)를 쓸 수 없습니다",
+  "backend.mediaSourceNotFound": "캡처할 대상을 찾을 수 없습니다: {detail}",
+  "backend.mediaInvalidSourceId": "잘못된 캡처 대상 ID입니다: {detail}",
+  "backend.mediaCapture": "화면 캡처를 시작하지 못했습니다: {detail}",
+  "backend.mediaSourceClosed": "캡처 대상이 닫혔습니다",
+  "backend.mediaGraphics": "그래픽 장치(Direct3D 11) 오류: {detail}",
+  "backend.mediaDeviceLost": "그래픽 장치가 초기화되어 방송을 멈췄습니다({detail}).",
+  "backend.mediaDeviceLostDetail": "방송을 다시 시작해 주세요",
+  "backend.mediaNoEncoder": "하드웨어 H.264 인코더(NVIDIA·AMD·Intel)를 찾지 못해 방송할 수 없습니다",
+  "backend.mediaNoGpuConvert": "GPU 영상 변환(Direct3D 11 Video Processor)을 쓸 수 없어 방송할 수 없습니다: {detail}",
+  "backend.mediaGpuConvert": "GPU 영상 변환(Direct3D 11 Video Processor)이 실패해 방송을 멈췄습니다: {detail}",
+  "backend.mediaEncoder": "인코더 오류({encoder}): {detail}",
+  "backend.mediaAudio": "오디오 캡처 오류: {detail}",
+  "backend.mediaAudioEncoder": "오디오 인코더(Opus) 오류: {detail}",
+  "backend.mediaDisplayAffinity": "창 캡처 제외 설정에 실패했습니다: {detail}",
+  "backend.mediaThread": "내부 스레드를 시작하지 못했습니다: {detail}",
 };
 
 export const en: Readonly<Partial<Record<MessageKey, string>>> = {
   "language.switchLabel": "Show in English",
   "language.saveFailed": "Couldn't save the language setting.",
+  "server.missing": "Server not found.",
+  "server.missingDetail": "It may have been removed from the list.",
+  "source.monitorNamed": "Display {index} ({name})",
+  "source.monitorIndex": "Display {index}",
+  "source.testPattern": "Test pattern",
+  "watch.mediaFailed": "The media connection failed.",
+  "watch.mediaFailedDetail": "Check whether your firewall blocks UDP.",
   "displayName.chars": "Only Korean, English letters, numbers, spaces, hyphens (-) and underscores (_) are allowed.",
   "displayName.length": "Names must be 2 to 9 characters long.",
   "nameSetup.title": "Choose a nickname",
@@ -967,4 +1267,122 @@ export const en: Readonly<Partial<Record<MessageKey, string>>> = {
   "nameSetup.hint": "2–9 characters: Korean, English letters, numbers, spaces, hyphens (-) and underscores (_)",
   "nameSetup.submit": "Continue",
   "settings.language": "Language",
+  "backend.serverNotFound": "Server not found",
+  "backend.broadcasterNotFound": "Broadcaster not found",
+  "backend.devOnly": "Only available in development builds",
+  "backend.broadcastingNoDisconnect": "You cannot disconnect from the server you are broadcasting on.",
+  "backend.broadcastingNoDisconnectDetail": "End the broadcast first.",
+  "backend.broadcastingNoRemove": "You cannot remove the server you are broadcasting on.",
+  "backend.broadcastingNoRemoveDetail": "End the broadcast first.",
+  "backend.alreadyBroadcasting": "Already broadcasting",
+  "backend.notBroadcasting": "Not broadcasting",
+  "backend.passwordTooLong": "The password is too long (at most {max} characters)",
+  "backend.sourceNotFound": "Capture target not found",
+  "backend.sourceGone": "Capture target not found.",
+  "backend.sourceGoneDetail": "Refresh the list.",
+  "backend.cannotSwitchSource": "You cannot switch to this target",
+  "backend.noServerChosen": "Choose a server to broadcast on",
+  "backend.captureStopped": "Capture stopped",
+  "backend.connectionLost": "Lost connection to the server",
+  "backend.disconnected": "Disconnected",
+  "backend.serverRemoved": "Server removed",
+  "backend.broadcastEnded": "Broadcast ended",
+  "backend.badResponse": "The server sent an invalid response",
+  "backend.noResponse": "The server is not responding",
+  "backend.serverHungUp": "The server closed the connection",
+  "backend.ownBroadcast": "You can't watch your own broadcast on this PC.",
+  "backend.ownBroadcastDetail": "Its sound would play here and go back into the broadcast, stacking echoes.",
+  "backend.sdpTooLong": "The SDP is too long",
+  "backend.passwordChanged": "The password has changed.",
+  "backend.passwordChangedDetail": "Enter it again.",
+  "backend.embeddedPort": "Could not open the built-in server: could not open port {port}: {error}",
+  "backend.embeddedServer": "Could not open the built-in server: {cause}",
+  "backend.upnpNoLan": "Could not find the LAN address",
+  "backend.upnpFailed": "{cause}.",
+  "backend.upnpFailedDetail": "Open TCP and UDP port {port} on your router to this PC ({lan}).",
+  "backend.inviteCreate": "Could not create the invite code: {cause}",
+  "backend.noMainWindow": "The main window is missing",
+  "backend.windowOpen": "Could not open the window: {cause}",
+  "backend.saveFailed": "Could not save the settings: {cause}",
+  "backend.releasePage": "Could not open the release page.",
+  "backend.fingerprintMismatch": "The server certificate fingerprint differs from the saved one (saved {stored}…, received {actual}…).",
+  "backend.fingerprintMismatchDetail": "If the server was reinstalled, remove it from the list and add it again with a new invite code.",
+  "backend.nameChars": "Only Korean, English letters, numbers, spaces, hyphens (-) and underscores (_) are allowed.",
+  "backend.nameLength": "Names must be {min} to {max} characters long.",
+  "backend.reportBusy": "A report is already being sent.",
+  "backend.reportCooldown": "A report was just sent.",
+  "backend.reportCooldownDetail": "Try again in a moment.",
+  "backend.reportExpired": "The report contents are gone.",
+  "backend.reportExpiredDetail": "Close the window and open it again.",
+  "backend.reportNoFolder": "Could not find a folder to save to: {cause}",
+  "backend.reportSaveFailed": "Could not save the diagnostics file: {cause}",
+  "backend.reportFileMissing": "Could not find the saved diagnostics file.",
+  "backend.reportOpenFolder": "Could not open the folder.",
+  "backend.publishStopped": "Publishing stopped",
+  "backend.publishError": "Connection error: {error}",
+  "backend.publishDead": "Connection lost",
+  "backend.badRequest": "Bad request",
+  "backend.notAllowed": "Broadcasting is not allowed on this server",
+  "backend.alreadyPublishing": "Already broadcasting on this server",
+  "backend.notFound": "Broadcast not found.",
+  "backend.notFoundDetail": "It may have ended",
+  "backend.passwordRequired": "This broadcast requires a password",
+  "backend.wrongPassword": "Wrong password",
+  "backend.rateLimited": "Too many attempts.",
+  "backend.rateLimitedDetail": "Try again later",
+  "backend.serverFull": "The server is full",
+  "backend.serverInternal": "Internal server error",
+  "backend.serverClosed": "The server shut down",
+  "backend.ioError": "I/O error: {error}",
+  "backend.tlsError": "TLS error: {error}",
+  "backend.tlsHandshake": "TLS error: the TLS connection failed: {error}",
+  "backend.noCertificate": "TLS error: no server certificate was received",
+  "backend.noAddress": "No address",
+  "backend.resolveFailed": "Could not resolve {host}: {error}",
+  "backend.unresolved": "{addr} has no address",
+  "backend.connectFailed": "Could not connect to {addr}: {error}",
+  "backend.connectTimeout": "Could not connect to {addr} (timed out)",
+  "backend.websocketFailed": "WebSocket connection failed: {error}",
+  "backend.connectAttempt": "Could not connect: {error}",
+  "backend.connectionClosed": "The connection was closed",
+  "backend.webrtcError": "WebRTC error: {error}",
+  "backend.upnpDiscover": "Could not find a UPnP router: {error}",
+  "backend.upnpExternalIp": "Could not get the external IP: {error}",
+  "backend.upnpAddPort": "Could not open the port: {error}",
+  "backend.upnpRenew": "Could not renew the port lease: {error}",
+  "backend.addrEmpty": "Enter an address",
+  "backend.addrHasScheme": "Enter the address without a prefix such as http://",
+  "backend.addrInvalidPort": "Invalid port: {port} (1–65535)",
+  "backend.addrInvalidHost": "Invalid address: {addr}",
+  "backend.inviteNotInvite": "This is not an invite code",
+  "backend.inviteVersion": "Unsupported invite code version (v{version}).",
+  "backend.inviteVersionDetail": "Update the app",
+  "backend.inviteMalformed": "The invite code is damaged.",
+  "backend.inviteMalformedDetail": "Copy the whole code again",
+  "backend.inviteTooLong": "The invite code is too long",
+  "backend.inviteNoAddress": "The invite code has no address",
+  "backend.inviteTooManyAddrs": "Too many addresses (at most {max})",
+  "backend.inviteNameTooLong": "The name is too long (at most {max} characters)",
+  "backend.invitePasswordWithoutBroadcaster": "Only a broadcast invite code can carry a password",
+  "backend.serverNameEmpty": "Enter a server name",
+  "backend.serverNameTooLong": "The server name is too long (at most {max} characters)",
+  "backend.passwordEmpty": "Enter a password",
+  "backend.fingerprintInvalid": "Invalid certificate fingerprint",
+  "backend.idInvalid": "Invalid ID",
+  "backend.mediaCaptureUnsupported": "Screen capture (Windows.Graphics.Capture) is not available on this PC",
+  "backend.mediaSourceNotFound": "Capture target not found: {detail}",
+  "backend.mediaInvalidSourceId": "Invalid capture target ID: {detail}",
+  "backend.mediaCapture": "Could not start screen capture: {detail}",
+  "backend.mediaSourceClosed": "The capture target was closed",
+  "backend.mediaGraphics": "Graphics device (Direct3D 11) error: {detail}",
+  "backend.mediaDeviceLost": "The graphics device was reset and the broadcast stopped ({detail}).",
+  "backend.mediaDeviceLostDetail": "Start the broadcast again",
+  "backend.mediaNoEncoder": "No hardware H.264 encoder (NVIDIA, AMD, Intel) was found, so you cannot broadcast",
+  "backend.mediaNoGpuConvert": "GPU video conversion (Direct3D 11 Video Processor) is not available, so you cannot broadcast: {detail}",
+  "backend.mediaGpuConvert": "GPU video conversion (Direct3D 11 Video Processor) failed and the broadcast stopped: {detail}",
+  "backend.mediaEncoder": "Encoder error ({encoder}): {detail}",
+  "backend.mediaAudio": "Audio capture error: {detail}",
+  "backend.mediaAudioEncoder": "Audio encoder (Opus) error: {detail}",
+  "backend.mediaDisplayAffinity": "Could not exclude the window from capture: {detail}",
+  "backend.mediaThread": "Could not start an internal thread: {detail}",
 };

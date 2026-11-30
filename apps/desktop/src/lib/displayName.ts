@@ -53,7 +53,7 @@ export function shownDisplayNameError(raw: string, submitted: boolean): DisplayN
   return error;
 }
 
-/** 이름 입력 화면에 처음 채워 둘 값: 기본 이름(`사용자-<설치 ID 앞 4자>`)이면 비우고, 아니면 지금 이름. */
-export function initialDisplayName(settings: Pick<Settings, "displayName" | "installId">): string {
-  return settings.displayName === `사용자-${settings.installId.slice(0, 4)}` ? "" : settings.displayName;
+/** 이름 입력 화면에 처음 채워 둘 값: 기본 이름(백엔드가 알린다, `displayNameIsDefault`)이면 비우고, 아니면 지금 이름. */
+export function initialDisplayName(settings: Pick<Settings, "displayName" | "displayNameIsDefault">): string {
+  return settings.displayNameIsDefault ? "" : settings.displayName;
 }

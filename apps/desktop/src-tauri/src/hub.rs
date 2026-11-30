@@ -18,30 +18,20 @@ use dongsi_core::proto::{
     BroadcastInfo, ClientMsg, ErrorCode, PROTOCOL_VERSION, ServerMsg, ViewerInfo, decode_thumbnail,
 };
 use dongsi_core::{Fingerprint, InstallId, ServerAddr, ServerId};
-use dongsi_net::NetError;
 use dongsi_net::signal::{self, SignalSender};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::oneshot;
 use tracing::{debug, info, warn};
 
-use crate::commands::{AppState, FingerprintView};
-use crate::error::{CmdError, CmdResult};
+use crate::commands::AppState;
+use crate::error::{CmdError, CmdResult, closing_reason, server_error};
 
 /// 내장 서버(내 방송)의 허브 키.
 pub const HOST_KEY: &str = "host";
 
 const WELCOME_TIMEOUT: Duration = Duration::from_secs(8);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
-
-/// 연결이 서버 쪽에서 끊겼을 때의 기본 이유.
-pub const REASON_LOST: &str = "서버와 연결이 끊어졌습니다";
-/// 사용자가 연결을 끊었을 때.
-pub const REASON_USER: &str = "연결을 끊었습니다";
-/// 서버를 목록에서 삭제했을 때.
-pub const REASON_REMOVED: &str = "서버를 삭제했습니다";
-/// 방송을 끝내면서 내장 서버 연결을 닫을 때.
-pub const REASON_BROADCAST_ENDED: &str = "방송을 끝냈습니다";
 
 /// 접속 대상.
 #[derive(Debug, Clone)]
@@ -72,10 +62,10 @@ pub enum HubEvent {
         key: String,
         viewers: Vec<ViewerInfo>,
     },
-    /// 연결이 닫혔다. 같은 연결에 대해 한 번만 온다.
+    /// 연결이 닫혔다. 같은 연결에 대해 한 번만 온다. `reason`은 화면에 보이는 이유(코드+값, [`CmdError`]).
     ServerClosed {
         key: String,
-        reason: String,
+        reason: CmdError,
     },
     /// 방송 목록의 썸네일 번호가 바뀌었다(새 그림, 또는 `None`: 그림·방송이 없어짐). 연결이 열릴 때는 그림이
     /// 있는 방송마다 한 번씩 온다. 그림은 [`ServerConn::thumbnail`]로 받는다.
@@ -115,18 +105,18 @@ pub struct ServerConn {
     /// 닫힘을 이미 알렸는지도 겸한다(사용자 끊기와 서버 쪽 끊김 중 먼저 온 것 하나만 알린다).
     closed: Arc<AtomicBool>,
     /// 닫힌 이유(`ServerClosed`로 알린 것과 같은 값). `closed`를 올릴 때 같은 잠금 안에서 넣는다.
-    close_reason: Arc<Mutex<Option<String>>>,
+    close_reason: Arc<Mutex<Option<CmdError>>>,
     /// 내 방송의 시청자 목록(방송자일 때만 서버가 보낸다).
     viewers: Mutex<Vec<ViewerInfo>>,
 }
 
 /// 닫힘을 한 번만 표시하고 이유를 남긴다. 이번 호출이 처음이면 true.
-fn mark_closed(closed: &AtomicBool, slot: &Mutex<Option<String>>, reason: &str) -> bool {
+fn mark_closed(closed: &AtomicBool, slot: &Mutex<Option<CmdError>>, reason: &CmdError) -> bool {
     let mut guard = slot.lock().unwrap_or_else(|e| e.into_inner());
     if closed.swap(true, Ordering::AcqRel) {
         return false;
     }
-    *guard = Some(reason.to_owned());
+    *guard = Some(reason.clone());
     true
 }
 
@@ -216,13 +206,19 @@ impl ServerConn {
                 code: ErrorCode::NotFound,
                 ..
             } => Ok(None),
-            ServerMsg::Error { message, .. } => Err(CmdError::new(message)),
-            _ => Err(CmdError::new("서버 응답이 올바르지 않습니다")),
+            ServerMsg::Error {
+                code,
+                message,
+                server_version,
+                server_protocol,
+                ..
+            } => Err(server_error(code, message, server_version, server_protocol)),
+            _ => Err(CmdError::bad_response()),
         }
     }
 
-    /// 닫힌 이유(서버가 알려 준 이유나 `REASON_*`). 닫힘을 허브가 아직 못 알렸으면 `None`.
-    pub fn close_reason(&self) -> Option<String> {
+    /// 닫힌 이유(서버가 알려 준 이유나 [`CmdError::connection_lost`] 등). 닫힘을 허브가 아직 못 알렸으면 `None`.
+    pub fn close_reason(&self) -> Option<CmdError> {
         self.close_reason
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -232,7 +228,7 @@ impl ServerConn {
     pub fn send(&self, msg: ClientMsg) -> CmdResult<()> {
         self.sender
             .send(msg)
-            .map_err(|_| CmdError::new(REASON_LOST))
+            .map_err(|_| CmdError::connection_lost())
     }
 
     /// 요청을 보내고 같은 `req`의 응답(또는 오류)을 기다린다.
@@ -246,19 +242,19 @@ impl ServerConn {
         self.send(build(req))?;
         match tokio::time::timeout(REQUEST_TIMEOUT, rx).await {
             Ok(Ok(msg)) => Ok(msg),
-            Ok(Err(_)) => Err(CmdError::new(REASON_LOST)),
+            Ok(Err(_)) => Err(CmdError::connection_lost()),
             Err(_) => {
                 self.pending
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
                     .remove(&req);
-                Err(CmdError::new("서버가 응답하지 않습니다"))
+                Err(CmdError::no_response())
             }
         }
     }
 
     /// 이쪽에서 연결을 닫는다. 이미 닫힌(닫힘을 알린) 연결이면 아무것도 하지 않는다.
-    fn close(&self, reason: &str) {
+    fn close(&self, reason: &CmdError) {
         if !mark_closed(&self.closed, &self.close_reason, reason) {
             return;
         }
@@ -270,7 +266,7 @@ impl ServerConn {
         self.sender.close();
         self.host.emit(HubEvent::ServerClosed {
             key: self.key.clone(),
-            reason: reason.to_owned(),
+            reason: reason.clone(),
         });
     }
 }
@@ -345,13 +341,11 @@ impl Hub {
         {
             return Ok(t.clone());
         }
-        let id: ServerId = key
-            .parse()
-            .map_err(|_| CmdError::new("서버를 찾을 수 없습니다"))?;
+        let id: ServerId = key.parse().map_err(|_| CmdError::server_not_found())?;
         let mut target = self
             .host
             .saved_target(id)
-            .ok_or_else(|| CmdError::new("서버를 찾을 수 없습니다"))?;
+            .ok_or_else(CmdError::server_not_found)?;
         if let Some(addr) = self
             .preferred
             .lock()
@@ -413,8 +407,8 @@ impl Hub {
 
     /// 그 키의 열린 연결을 닫고 `ServerClosed`를 한 번 알린다. 열린 연결이 없으면 아무 일도 없다.
     ///
-    /// `reason`은 화면에 보이는 이유(예: [`REASON_USER`]). 로컬 감지 대상(`local-…`)은 지우지 않는다.
-    pub fn disconnect(&self, key: &str, reason: &str) {
+    /// `reason`은 화면에 보이는 이유(예: [`CmdError::disconnected_by_user`]). 로컬 감지 대상(`local-…`)은 지우지 않는다.
+    pub fn disconnect(&self, key: &str, reason: &CmdError) {
         let conns: Vec<Arc<ServerConn>> = {
             let mut open = self.open.lock().unwrap_or_else(|e| e.into_inner());
             let mut found = Vec::new();
@@ -447,24 +441,20 @@ impl Hub {
     }
 
     async fn open(&self, key: &str, target: Target) -> CmdResult<Arc<ServerConn>> {
-        let mut conn = signal::connect_any(&target.addrs, target.fingerprint)
-            .await
-            .map_err(net_error)?;
+        let mut conn = signal::connect_any(&target.addrs, target.fingerprint).await?;
         let (install_id, display_name) = self.host.identity();
-        conn.sender
-            .send(ClientMsg::Hello {
-                protocol: PROTOCOL_VERSION,
-                app_version: env!("CARGO_PKG_VERSION").into(),
-                install_id,
-                display_name,
-                connected_ip: Some(signal::connected_ip(&conn)),
-                host_token: target.host_token.clone(),
-            })
-            .map_err(net_error)?;
+        conn.sender.send(ClientMsg::Hello {
+            protocol: PROTOCOL_VERSION,
+            app_version: env!("CARGO_PKG_VERSION").into(),
+            install_id,
+            display_name,
+            connected_ip: Some(signal::connected_ip(&conn)),
+            host_token: target.host_token.clone(),
+        })?;
         let first = tokio::time::timeout(WELCOME_TIMEOUT, conn.receiver.recv())
             .await
-            .map_err(|_| CmdError::new("서버가 응답하지 않습니다"))?
-            .ok_or_else(|| CmdError::new("서버가 연결을 끊었습니다"))?;
+            .map_err(|_| CmdError::no_response())?
+            .ok_or_else(CmdError::server_hung_up)?;
         let (server_name, can_publish, host_only, broadcasts) = match first {
             ServerMsg::Welcome {
                 server_name,
@@ -481,16 +471,11 @@ impl Hub {
                 ..
             } => {
                 conn.sender.close();
-                return Err(match code {
-                    ErrorCode::ProtocolMismatch => {
-                        protocol_mismatch_error(server_version, server_protocol)
-                    }
-                    _ => CmdError::new(message),
-                });
+                return Err(server_error(code, message, server_version, server_protocol));
             }
             _ => {
                 conn.sender.close();
-                return Err(CmdError::new("서버 응답이 올바르지 않습니다"));
+                return Err(CmdError::bad_response());
             }
         };
 
@@ -537,7 +522,7 @@ impl Hub {
         let key = key.to_owned();
         let mut receiver = conn.receiver;
         tokio::spawn(async move {
-            let mut reason = REASON_LOST.to_string();
+            let mut reason = CmdError::connection_lost();
             while let Some(msg) = receiver.recv().await {
                 let Some(sc) = weak.upgrade() else { break };
                 handle_server_msg(&*host, &sc, msg, &mut reason);
@@ -555,67 +540,6 @@ impl Hub {
         });
         Ok(sc)
     }
-}
-
-fn net_error(e: NetError) -> CmdError {
-    match e {
-        NetError::FingerprintMismatch { expected, actual } => CmdError::with_detail(
-            format!(
-                "서버 인증서 지문이 저장된 것과 다릅니다(저장 {}…, 받은 값 {}…). \
-                 서버를 다시 설치했다면 목록에서 삭제하고 새 초대 코드로 추가해 주세요.",
-                expected.short(),
-                actual.short()
-            ),
-            "fingerprintMismatch",
-            FingerprintMismatchDetail {
-                stored: expected.into(),
-                actual: actual.into(),
-            },
-        ),
-        other => CmdError::new(other.to_string()),
-    }
-}
-
-/// `fingerprintMismatch` 오류의 `detail`.
-#[derive(Serialize)]
-struct FingerprintMismatchDetail {
-    stored: FingerprintView,
-    actual: FingerprintView,
-}
-
-/// `protocolMismatch` 오류의 `detail`.
-/// `server_version`·`server_protocol`이 `None`이면 0.1.x 같은 옛 서버다.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct ProtocolMismatchDetail {
-    app_version: &'static str,
-    app_protocol: u32,
-    server_version: Option<String>,
-    server_protocol: Option<u32>,
-}
-
-fn protocol_mismatch_error(
-    server_version: Option<String>,
-    server_protocol: Option<u32>,
-) -> CmdError {
-    let app_version = env!("CARGO_PKG_VERSION");
-    let server_version = server_version
-        .map(|s| s.trim().to_owned())
-        .filter(|s| !s.is_empty());
-    let message = match &server_version {
-        Some(sv) => format!("서버({sv})와 앱({app_version})의 버전이 달라 연결할 수 없습니다."),
-        None => "서버와 앱의 버전이 달라 연결할 수 없습니다.".to_owned(),
-    };
-    CmdError::with_detail(
-        message,
-        "protocolMismatch",
-        ProtocolMismatchDetail {
-            app_version,
-            app_protocol: PROTOCOL_VERSION,
-            server_version,
-            server_protocol,
-        },
-    )
 }
 
 fn deliver(sc: &ServerConn, req: u32, msg: ServerMsg) {
@@ -654,7 +578,7 @@ fn thumbnail_changes(
     out
 }
 
-fn handle_server_msg(host: &dyn HubHost, sc: &ServerConn, msg: ServerMsg, reason: &mut String) {
+fn handle_server_msg(host: &dyn HubHost, sc: &ServerConn, msg: ServerMsg, reason: &mut CmdError) {
     let key = sc.key.as_str();
     match msg {
         ServerMsg::Published { req, .. }
@@ -704,15 +628,14 @@ fn handle_server_msg(host: &dyn HubHost, sc: &ServerConn, msg: ServerMsg, reason
                 viewers,
             });
         }
-        ServerMsg::Closing { reason: r, .. } => *reason = r,
+        ServerMsg::Closing { reason: r, code } => *reason = closing_reason(code, r),
         ServerMsg::Welcome { .. } | ServerMsg::Pong { .. } => {}
     }
 }
 
 /// 방송자 ID 문자열을 읽는다.
 pub fn parse_broadcaster(id: &str) -> CmdResult<InstallId> {
-    id.parse()
-        .map_err(|_| CmdError::new("방송자를 찾을 수 없습니다"))
+    id.parse().map_err(|_| CmdError::broadcaster_not_found())
 }
 
 // ---------- Tauri 연결 ----------
@@ -734,7 +657,7 @@ struct BroadcastEndedEvent<'a> {
 #[serde(rename_all = "camelCase")]
 struct ClosedEvent<'a> {
     key: &'a str,
-    reason: &'a str,
+    reason: &'a CmdError,
 }
 
 #[derive(Clone, Serialize)]
@@ -903,7 +826,7 @@ mod tests {
         }
 
         /// 제한 시간 안에 `ServerClosed`가 올 때까지 기다린다(다른 이벤트는 건너뛴다).
-        async fn next_closed(&mut self) -> (String, String) {
+        async fn next_closed(&mut self) -> (String, CmdError) {
             let deadline = Instant::now() + Duration::from_secs(10);
             loop {
                 let left = deadline.saturating_duration_since(Instant::now());
@@ -918,7 +841,7 @@ mod tests {
         }
 
         /// `dur` 동안 들어오는 `ServerClosed`를 모두 모은다.
-        async fn closed_within(&mut self, dur: Duration) -> Vec<(String, String)> {
+        async fn closed_within(&mut self, dur: Duration) -> Vec<(String, CmdError)> {
             let end = Instant::now() + dur;
             let mut out = Vec::new();
             while let Ok(Some(event)) = tokio::time::timeout(
@@ -1162,10 +1085,7 @@ mod tests {
     async fn connect_to_unknown_server_fails_and_is_not_listed() {
         let f = Fixture::new().await;
         let err = f.hub.connect("local-nobody").await.err().unwrap();
-        assert_eq!(
-            json(&err),
-            serde_json::json!({ "message": "서버를 찾을 수 없습니다" })
-        );
+        assert_eq!(err, CmdError::server_not_found());
         assert!(f.hub.connected_keys().is_empty());
     }
 
@@ -1176,7 +1096,8 @@ mod tests {
         let conn = f.hub.connect("local-abc").await.unwrap();
         f.wait_connections(1).await;
 
-        f.hub.disconnect("local-abc", REASON_USER);
+        f.hub
+            .disconnect("local-abc", &CmdError::disconnected_by_user());
         assert!(conn.is_closed());
         assert!(f.hub.connected_keys().is_empty());
         assert!(conn.send(ClientMsg::Unpublish).is_err());
@@ -1184,14 +1105,16 @@ mod tests {
         let closed = f.closed_within(Duration::from_millis(1200)).await;
         assert_eq!(
             closed,
-            vec![("local-abc".to_string(), "연결을 끊었습니다".to_string())]
+            vec![("local-abc".to_string(), CmdError::disconnected_by_user())]
         );
         // 서버 쪽에서도 연결이 실제로 닫혔다.
         f.wait_connections(0).await;
 
         // 이미 닫았으면 아무 일도 없다(멱등).
-        f.hub.disconnect("local-abc", REASON_USER);
-        f.hub.disconnect("local-other", REASON_USER);
+        f.hub
+            .disconnect("local-abc", &CmdError::disconnected_by_user());
+        f.hub
+            .disconnect("local-other", &CmdError::disconnected_by_user());
         assert!(f.closed_within(Duration::from_millis(200)).await.is_empty());
 
         // 대상은 남아 있어서 다시 연결할 수 있고, 목록에 다시 나타난다.
@@ -1214,15 +1137,13 @@ mod tests {
             })
         };
         tokio::time::sleep(Duration::from_millis(100)).await;
-        f.hub.disconnect("local-abc", REASON_USER);
+        f.hub
+            .disconnect("local-abc", &CmdError::disconnected_by_user());
         let result = tokio::time::timeout(Duration::from_secs(3), waiting)
             .await
             .expect("끊었는데 요청이 계속 기다립니다")
             .unwrap();
-        assert_eq!(
-            json(&result.err().unwrap()),
-            serde_json::json!({ "message": "서버와 연결이 끊어졌습니다" })
-        );
+        assert_eq!(result.err().unwrap(), CmdError::connection_lost());
     }
 
     #[tokio::test]
@@ -1248,18 +1169,17 @@ mod tests {
                 closed.push((key, reason));
             }
         }
-        assert_eq!(
-            closed,
-            vec![("local-abc".to_string(), "Server closed".to_string())]
-        );
+        // 서버가 `Closing { code: shutdown }`을 보냈다: 화면은 코드로 문장을 고르고, 서버 글은 대체 문구로만 남는다.
+        let shutdown = CmdError::coded("serverClosed", "Server closed");
+        assert_eq!(closed, vec![("local-abc".to_string(), shutdown.clone())]);
         assert!(hub.connected_keys().is_empty());
         // 감시하는 쪽(방송 화면)이 같은 이유를 읽을 수 있다.
         assert!(conn.is_closed());
-        assert_eq!(conn.close_reason().as_deref(), Some("Server closed"));
+        assert_eq!(conn.close_reason(), Some(shutdown.clone()));
         // 이미 닫힌 연결을 끊어도 이벤트가 더 나오지 않고 이유도 바뀌지 않는다.
-        hub.disconnect("local-abc", REASON_USER);
+        hub.disconnect("local-abc", &CmdError::disconnected_by_user());
         assert!(events.try_recv().is_err());
-        assert_eq!(conn.close_reason().as_deref(), Some("Server closed"));
+        assert_eq!(conn.close_reason(), Some(shutdown));
     }
 
     #[tokio::test]
@@ -1277,15 +1197,11 @@ mod tests {
         let v = json(&err);
         let actual = f.server.fingerprint();
         assert_eq!(v["code"], "fingerprintMismatch");
-        assert_eq!(
-            v["message"],
-            format!(
-                "서버 인증서 지문이 저장된 것과 다릅니다(저장 {}…, 받은 값 {}…). \
-                 서버를 다시 설치했다면 목록에서 삭제하고 새 초대 코드로 추가해 주세요.",
-                stored.short(),
-                actual.short()
-            )
-        );
+        assert!(v["message"].as_str().unwrap().contains(&format!(
+            "saved {}…, received {}…",
+            stored.short(),
+            actual.short()
+        )));
         assert_eq!(v["detail"]["stored"]["full"], stored.to_hex_colon());
         assert_eq!(v["detail"]["stored"]["short"], stored.short());
         assert_eq!(v["detail"]["actual"]["full"], actual.to_hex_colon());
@@ -1325,11 +1241,7 @@ mod tests {
             .disconnect_unless_broadcasting(&f.hub, HOST_KEY)
             .err()
             .unwrap();
-        assert_eq!(json(&err)["code"], "broadcasting");
-        assert_eq!(
-            json(&err)["message"],
-            "방송 중인 서버는 연결을 끊을 수 없습니다. 방송을 먼저 끝내 주세요."
-        );
+        assert_eq!(err, CmdError::broadcasting_no_disconnect());
         assert!(f.hub.get(HOST_KEY).await.is_some());
         assert!(f.closed_within(Duration::from_millis(200)).await.is_empty());
 
@@ -1337,7 +1249,7 @@ mod tests {
         broadcaster
             .disconnect_unless_broadcasting(&f.hub, "local-abc")
             .unwrap();
-        assert_eq!(f.next_closed().await.1, "연결을 끊었습니다");
+        assert_eq!(f.next_closed().await.1, CmdError::disconnected_by_user());
 
         // 방송이 끝나면(키를 비우면) 끊을 수 있다.
         broadcaster.set_busy(None);
@@ -1345,33 +1257,5 @@ mod tests {
             .disconnect_unless_broadcasting(&f.hub, HOST_KEY)
             .unwrap();
         assert_eq!(f.next_closed().await.0, HOST_KEY);
-    }
-
-    #[test]
-    fn protocol_mismatch_error_includes_versions_or_handles_legacy() {
-        let newer = json(&protocol_mismatch_error(Some("0.3.0".into()), Some(7)));
-        assert_eq!(newer["code"], "protocolMismatch");
-        assert_eq!(
-            newer["message"],
-            format!(
-                "서버(0.3.0)와 앱({})의 버전이 달라 연결할 수 없습니다.",
-                env!("CARGO_PKG_VERSION")
-            )
-        );
-        assert_eq!(newer["detail"]["appVersion"], env!("CARGO_PKG_VERSION"));
-        assert_eq!(newer["detail"]["appProtocol"], PROTOCOL_VERSION);
-        assert_eq!(newer["detail"]["serverVersion"], "0.3.0");
-        assert_eq!(newer["detail"]["serverProtocol"], 7);
-
-        let legacy = json(&protocol_mismatch_error(None, None));
-        assert_eq!(legacy["code"], "protocolMismatch");
-        assert_eq!(
-            legacy["message"],
-            "서버와 앱의 버전이 달라 연결할 수 없습니다."
-        );
-        assert_eq!(legacy["detail"]["appVersion"], env!("CARGO_PKG_VERSION"));
-        assert_eq!(legacy["detail"]["appProtocol"], PROTOCOL_VERSION);
-        assert!(legacy["detail"]["serverVersion"].is_null());
-        assert!(legacy["detail"]["serverProtocol"].is_null());
     }
 }

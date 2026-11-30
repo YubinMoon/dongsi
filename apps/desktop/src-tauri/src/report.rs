@@ -497,15 +497,18 @@ impl Reports {
     pub fn begin_send(&self, now: Instant) -> CmdResult<()> {
         let mut inner = self.lock();
         if inner.sending {
-            return Err(CmdError::with_code("제보를 보내는 중입니다.", "reportBusy"));
+            return Err(CmdError::coded(
+                "reportBusy",
+                "A report is already being sent.",
+            ));
         }
         if inner
             .last_sent
             .is_some_and(|t| now.saturating_duration_since(t) < COOLDOWN)
         {
-            return Err(CmdError::with_code(
-                "방금 제보를 보냈습니다. 잠시 뒤 다시 보내 주세요.",
+            return Err(CmdError::coded(
                 "reportCooldown",
+                "A report was just sent. Try again in a moment.",
             ));
         }
         inner.sending = true;
@@ -730,15 +733,27 @@ fn reports_dir(app: &AppHandle) -> CmdResult<PathBuf> {
     Ok(app
         .path()
         .app_local_data_dir()
-        .map_err(|e| CmdError::new(format!("저장할 폴더를 찾지 못했습니다: {e}")))?
+        .map_err(|e| {
+            CmdError::wrap(
+                "reportNoFolder",
+                "Could not find a folder to save to",
+                e.into(),
+            )
+        })?
         .join("reports"))
 }
 
 fn save(app: &AppHandle, draft: &Draft, description: &str, kind: FileKind) -> CmdResult<String> {
     let now = unix_now();
     let dir = reports_dir(app)?;
-    let path = write_report_file(&dir, now, &file_text(draft, description, kind, now))
-        .map_err(|e| CmdError::new(format!("진단 파일을 저장하지 못했습니다: {e}")))?;
+    let path =
+        write_report_file(&dir, now, &file_text(draft, description, kind, now)).map_err(|e| {
+            CmdError::wrap(
+                "reportSaveFailed",
+                "Could not save the diagnostics file",
+                e.into(),
+            )
+        })?;
     info!("제보를 파일로 저장했습니다");
     Ok(path.display().to_string())
 }
@@ -871,9 +886,9 @@ async fn collect(app: &AppHandle) -> CmdResult<(Facts, Redactor)> {
 }
 
 fn expired() -> CmdError {
-    CmdError::with_code(
-        "제보 내용이 사라졌습니다. 창을 닫고 다시 열어 주세요.",
+    CmdError::coded(
         "reportExpired",
+        "The report contents are gone. Close the window and open it again.",
     )
 }
 
@@ -947,12 +962,18 @@ pub fn open_report_folder(path: String) -> CmdResult<()> {
         .and_then(|n| n.to_str())
         .is_some_and(|n| n.starts_with(FILE_PREFIX) && n.ends_with(".txt"));
     if !ours || !path.is_file() {
-        return Err(CmdError::new("저장한 진단 파일을 찾지 못했습니다."));
+        return Err(CmdError::coded(
+            "reportFileMissing",
+            "Could not find the saved diagnostics file.",
+        ));
     }
     if select_in_explorer(&path) {
         Ok(())
     } else {
-        Err(CmdError::new("폴더를 열지 못했습니다."))
+        Err(CmdError::coded(
+            "reportOpenFolder",
+            "Could not open the folder.",
+        ))
     }
 }
 

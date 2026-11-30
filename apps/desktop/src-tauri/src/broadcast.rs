@@ -17,11 +17,11 @@ use dongsi_core::proto::{ClientMsg, MAX_PASSWORD_CHARS, PublishInfo, ViewerInfo}
 use dongsi_core::{DEFAULT_PORT, InstallId, Invite, VideoSettings};
 use dongsi_media::{
     AudioPipeline, AudioSource, AudioStats, DISCORD_EXE_NAMES, EncodedAudio, EncodedVideo,
-    FramePath, MAX_AUDIO_BOOST, PreviewFrame, RefreshRates, SourceId, SourceInfo, SourceKind,
-    Thumbnail, VideoPipeline, VideoStats,
+    FramePath, MAX_AUDIO_BOOST, MediaError, MonitorLabel, PreviewFrame, RefreshRates, SourceId,
+    SourceInfo, SourceKind, Thumbnail, VideoPipeline, VideoStats,
 };
 use dongsi_net::ifaces::{ipv4_interfaces, primary_lan_ip};
-use dongsi_net::publish::{PublishStats, Publisher};
+use dongsi_net::publish::{CloseReason, PublishStats, Publisher};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tracing::{info, warn};
@@ -33,11 +33,13 @@ use crate::embedded::{
     EMBEDDED_MAX_VIEWERS, Embedded, EmbeddedParams, UpnpMapper, UpnpView, broadcast_invite,
     embedded_broadcast_invite, start_embedded,
 };
-use crate::error::{CmdError, CmdResult};
+use crate::error::{CmdError, CmdResult, publish_closed};
 use crate::follow::{CurrentSource, FollowKind, Follower, HOLD, follow_kind, lock_source};
-use crate::hub::{HOST_KEY, Hub, REASON_LOST, REASON_USER, ServerConn};
+use crate::hub::{HOST_KEY, Hub, ServerConn};
+use crate::native;
 use crate::paths::{AppEnv, AppPaths};
 use crate::session::{OPUS_KBPS, apply_publish_info, connect_publisher, stop_publishing};
+use crate::store::Language;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -119,7 +121,7 @@ impl Broadcaster {
     pub fn disconnect_unless_broadcasting(&self, hub: &Hub, key: &str) -> CmdResult<()> {
         let busy = self.busy_key.lock().unwrap_or_else(|e| e.into_inner());
         ensure_not_broadcasting(busy.as_deref(), key)?;
-        hub.disconnect(key, REASON_USER);
+        hub.disconnect(key, &CmdError::disconnected_by_user());
         Ok(())
     }
 
@@ -171,10 +173,7 @@ impl Drop for BusyGuard<'_> {
 /// 방송 중인 서버(`busy`)의 키와 같으면 끊지 못한다.
 fn ensure_not_broadcasting(busy: Option<&str>, key: &str) -> CmdResult<()> {
     if busy == Some(key) {
-        return Err(CmdError::with_code(
-            "방송 중인 서버는 연결을 끊을 수 없습니다. 방송을 먼저 끝내 주세요.",
-            "broadcasting",
-        ));
+        return Err(CmdError::broadcasting_no_disconnect());
     }
     Ok(())
 }
@@ -182,10 +181,7 @@ fn ensure_not_broadcasting(busy: Option<&str>, key: &str) -> CmdResult<()> {
 /// 방송 중인 서버(`busy`)의 키와 같으면 지울 수 없다.
 fn ensure_removable(busy: Option<&str>, key: &str) -> CmdResult<()> {
     if busy == Some(key) {
-        return Err(CmdError::with_code(
-            "방송 중인 서버는 삭제할 수 없습니다. 방송을 먼저 끝내 주세요.",
-            "broadcasting",
-        ));
+        return Err(CmdError::broadcasting_no_remove());
     }
     Ok(())
 }
@@ -208,6 +204,8 @@ pub struct SourceView {
     follow: Option<FollowKind>,
     /// 모니터 주사율(Hz, 반올림한 정수). 창이면 지금 창이 있는 모니터의 값이다. 모르면 `None`.
     refresh_rate: Option<u32>,
+    /// 모니터 대상이면 번호와 친숙한 이름. 화면은 이것으로 언어에 맞는 이름("화면 1 (…)")을 만든다(`name`은 영어).
+    monitor: Option<MonitorLabel>,
 }
 
 impl SourceView {
@@ -223,6 +221,7 @@ impl SourceView {
             discord: is_discord(s),
             follow: follow_kind(s),
             refresh_rate,
+            monitor: s.monitor.clone(),
         }
     }
 }
@@ -344,6 +343,9 @@ pub struct BroadcastStatus {
     /// 지금 캡처 대상의 ID(`list_capture_sources`의 `id`). 게임 창 따라가기·화면 전환으로 바뀐다.
     source_id: String,
     source_name: String,
+    /// 지금 캡처 대상의 종류와 모니터 정보(화면이 언어에 맞는 이름을 만든다. `SourceView`와 같다).
+    source_kind: SourceKind,
+    source_monitor: Option<MonitorLabel>,
     /// 캡처 대상이 닫혀 다음 창을 기다리는 중(게임 창 따라가기).
     source_waiting: bool,
     audio: AudioMode,
@@ -369,17 +371,17 @@ pub struct BroadcastStatus {
     publish: PublishStats,
     video: VideoStats,
     audio_stats: Option<AudioStats>,
-    video_error: Option<String>,
+    video_error: Option<CmdError>,
 }
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct StoppedEvent {
-    reason: String,
+    reason: CmdError,
 }
 
 fn media_err(e: dongsi_media::MediaError) -> CmdError {
-    CmdError::new(e.to_string())
+    e.into()
 }
 
 fn unix_now() -> u64 {
@@ -495,7 +497,7 @@ pub async fn dev_start_test_broadcast(
     options: DevTestOptions,
 ) -> CmdResult<BroadcastStatus> {
     if !cfg!(debug_assertions) {
-        return Err(CmdError::new("개발 빌드에서만 쓸 수 있습니다"));
+        return Err(CmdError::dev_only());
     }
     start_impl(&app, &hub, &broadcaster, options.into_start_options()).await
 }
@@ -508,7 +510,7 @@ async fn start_impl(
 ) -> CmdResult<BroadcastStatus> {
     let mut slot = broadcaster.active.lock().await;
     if slot.is_some() {
-        return Err(CmdError::new("이미 방송 중입니다"));
+        return Err(CmdError::already_broadcasting());
     }
     // 연결 끊기가 이 서버를 건드리지 않게 방송 키를 먼저 표시한다.
     let busy = BusyGuard {
@@ -528,9 +530,7 @@ async fn start_impl(
         .as_ref()
         .is_some_and(|p| p.chars().count() > MAX_PASSWORD_CHARS)
     {
-        return Err(CmdError::new(format!(
-            "비밀번호가 너무 깁니다(최대 {MAX_PASSWORD_CHARS}자)"
-        )));
+        return Err(CmdError::password_too_long(MAX_PASSWORD_CHARS));
     }
     // 하드웨어 H.264 인코더가 없으면 시작하지 않는다(D-103). 화면도 `video_encoder`로 미리 막는다.
     if preferred_encoder().await?.is_none() {
@@ -544,7 +544,7 @@ async fn start_impl(
     let source_id: SourceId = options
         .source
         .parse()
-        .map_err(|_| CmdError::new("캡처 대상을 찾을 수 없습니다"))?;
+        .map_err(|_| CmdError::source_not_found())?;
     let source = find_source(&source_id).await?;
     let settings = options.settings.clamped();
     // 게임 다운로드처럼 CPU·네트워크를 많이 쓰는 앱과 같이 돌 때 밀리지 않게(D-081). 타이머 해상도는 str0m pacer가
@@ -619,7 +619,7 @@ async fn start_impl(
             let key = options
                 .server_id
                 .clone()
-                .ok_or_else(|| CmdError::new("방송할 서버를 골라 주세요"))?;
+                .ok_or_else(CmdError::no_server_chosen)?;
             (key, None)
         }
         HostingKind::Lan | HostingKind::Direct => {
@@ -805,34 +805,35 @@ impl RateSync {
 #[derive(Debug, Default)]
 struct Observed {
     publisher_closed: bool,
-    publisher_reason: Option<String>,
+    publisher_reason: Option<CloseReason>,
     capture_running: bool,
-    capture_error: Option<String>,
+    capture_error: Option<MediaError>,
     /// 서버 시그널링 연결이 닫혔다.
     conn_closed: bool,
-    conn_reason: Option<String>,
+    conn_reason: Option<CmdError>,
 }
 
 /// 방송을 끝내야 하면 화면에 보일 이유.
 ///
-/// 우선순위: 서버 연결 닫힘(서버에서 방송이 사라졌다. 서버가 알려 준 이유, 없으면 `REASON_LOST`)
+/// 우선순위: 서버 연결 닫힘(서버에서 방송이 사라졌다. 서버가 알려 준 이유, 없으면 [`CmdError::connection_lost`])
 /// → 송출 연결 닫힘 → 캡처 멈춤. 모두 정상이면 `None`.
-fn end_reason(o: &Observed) -> Option<String> {
+fn end_reason(o: &Observed) -> Option<CmdError> {
     if o.conn_closed {
         return Some(
             o.conn_reason
                 .clone()
-                .unwrap_or_else(|| REASON_LOST.to_owned()),
+                .unwrap_or_else(CmdError::connection_lost),
         );
     }
     if o.publisher_closed {
-        return o.publisher_reason.clone();
+        return o.publisher_reason.as_ref().map(publish_closed);
     }
     if !o.capture_running {
         return Some(
             o.capture_error
-                .clone()
-                .unwrap_or_else(|| "캡처가 멈췄습니다".into()),
+                .as_ref()
+                .map(CmdError::from)
+                .unwrap_or_else(CmdError::capture_stopped),
         );
     }
     None
@@ -863,17 +864,19 @@ impl Monitor {
         let mut seen: Option<(u32, u32)> = None;
         // 인코더에 건 비트레이트 상한. 바뀔 때만 건다(`RateSync`).
         let mut rate_sync = RateSync::default();
-        // Discord에 넘긴 시청자 수.
-        let mut shown_viewers: Option<u32> = None;
+        // Discord에 넘긴 시청자 수와 언어. 언어를 바꾸면 다음 확인에서 다시 보낸다.
+        let mut shown: Option<(u32, Language)> = None;
         while !stop.load(Ordering::Relaxed) {
             let viewers = conn.viewer_count();
-            if shown_viewers != Some(viewers) {
-                shown_viewers = Some(viewers);
+            let language = native::language();
+            if shown != Some((viewers, language)) {
+                shown = Some((viewers, language));
                 presence.show(Activity {
                     viewers,
                     max_viewers,
                     started_at,
                     join: join.clone(),
+                    language,
                 });
             }
             if publisher.take_keyframe_request() {
@@ -979,7 +982,7 @@ async fn find_source(id: &SourceId) -> CmdResult<SourceInfo> {
         .map_err(media_err)?;
     list.into_iter()
         .find(|s| &s.id == id)
-        .ok_or_else(|| CmdError::new("캡처 대상을 찾을 수 없습니다. 목록을 새로 고쳐 주세요."))
+        .ok_or_else(CmdError::source_gone)
 }
 
 /// 방송 목록 썸네일 한 장(D-076): 송출 화면 미리 보기(D-066)를 요청한 뒤에 나온 새 프레임을 JPEG으로 만든다.
@@ -1049,9 +1052,7 @@ fn make_invite(
             password,
         );
     }
-    let id = key
-        .parse()
-        .map_err(|_| CmdError::new("서버를 찾을 수 없습니다"))?;
+    let id = key.parse().map_err(|_| CmdError::server_not_found())?;
     let (addrs, name) = {
         let state = app.state::<AppState>();
         let store = state.lock();
@@ -1059,7 +1060,7 @@ fn make_invite(
             .state()
             .servers
             .get(id)
-            .ok_or_else(|| CmdError::new("서버를 찾을 수 없습니다"))?;
+            .ok_or_else(CmdError::server_not_found)?;
         (server.addrs.clone(), server.name.clone())
     };
     broadcast_invite(
@@ -1076,9 +1077,9 @@ fn status_of(a: &Active) -> BroadcastStatus {
     let video = a.video.stats();
     // 잠금은 한 번만 잡고 바로 놓는다. 구조체 식 안에서 `lock_source`를 두 번 부르면 첫 guard가 식 끝까지 살아 있어
     // 같은 스레드가 자기를 기다린다(방송 시작이 `active`를 쥔 채 멈췄다).
-    let (source_id, source_name) = {
+    let (source_id, source_name, source_kind, source_monitor) = {
         let s = lock_source(&a.source);
-        (s.id.to_string(), s.name.clone())
+        (s.id.to_string(), s.name.clone(), s.kind, s.monitor.clone())
     };
     BroadcastStatus {
         hosting: a.hosting,
@@ -1087,6 +1088,8 @@ fn status_of(a: &Active) -> BroadcastStatus {
         server_name: a.server_name.clone(),
         source_id,
         source_name,
+        source_kind,
+        source_monitor,
         source_waiting: a.video.is_waiting_source(),
         audio: a.audio_mode,
         audio_boost: a.audio_boost,
@@ -1113,7 +1116,7 @@ fn status_of(a: &Active) -> BroadcastStatus {
         publish: a.publisher.stats(),
         video,
         audio_stats: a.audio.as_ref().map(AudioPipeline::stats),
-        video_error: a.video.last_error(),
+        video_error: a.video.last_error().map(CmdError::from),
     }
 }
 
@@ -1190,7 +1193,7 @@ fn snapshot_of(a: &Active) -> BroadcastSnapshot {
         video,
         publish: a.publisher.stats(),
         audio_stats: a.audio.as_ref().map(AudioPipeline::stats),
-        video_error: a.video.last_error(),
+        video_error: a.video.last_error().map(|e| e.to_string()),
         source_name,
         viewer_names: viewers.into_iter().map(|v| v.name).collect(),
         server_name: a.server_name.clone(),
@@ -1259,9 +1262,7 @@ pub async fn update_broadcast(
     settings: VideoSettings,
 ) -> CmdResult<BroadcastStatus> {
     let mut slot = broadcaster.active.lock().await;
-    let active = slot
-        .as_mut()
-        .ok_or_else(|| CmdError::new("방송 중이 아닙니다"))?;
+    let active = slot.as_mut().ok_or_else(CmdError::not_broadcasting)?;
     let settings = settings.clamped();
     let video = active.video.clone();
     let old_max = video.settings().bitrate_kbps;
@@ -1308,9 +1309,7 @@ pub async fn set_broadcast_audio_boost(
 ) -> CmdResult<BroadcastStatus> {
     let percent = clamp_audio_boost(percent);
     let mut slot = broadcaster.active.lock().await;
-    let active = slot
-        .as_mut()
-        .ok_or_else(|| CmdError::new("방송 중이 아닙니다"))?;
+    let active = slot.as_mut().ok_or_else(CmdError::not_broadcasting)?;
     if let Some(a) = &active.audio {
         a.control().set_boost(boost_gain(percent));
     }
@@ -1335,15 +1334,11 @@ pub async fn switch_broadcast_source(
     source: String,
 ) -> CmdResult<BroadcastStatus> {
     let mut slot = broadcaster.active.lock().await;
-    let active = slot
-        .as_mut()
-        .ok_or_else(|| CmdError::new("방송 중이 아닙니다"))?;
-    let id: SourceId = source
-        .parse()
-        .map_err(|_| CmdError::new("캡처 대상을 찾을 수 없습니다"))?;
+    let active = slot.as_mut().ok_or_else(CmdError::not_broadcasting)?;
+    let id: SourceId = source.parse().map_err(|_| CmdError::source_not_found())?;
     let target = find_source(&id).await?;
     if target.kind == SourceKind::Test || target.process_id == Some(std::process::id()) {
-        return Err(CmdError::new("이 대상으로는 바꿀 수 없습니다"));
+        return Err(CmdError::cannot_switch_source());
     }
     let from = lock_source(&active.source).clone();
     if from.id == target.id && !active.video.is_waiting_source() {
@@ -1526,6 +1521,7 @@ mod tests {
             primary: false,
             process_id: Some(1),
             process_name: process.map(str::to_owned),
+            monitor: None,
         };
         assert!(SourceView::new(&info(Some("discord.exe")), None).discord);
         assert!(SourceView::new(&info(Some("DiscordPTB.exe")), None).discord);
@@ -1544,9 +1540,18 @@ mod tests {
             primary: true,
             process_id: None,
             process_name: None,
+            monitor: Some(MonitorLabel {
+                index: 1,
+                name: Some("DELL U2723QE".into()),
+            }),
         };
         let v = serde_json::to_value(SourceView::new(&info, Some(144))).unwrap();
         assert_eq!(v["refreshRate"], 144);
+        // 화면이 언어에 맞는 이름을 만들도록 모니터 번호와 친숙한 이름을 보낸다.
+        assert_eq!(
+            v["monitor"],
+            serde_json::json!({ "index": 1, "name": "DELL U2723QE" })
+        );
         let v = serde_json::to_value(SourceView::new(&info, None)).unwrap();
         assert!(v["refreshRate"].is_null());
     }
@@ -1561,6 +1566,7 @@ mod tests {
             primary: false,
             process_id: pid,
             process_name: process.map(str::to_owned),
+            monitor: None,
         }
     }
 
@@ -1619,7 +1625,7 @@ mod tests {
         assert_eq!(end_reason(&healthy()), None);
         // 연결 이유만 있고 닫히지 않았으면 무시한다.
         let o = Observed {
-            conn_reason: Some("x".into()),
+            conn_reason: Some(CmdError::new("x")),
             ..healthy()
         };
         assert_eq!(end_reason(&o), None);
@@ -1627,61 +1633,70 @@ mod tests {
 
     #[test]
     fn end_reason_for_a_closed_connection_uses_the_server_reason_or_the_default() {
+        let shutdown = CmdError::coded("serverClosed", "Server closed");
         let o = Observed {
             conn_closed: true,
-            conn_reason: Some("서버가 닫힙니다".into()),
+            conn_reason: Some(shutdown.clone()),
             ..healthy()
         };
-        assert_eq!(end_reason(&o).as_deref(), Some("서버가 닫힙니다"));
+        assert_eq!(end_reason(&o), Some(shutdown));
         let o = Observed {
             conn_closed: true,
             ..healthy()
         };
-        assert_eq!(
-            end_reason(&o).as_deref(),
-            Some("서버와 연결이 끊어졌습니다")
-        );
+        assert_eq!(end_reason(&o), Some(CmdError::connection_lost()));
     }
 
     #[test]
     fn end_reason_for_a_closed_publisher_and_a_stopped_capture() {
         let o = Observed {
             publisher_closed: true,
-            publisher_reason: Some("시간 초과".into()),
+            publisher_reason: Some(CloseReason::Dead),
             ..healthy()
         };
-        assert_eq!(end_reason(&o).as_deref(), Some("시간 초과"));
+        assert_eq!(end_reason(&o).and_then(|e| e.code()), Some("publishDead"));
+        // ICE 끊김은 서버 연결이 끊긴 것과 같은 문장이다.
+        let o = Observed {
+            publisher_closed: true,
+            publisher_reason: Some(CloseReason::Disconnected),
+            ..healthy()
+        };
+        assert_eq!(end_reason(&o), Some(CmdError::connection_lost()));
         let o = Observed {
             capture_running: false,
-            capture_error: Some("창이 닫혔습니다".into()),
+            capture_error: Some(MediaError::SourceClosed),
             ..Default::default()
         };
-        assert_eq!(end_reason(&o).as_deref(), Some("창이 닫혔습니다"));
+        assert_eq!(
+            end_reason(&o).and_then(|e| e.code()),
+            Some("mediaSourceClosed")
+        );
         let o = Observed::default();
-        assert_eq!(end_reason(&o).as_deref(), Some("캡처가 멈췄습니다"));
+        assert_eq!(end_reason(&o), Some(CmdError::capture_stopped()));
     }
 
     #[test]
     fn end_reason_priority_is_connection_then_publisher_then_capture() {
+        let code = |o: &Observed| end_reason(o).and_then(|e| e.code());
         let all = Observed {
             publisher_closed: true,
-            publisher_reason: Some("송출 닫힘".into()),
+            publisher_reason: Some(CloseReason::Stopped),
             capture_running: false,
-            capture_error: Some("캡처 멈춤".into()),
+            capture_error: Some(MediaError::SourceClosed),
             conn_closed: true,
-            conn_reason: Some("연결 닫힘".into()),
+            conn_reason: Some(CmdError::disconnected_by_user()),
         };
-        assert_eq!(end_reason(&all).as_deref(), Some("연결 닫힘"));
+        assert_eq!(code(&all), Some("disconnected"));
         let no_conn = Observed {
             conn_closed: false,
             ..all
         };
-        assert_eq!(end_reason(&no_conn).as_deref(), Some("송출 닫힘"));
+        assert_eq!(code(&no_conn), Some("publishStopped"));
         let capture_only = Observed {
             publisher_closed: false,
             ..no_conn
         };
-        assert_eq!(end_reason(&capture_only).as_deref(), Some("캡처 멈춤"));
+        assert_eq!(code(&capture_only), Some("mediaSourceClosed"));
     }
 
     #[test]
@@ -1689,13 +1704,7 @@ mod tests {
         assert!(ensure_not_broadcasting(None, "abc").is_ok());
         assert!(ensure_not_broadcasting(Some("abc"), "other").is_ok());
         let err = ensure_not_broadcasting(Some("abc"), "abc").unwrap_err();
-        assert_eq!(
-            serde_json::to_value(&err).unwrap(),
-            serde_json::json!({
-                "message": "방송 중인 서버는 연결을 끊을 수 없습니다. 방송을 먼저 끝내 주세요.",
-                "code": "broadcasting",
-            })
-        );
+        assert_eq!(err, CmdError::broadcasting_no_disconnect());
     }
 
     #[test]
@@ -1703,13 +1712,7 @@ mod tests {
         assert!(ensure_removable(None, "abc").is_ok());
         assert!(ensure_removable(Some("abc"), "other").is_ok());
         let err = ensure_removable(Some("abc"), "abc").unwrap_err();
-        assert_eq!(
-            serde_json::to_value(&err).unwrap(),
-            serde_json::json!({
-                "message": "방송 중인 서버는 삭제할 수 없습니다. 방송을 먼저 끝내 주세요.",
-                "code": "broadcasting",
-            })
-        );
+        assert_eq!(err, CmdError::broadcasting_no_remove());
     }
 
     #[test]
@@ -1732,7 +1735,7 @@ mod tests {
             })
             .unwrap_err();
         assert_eq!(calls, 1, "방송 중이면 삭제를 실행하지 않는다");
-        assert_eq!(serde_json::to_value(&err).unwrap()["code"], "broadcasting");
+        assert_eq!(err, CmdError::broadcasting_no_remove());
         // 다른 서버는 지울 수 있다.
         broadcaster
             .remove_unless_broadcasting("other", || {

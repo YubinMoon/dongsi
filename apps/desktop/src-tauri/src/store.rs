@@ -92,9 +92,14 @@ impl State {
 
     pub fn set_display_name(&mut self, name: &str) -> CmdResult<()> {
         self.display_name =
-            display_name::normalize(name).map_err(|e| CmdError::new(e.message()))?;
+            display_name::normalize(name).map_err(display_name::NameError::into_cmd_error)?;
         self.display_name_set = true;
         Ok(())
+    }
+
+    /// 지금 이름이 정하기 전의 기본 이름(`사용자-<설치 ID 앞 4자>`)인가. 이름 입력 화면이 입력란을 비워 둔다.
+    pub fn display_name_is_default(&self) -> bool {
+        self.display_name == default_display_name(self.install_id)
     }
 
     /// 앱을 쓰기 전에 이름을 물어야 하는가: 정한 적이 없거나, 저장된 이름이 규칙에 맞지 않는다.
@@ -175,7 +180,7 @@ impl Store {
         self.state.end_first_run_if_has_server();
         if let Err(err) = self.save() {
             self.state = before;
-            return Err(CmdError::new(format!("설정을 저장하지 못했습니다: {err}")));
+            return Err(CmdError::save_failed(&err));
         }
         result
     }
@@ -265,10 +270,13 @@ mod tests {
         assert!(state.set_display_name("하늘!").is_err());
         assert!(!state.display_name_set);
 
+        assert!(state.display_name_is_default());
+
         state.set_display_name("  하늘   바다  ").unwrap();
         assert_eq!(state.display_name, "하늘 바다");
         assert!(state.display_name_set);
         assert!(!state.needs_display_name());
+        assert!(!state.display_name_is_default());
     }
 
     #[test]

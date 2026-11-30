@@ -12,7 +12,7 @@ use dongsi_net::publish::{PendingPublisher, Publisher};
 use dongsi_net::rate::RateConfig;
 
 use crate::embedded::Embedded;
-use crate::error::{CmdError, CmdResult};
+use crate::error::{CmdError, CmdResult, server_error};
 use crate::hub::{Hub, ServerConn};
 
 /// 송출 오디오(Opus) 비트레이트(kbps).
@@ -30,14 +30,13 @@ pub async fn connect_publisher(
     max_video_kbps: u32,
 ) -> CmdResult<Arc<Publisher>> {
     if !conn.can_publish {
-        return Err(CmdError::new("이 서버에서는 방송할 수 없습니다"));
+        return Err(CmdError::not_allowed());
     }
     let rate = RateConfig {
         max_video_kbps,
         audio_kbps: info.has_audio.then_some(OPUS_KBPS),
     };
-    let pending =
-        PendingPublisher::new(conn.connected_ip, rate).map_err(|e| CmdError::new(e.to_string()))?;
+    let pending = PendingPublisher::new(conn.connected_ip, rate)?;
     let offer = pending.offer.clone();
     // 지난 방송을 끝내는 순간 오고 있던 `Viewers`는 [`stop_publishing`]이 비운 뒤에 도착할 수 있다.
     // `Publish`를 보내기 전에 한 번 더 비워 새 방송이 옛 목록으로 시작하지 않게 한다.
@@ -52,12 +51,16 @@ pub async fn connect_publisher(
         .await?;
     let answer = match reply {
         ServerMsg::Published { answer, .. } => answer,
-        ServerMsg::Error { message, .. } => return Err(CmdError::new(message)),
-        _ => return Err(CmdError::new("서버 응답이 올바르지 않습니다")),
+        ServerMsg::Error {
+            code,
+            message,
+            server_version,
+            server_protocol,
+            ..
+        } => return Err(server_error(code, message, server_version, server_protocol)),
+        _ => return Err(CmdError::bad_response()),
     };
-    let publisher = pending
-        .start(&answer)
-        .map_err(|e| CmdError::new(e.to_string()))?;
+    let publisher = pending.start(&answer)?;
     Ok(Arc::new(publisher))
 }
 
@@ -146,7 +149,7 @@ pub fn apply_publish_info(
 /// 2. `stop_media`(캡처·인코딩 정지 등 앱 쪽 정리)를 실행하고 송출 연결을 닫는다(`publisher`를 놓는다)
 /// 3. 연결의 시청자 목록을 비운다. 전용 서버 연결은 방송 뒤에도 열려 있고 서버는 끝난 방송자에게 빈 목록을 보내지
 ///    않아서, 그대로 두면 같은 서버의 다음 방송이 옛 목록으로 시작한다
-/// 4. 내장 서버면: Hub의 `host` 연결을 닫고(`방송을 끝냈습니다`) 대상을 지운 뒤, 서버를 닫고 UPnP 매핑을 지운다
+/// 4. 내장 서버면: Hub의 `host` 연결을 닫고(`broadcastEnded`) 대상을 지운 뒤, 서버를 닫고 UPnP 매핑을 지운다
 ///
 /// `publisher`는 마지막 참조여야 송출 스레드가 끝난다(`stop_media`가 다른 참조를 놓는다).
 pub async fn stop_publishing(

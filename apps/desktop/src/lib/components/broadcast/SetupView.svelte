@@ -22,6 +22,7 @@
     qualityTarget,
     settingsFor,
     setupSummary,
+    sourceLabel,
     startError,
     THUMBNAIL_REFRESH_MS,
     thumbnailIds,
@@ -296,7 +297,7 @@
   <footer class="bar">
     <div class="summary">
       <p class="line">
-        <strong>{selectedSource?.name ?? t("setup.noSource")}</strong>
+        <strong>{selectedSource ? sourceLabel(selectedSource) : t("setup.noSource")}</strong>
         <span class="num">{summary}</span>
       </p>
       {#if blocked}

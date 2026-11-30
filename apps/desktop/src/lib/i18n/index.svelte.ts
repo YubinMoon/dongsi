@@ -48,6 +48,20 @@ export function t<K extends MessageKey>(key: K, ...args: MessageArgs<K>): string
   return params === undefined ? template : format(template, params);
 }
 
+/** 문구 사전에 있는 키인가 */
+export function hasMessage(key: string): key is MessageKey {
+  return Object.prototype.hasOwnProperty.call(ko, key);
+}
+
+/**
+ * 실행 중에 정해지는 키(백엔드 오류 코드 `backend.<code>` 등)의 문구. 사전에 없는 키면 null.
+ * 값의 이름은 타입이 확인하지 못하므로, 없는 값의 자리 표시는 그대로 남는다(format.ts).
+ */
+export function tryT(key: string, params: Params = {}): string | null {
+  if (!hasMessage(key)) return null;
+  return format(tables[current.lang][key] ?? ko[key], params);
+}
+
 export function isLanguage(value: unknown): value is Language {
   return typeof value === "string" && (LANGUAGES as readonly string[]).includes(value);
 }

@@ -66,9 +66,8 @@ describe("사용자 이름 규칙", () => {
     expect(DISPLAY_NAME_ERRORS.length).toBe(ko["displayName.length"]);
   });
 
-  it("기본 이름은 채워 두지 않는다", () => {
-    const installId = "a1b2c3d4e5f6g7h8i9j0kA";
-    expect(initialDisplayName({ installId, displayName: "사용자-a1b2" })).toBe("");
-    expect(initialDisplayName({ installId, displayName: "이름이 아주 긴 사용자" })).toBe("이름이 아주 긴 사용자");
+  it("기본 이름(백엔드가 알린다)은 채워 두지 않는다", () => {
+    expect(initialDisplayName({ displayName: "사용자-a1b2", displayNameIsDefault: true })).toBe("");
+    expect(initialDisplayName({ displayName: "하늘", displayNameIsDefault: false })).toBe("하늘");
   });
 });

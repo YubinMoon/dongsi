@@ -116,50 +116,63 @@ describe("표시 문자열", () => {
   it("passwordLabel", () => {
     expect(passwordLabel("도윤")).toBe("'도윤' 방송의 비밀번호");
   });
-  it("cardFailureMessage", () => {
-    expect(cardFailureMessage({ kind: "failed", message: "연결 시간이 지났습니다" })).toBe("연결 시간이 지났습니다");
-    expect(
-      cardFailureMessage({
-        kind: "failed",
-        message: "127.0.0.1:8471에 접속하지 못했습니다: 연결을 거부했으므로 연결하지 못했습니다. (os error 10061)",
-      }),
-    ).toBe("127.0.0.1:8471에 접속하지 못했습니다: 연결을 거부했으므로 연결하지 못했습니다.");
-    expect(cardFailureMessage({ kind: "connecting" })).toBe("서버에 연결하지 못했습니다.");
-    expect(cardFailureMessage(undefined)).toBe("서버에 연결하지 못했습니다.");
+  it("cardFailureMessage: 접속 오류의 문장(제목·설명)", () => {
+    expect(cardFailureMessage({ kind: "failed", error: { message: "연결 시간이 지났습니다" } })).toEqual({
+      title: "연결 시간이 지났습니다",
+      detail: null,
+    });
+    const refused = {
+      message: "Could not connect",
+      code: "connectFailed",
+      detail: { addr: "127.0.0.1:8471", error: "연결을 거부했으므로 연결하지 못했습니다.", os: 10061 },
+    };
+    expect(cardFailureMessage({ kind: "failed", error: refused })).toEqual({
+      title: "127.0.0.1:8471에 접속하지 못했습니다: 연결을 거부했으므로 연결하지 못했습니다.",
+      detail: null,
+    });
+    // 지문이 다르면 둘째 문장이 설명으로 온다
+    const fpErr = {
+      message: "m",
+      code: "fingerprintMismatch",
+      detail: { stored: { short: "AA", full: "AA" }, actual: { short: "BB", full: "BB" } },
+    };
+    expect(cardFailureMessage({ kind: "fingerprint", error: fpErr, stored: null, actual: null }).detail).toBe(
+      "서버를 다시 설치했다면 목록에서 삭제하고 새 초대 코드로 추가해 주세요.",
+    );
+    expect(cardFailureMessage({ kind: "connecting" })).toEqual({ title: "서버에 연결하지 못했습니다.", detail: null });
+    expect(cardFailureMessage(undefined)).toEqual({ title: "서버에 연결하지 못했습니다.", detail: null });
   });
   it("cardFailure: 버전 불일치 카드에서 평서문과 Tip을 꺼낸다", () => {
     expect(
       cardFailure({
         kind: "version",
-        message: "불일치",
+        error: { message: "x" },
         detail: { appVersion: "0.2.0", appProtocol: 6, serverVersion: "0.3.0", serverProtocol: 7 },
       }),
     ).toEqual({
-      message: "서버(0.3.0)와 앱(0.2.0)의 버전이 달라 연결할 수 없습니다.",
+      message: { title: "서버(0.3.0)와 앱(0.2.0)의 버전이 달라 연결할 수 없습니다.", detail: null },
       tip: "앱을 업데이트해 보아요.",
       appUpdate: true,
     });
     expect(
       cardFailure({
         kind: "version",
-        message: "불일치",
+        error: { message: "x" },
         detail: { appVersion: "0.3.0", appProtocol: 7, serverVersion: "0.2.0", serverProtocol: 6 },
       }).appUpdate,
     ).toBe(false);
-    expect(cardFailure({ kind: "failed", message: "실패" })).toEqual({ message: "실패", tip: null });
+    expect(cardFailure({ kind: "failed", error: { message: "실패" } })).toEqual({
+      message: { title: "실패", detail: null },
+      tip: null,
+    });
   });
 });
 
-describe("classifyStartError 접속 실패 문장", () => {
-  it("오류 화면 문구에서 os error 번호를 뺀다", () => {
-    expect(
-      classifyStartError(
-        { code: null, message: "127.0.0.1:8471에 접속하지 못했습니다: 연결을 거부했으므로 연결하지 못했습니다. (os error 10061)" },
-        false,
-      ),
-    ).toEqual({
+describe("classifyStartError 오류 문장", () => {
+  it("코드로 문장을 고르고 두 문장이면 제목·설명으로 나눈다", () => {
+    expect(classifyStartError({ code: "rateLimited", message: "Too many attempts" }, false)).toEqual({
       status: "error",
-      message: "127.0.0.1:8471에 접속하지 못했습니다: 연결을 거부했으므로 연결하지 못했습니다.",
+      message: { title: "시도가 너무 많습니다.", detail: "잠시 뒤에 다시 시도해 주세요" },
       passwordError: null,
     });
   });
@@ -167,50 +180,57 @@ describe("classifyStartError 접속 실패 문장", () => {
 
 describe("classifyStartError", () => {
   it("처음 들어올 때 passwordRequired: 폼, 오류 줄 없음", () => {
-    expect(classifyStartError({ code: "passwordRequired", message: "비밀번호가 필요합니다" }, false)).toEqual({
+    expect(classifyStartError({ code: "passwordRequired", message: "Password required" }, false)).toEqual({
       status: "password",
-      message: "비밀번호가 필요합니다",
+      message: { title: "비밀번호가 필요한 방송입니다", detail: null },
       passwordError: null,
     });
   });
   it("폼에서 보낸 뒤 passwordRequired·wrongPassword: 폼에 머물고 오류 줄", () => {
-    expect(classifyStartError({ code: "passwordRequired", message: "m" }, true).passwordError).toBe("m");
-    const wrong = classifyStartError({ code: "wrongPassword", message: "비밀번호가 맞지 않습니다" }, true);
+    expect(classifyStartError({ code: "passwordRequired", message: "m" }, true).passwordError).toBe(
+      "비밀번호가 필요한 방송입니다",
+    );
+    const wrong = classifyStartError({ code: "wrongPassword", message: "Wrong password" }, true);
     expect(wrong.status).toBe("password");
     expect(wrong.passwordError).toBe("비밀번호가 맞지 않습니다");
   });
   it("기억한 비밀번호가 틀려도(처음 들어올 때) 폼 + 오류 줄", () => {
     expect(classifyStartError({ code: "wrongPassword", message: "x" }, false).status).toBe("password");
   });
+  it("기억한 비밀번호가 바뀌었으면(passwordChanged) passwordRequired처럼 폼", () => {
+    expect(classifyStartError({ code: "passwordChanged", message: "x" }, false)).toMatchObject({
+      status: "password",
+      passwordError: null,
+    });
+    expect(classifyStartError({ code: "passwordChanged", message: "x" }, true).passwordError).toBe(
+      "비밀번호가 바뀌었습니다. 다시 입력해 주세요.",
+    );
+  });
   it("notFound는 끝남", () => {
     expect(classifyStartError({ code: "notFound", message: "없음" }, false)).toEqual({
       status: "ended",
-      message: "방송이 끝났습니다.",
+      message: { title: "방송이 끝났습니다.", detail: null },
       passwordError: null,
     });
     expect(classifyStartError({ code: "notFound", message: "없음" }, true).status).toBe("ended");
   });
   it("ownBroadcast는 내 방송 안내(다시 시도 없음, D-065)", () => {
-    expect(classifyStartError({ code: "ownBroadcast", message: "내 방송" }, false)).toEqual({
-      status: "own",
-      message: "내 방송",
-      passwordError: null,
-    });
-    expect(classifyStartError({ code: "ownBroadcast", message: "내 방송" }, true).status).toBe("own");
+    expect(classifyStartError({ code: "ownBroadcast", message: "own" }, false).status).toBe("own");
+    expect(classifyStartError({ code: "ownBroadcast", message: "own" }, true).status).toBe("own");
   });
   it("protocolMismatch는 버전 불일치 오류 문구와 Tip을 돌려준다", () => {
     expect(
       classifyStartError(
         {
           code: "protocolMismatch",
-          message: "서버(0.1.0)와 앱(0.2.0)의 버전이 달라 연결할 수 없습니다.",
+          message: "x",
           detail: { appVersion: "0.2.0", appProtocol: 6, serverVersion: "0.1.0", serverProtocol: 5 },
         },
         false,
       ),
     ).toEqual({
       status: "error",
-      message: "서버(0.1.0)와 앱(0.2.0)의 버전이 달라 연결할 수 없습니다.",
+      message: { title: "서버(0.1.0)와 앱(0.2.0)의 버전이 달라 연결할 수 없습니다.", detail: null },
       passwordError: null,
       tip: "서버를 운영하는 사람에게 서버 업데이트를 부탁해 보아요.",
       appUpdate: false,
@@ -229,12 +249,15 @@ describe("classifyStartError", () => {
     ).toBe(true);
   });
   it("그 밖의 오류는 폼에서 보냈어도 오류 상태(연결하는 중에 머물지 않는다)", () => {
-    expect(classifyStartError({ code: null, message: "서버 응답이 올바르지 않습니다" }, true)).toEqual({
+    expect(classifyStartError({ code: "badResponse", message: "bad" }, true)).toEqual({
       status: "error",
-      message: "서버 응답이 올바르지 않습니다",
+      message: { title: "서버 응답이 올바르지 않습니다", detail: null },
       passwordError: null,
     });
-    expect(classifyStartError({ code: "other", message: "x" }, false).status).toBe("error");
+    expect(classifyStartError({ code: "other", message: "x" }, false)).toMatchObject({
+      status: "error",
+      message: { title: "x", detail: null },
+    });
   });
 });
 
@@ -243,7 +266,7 @@ describe("상태 전이", () => {
     expect(statusFromConnectionState("connected")).toEqual({ status: "connected" });
     expect(statusFromConnectionState("failed")).toEqual({
       status: "error",
-      message: "미디어 연결에 실패했습니다. 방화벽에서 UDP가 막혀 있는지 확인해 주세요.",
+      message: { title: "미디어 연결에 실패했습니다.", detail: "방화벽에서 UDP가 막혀 있는지 확인해 주세요." },
     });
     expect(statusFromConnectionState("connecting")).toBeNull();
     expect(statusFromConnectionState("disconnected")).toBeNull();

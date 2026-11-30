@@ -26,6 +26,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tracing::{debug, info, warn};
 
 use crate::commands::AppState;
+use crate::native::{self, Key};
+use crate::store::Language;
 
 /// Developer Portal의 앱 "dongsi" ID. 비밀값이 아니다.
 pub const CLIENT_ID: &str = "1575794656111890554";
@@ -67,13 +69,15 @@ pub struct Activity {
     /// 방송 시작 시각(유닉스 초). Discord가 경과 시간을 센다.
     pub started_at: u64,
     pub join: Option<Join>,
+    /// 상태 글의 언어(`native::language`). 바뀌면 다시 보낸다.
+    pub language: Language,
 }
 
 impl Activity {
     fn to_json(&self) -> Value {
         let mut v = json!({
-            "details": "방송 중",
-            "state": format!("시청자 {}명", self.viewers),
+            "details": native::text_in(self.language, Key::DiscordDetails),
+            "state": native::format_in(self.language, Key::DiscordViewers, &[("count", &self.viewers)]),
             "timestamps": { "start": self.started_at * 1000 },
             "assets": { "large_image": LARGE_IMAGE, "large_text": "dongsi" },
             "instance": false,
@@ -635,6 +639,7 @@ mod tests {
             max_viewers: 10,
             started_at: 1,
             join: None,
+            language: Language::Ko,
         }
     }
 
@@ -645,10 +650,17 @@ mod tests {
             max_viewers: 16,
             started_at: 1_700_000_000,
             join: None,
+            language: Language::Ko,
         };
         let v = a.to_json();
         assert_eq!(v["details"], "방송 중");
         assert_eq!(v["state"], "시청자 3명");
+        // 영어를 고르면 영어로 보낸다.
+        a.language = Language::En;
+        let v = a.to_json();
+        assert_eq!(v["details"], "Broadcasting");
+        assert_eq!(v["state"], "Viewers: 3");
+        a.language = Language::Ko;
         assert_eq!(v["timestamps"]["start"], 1_700_000_000_000u64);
         assert_eq!(v["assets"]["large_image"], "dongsi");
         assert!(v.get("party").is_none() && v.get("secrets").is_none());
@@ -927,6 +939,7 @@ mod tests {
                 party_id: format!("dongsi-test-{started_at}"),
                 secret: "dongsi-test".into(),
             }),
+            language: native::language(),
         }))
         .unwrap();
         let hold = std::env::var("DONGSI_DISCORD_HOLD_SECS")

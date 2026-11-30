@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from "$lib/i18n/index.svelte";
-  import { splitMessage } from "$lib/errors";
+  import type { Sentence } from "$lib/errors";
   import type { ReportContext } from "$lib/types";
   import { endedDescription } from "$lib/watch";
   import Icon from "../Icon.svelte";
@@ -12,7 +12,7 @@
   let {
     kind,
     name,
-    message = "",
+    message = { title: "", detail: null },
     tip = null,
     appUpdate = false,
     popout = false,
@@ -24,8 +24,8 @@
     kind: "connecting" | "ended" | "error" | "own";
     /** 방송자 이름(끝남 화면의 설명에 쓴다) */
     name: string;
-    /** 오류 문장. 첫 문장은 제목, 나머지는 설명으로 나눈다. */
-    message?: string;
+    /** 오류 문장: 제목과 설명(없으면 null) */
+    message?: Sentence;
     /** 오류 아래에 붙이는 조언(`Tip`). */
     tip?: string | null;
     /** 앱을 업데이트해야 풀리는 오류: 업데이트 단추를 둔다. */
@@ -38,7 +38,6 @@
     onclose: () => void;
   } = $props();
 
-  const parts = $derived(splitMessage(message));
 </script>
 
 {#if kind === "connecting"}
@@ -76,8 +75,8 @@
 {:else}
   <div class="inner" role="alert">
     <span class="icon danger" aria-hidden="true"><Icon name="alert" size={22} /></span>
-    <p class="title">{parts.title}</p>
-    {#if parts.detail}<p class="desc">{parts.detail}</p>{/if}
+    <p class="title">{message.title}</p>
+    {#if message.detail}<p class="desc">{message.detail}</p>{/if}
     {#if tip}<Tip>{tip}</Tip>{/if}
     <div class="actions">
       {#if appUpdate}<UpdateAction />{/if}

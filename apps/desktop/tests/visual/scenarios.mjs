@@ -39,6 +39,16 @@ export const fn = (f, data) => ({ __mock: "fn", source: f.toString(), data });
  * 나머지는 fx.live에 있으면 성공. 앱이 저장한 서버 모두에 자동으로 연결하므로(D-071) 한 서버만 실패시킬 때 쓴다.
  * `ctx.state.down`(서버 key 배열)에 든 서버는 꺼진 것으로 보고 거절한다(시나리오가 { eval }로 넣는다).
  */
+/**
+ * 접속 실패(error.rs `connectFailed`): 화면은 코드로 문장을 만들고 OS 오류 번호(`os`)로 짧은 이유를 고른다.
+ * `error`는 OS가 만든 글(한국어 Windows면 한국어)이다.
+ */
+const connectRefused = (addr) => ({
+  message: "Could not connect to " + addr + ": 대상 컴퓨터에서 연결을 거부했으므로 연결하지 못했습니다.",
+  code: "connectFailed",
+  detail: { addr, error: "대상 컴퓨터에서 연결을 거부했으므로 연결하지 못했습니다.", os: 10061 },
+});
+
 const connectPerServer = (live, overrides) =>
   fn(
     (args, ctx, d) => {
@@ -46,9 +56,9 @@ const connectPerServer = (live, overrides) =>
       if (o && o.pending) return new Promise(() => {});
       if (o) throw o.error;
       if ((ctx.state.down || []).includes(args.key)) {
-        throw { message: "127.0.0.1:7884에 접속하지 못했습니다: 대상 컴퓨터에서 연결을 거부했으므로 연결하지 못했습니다. (os error 10061)" };
+        throw connectRefused("127.0.0.1:7884");
       }
-      if (!d.live[args.key]) throw { message: "서버를 찾을 수 없습니다" };
+      if (!d.live[args.key]) throw { message: "Server not found", code: "serverNotFound" };
       // connected_servers가 이 연결을 알게 한다(실제 백엔드처럼).
       ctx.state.connectedNow = [...new Set([...(ctx.state.connectedNow || []), args.key])];
       ctx.state.disconnected = (ctx.state.disconnected || []).filter((k) => k !== args.key);
@@ -192,24 +202,25 @@ export function createScenarios(fx = buildFixtures()) {
     return { ...base, steps: [...base.steps, topUpdateRing(percent ?? 0)] };
   };
 
-  const fingerprintError = (stored, actual, storedShort, actualShort) => ({
+  /** 지문 불일치(error.rs `fingerprint_mismatch`): 화면은 detail의 두 지문으로 문장을 만든다. */
+  const fingerprintError = (stored, actual) => ({
     message:
-      "서버 인증서 지문이 저장된 것과 다릅니다(저장 " +
-      storedShort +
-      "…, 받은 값 " +
-      actualShort +
-      "…). 서버를 다시 설치했다면 목록에서 삭제하고 새 초대 코드로 추가해 주세요.",
+      "The server certificate fingerprint differs from the saved one (saved " +
+      stored.short +
+      "…, received " +
+      actual.short +
+      "…). If the server was reinstalled, remove it from the list and add it again with a new invite code.",
     code: "fingerprintMismatch",
     detail: { stored, actual },
   });
-  const homeFingerprintError = fingerprintError(fx.fingerprints.home, fx.fingerprints.actual, "3A:9F:12:C4", "B7:0E:5D:1C");
+  const homeFingerprintError = fingerprintError(fx.fingerprints.home, fx.fingerprints.actual);
   const versionMismatchNewerServer = {
-    message: "서버(0.3.0)와 앱(0.2.0)의 버전이 달라 연결할 수 없습니다.",
+    message: "The server (0.3.0) and the app (0.2.0) have different versions and cannot connect.",
     code: "protocolMismatch",
     detail: { appVersion: "0.2.0", appProtocol: 6, serverVersion: "0.3.0", serverProtocol: 7 },
   };
   const versionMismatchOlderServer = {
-    message: "서버(0.1.0)와 앱(0.2.0)의 버전이 달라 연결할 수 없습니다.",
+    message: "The server (0.1.0) and the app (0.2.0) have different versions and cannot connect.",
     code: "protocolMismatch",
     detail: { appVersion: "0.2.0", appProtocol: 6, serverVersion: "0.1.0", serverProtocol: 5 },
   };
@@ -237,10 +248,7 @@ export function createScenarios(fx = buildFixtures()) {
         throw new Error("업데이트 단추가 설정 단추와 다르게 놓였다");
     })()`,
   };
-  const corpRefused = {
-    message:
-      "100.88.12.7:7900에 접속하지 못했습니다: 대상 컴퓨터에서 연결을 거부했으므로 연결하지 못했습니다. (os error 10061)",
-  };
+  const corpRefused = connectRefused("100.88.12.7:7900");
 
   /** b-tabs: 탭 다섯 개의 상태가 모두 다르다(연결됨·연결 중·자동 연결 실패·사용자가 눌러 실패·지문 다름). */
   const mixedTabs = {
@@ -252,11 +260,16 @@ export function createScenarios(fx = buildFixtures()) {
         [corp.id]: { error: corpRefused },
         [study.id]: {
           error: {
-            message:
-              "study.example.org:7884에 접속하지 못했습니다: 연결된 구성원으로부터 응답이 없어 연결하지 못했습니다. (os error 10060)",
+            message: "Could not connect to study.example.org:7884: 연결된 구성원으로부터 응답이 없어 연결하지 못했습니다.",
+            code: "connectFailed",
+            detail: {
+              addr: "study.example.org:7884",
+              error: "연결된 구성원으로부터 응답이 없어 연결하지 못했습니다.",
+              os: 10060,
+            },
           },
         },
-        [club.id]: { error: fingerprintError(fx.fingerprints.club, fx.fingerprints.clubActual, "47:A0:9C:E5", "C2:5B:81:F4") },
+        [club.id]: { error: fingerprintError(fx.fingerprints.club, fx.fingerprints.clubActual) },
       }),
     },
     steps: [
@@ -508,6 +521,17 @@ export function createScenarios(fx = buildFixtures()) {
     }
     return { session: 1, answer: "v=0\r\n" };
   });
+  /** 미디어 연결 실패(b-watch-error): 협상은 끝나지만 RTCPeerConnection이 "failed"가 된다. */
+  const watchMediaFailed = fn(() => {
+    window.RTCPeerConnection.prototype.setRemoteDescription = async function () {
+      const pc = this;
+      Object.defineProperty(pc, "connectionState", { value: "failed", configurable: true });
+      setTimeout(() => {
+        if (pc.onconnectionstatechange) pc.onconnectionstatechange(new Event("connectionstatechange"));
+      }, 50);
+    };
+    return { session: 1, answer: "v=0\r\n" };
+  });
   /** 재생이 시작되고 영상 위로 마우스를 옮긴 뒤(막대가 보인 채로 3초를 새로 잰다) */
   const watchPlayingReady = [{ waitFor: { css: "video.shown" } }, { hover: { css: "video" } }];
 
@@ -646,7 +670,8 @@ export function createScenarios(fx = buildFixtures()) {
       steps: [
         { waitFor: { tile: "하린" } },
         { eval: "window.__mock.state.down = [" + JSON.stringify(home.id) + "]" },
-        { emit: ["server-closed", { key: home.id, reason: "서버가 닫혔습니다." }] },
+        // 서버가 닫힐 때 오는 이유(Closing { code: shutdown }): 화면은 코드로 문장을 고른다.
+        { emit: ["server-closed", { key: home.id, reason: { message: "Server closed", code: "serverClosed" } }] },
         { waitFor: { text: "연결이 끊어졌습니다" } },
         { waitFor: tabIn(home, "closed") },
         { wait: 2600 },
@@ -1053,7 +1078,7 @@ export function createScenarios(fx = buildFixtures()) {
       note: "도윤 방송: 영상 자리의 비밀번호 입력 폼",
       hash: watchHash(doyun),
       mock: watchMock(
-        reject({ message: "비밀번호가 필요한 방송입니다", code: "passwordRequired" }),
+        reject({ message: "Password required", code: "passwordRequired" }),
       ),
       steps: [{ waitFor: { label: "'도윤' 방송의 비밀번호" } }, { wait: 200 }],
     }),
@@ -1075,14 +1100,19 @@ export function createScenarios(fx = buildFixtures()) {
       ],
     }),
     s("b-watch-error", {
-      note: "하린 방송: 미디어 연결 실패 오류",
+      note: "하린 방송: 미디어 연결 실패 오류(RTCPeerConnection이 failed)",
       hash: watchHash(harin),
-      mock: watchMock(
-        reject({
-          message: "미디어 연결에 실패했습니다. 방화벽에서 UDP가 막혀 있는지 확인해 주세요.",
-        }),
-      ),
+      mock: watchMock(watchMediaFailed),
       steps: [{ waitFor: { text: "미디어 연결에 실패했습니다" } }, { wait: 200 }],
+    }),
+    s("b-watch-error-en", {
+      note: "영어 화면: 백엔드 오류 코드(rateLimited)로 만든 두 문장(제목·설명). 한국어가 섞이지 않는다(en.yml에 없는 키는 한국어로 보인다)",
+      hash: watchHash(harin),
+      mock: {
+        ...watchMock(reject({ message: "Too many attempts. Try again in a moment.", code: "rateLimited" })),
+        get_settings: { ...fx.settings, language: "en" },
+      },
+      steps: [{ waitFor: { text: "Too many attempts." } }, { wait: 200 }],
     }),
 
     // ---------- 시청 재생 중(가짜 RTCPeerConnection + 캔버스 무늬, D-077) ----------
@@ -1243,7 +1273,8 @@ export function createScenarios(fx = buildFixtures()) {
         broadcast_status: {
           ...fx.broadcastLive,
           sourceId: "test",
-          sourceName: "테스트 패턴",
+          sourceName: "Test pattern",
+          sourceKind: "test",
           viewers: manyViewers.viewers.slice(0, 6),
         },
       },

@@ -6,7 +6,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use dongsi_core::VideoSettings;
-use dongsi_media::{EncodedVideo, SourceId, SourceKind, VideoPipeline, list_sources};
+use dongsi_media::{EncodedVideo, MediaError, SourceId, SourceKind, VideoPipeline, list_sources};
 
 struct Seen {
     keyframe: bool,
@@ -189,5 +189,5 @@ fn hold_waits_for_a_new_source_after_the_window_closes() {
     window::close(second);
     window::wait(Duration::from_millis(2500));
     assert!(!p.is_running());
-    assert!(p.last_error().unwrap_or_default().contains("닫혔"));
+    assert_eq!(p.last_error(), Some(MediaError::SourceClosed));
 }

@@ -86,7 +86,7 @@ describe("downView", () => {
     expect(downView({ kind: "paused" })).toMatchObject({ title: "연결을 끊었습니다." });
   });
   it("지문 경고·연결됨·연결하는 중은 따로 그린다", () => {
-    expect(downView({ kind: "fingerprint", message: "x", compare: null })).toBeNull();
+    expect(downView({ kind: "fingerprint", message: "x", hint: null, compare: null })).toBeNull();
     expect(downView({ kind: "connected" })).toBeNull();
     expect(downView({ kind: "connecting" })).toBeNull();
   });

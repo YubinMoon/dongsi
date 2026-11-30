@@ -29,7 +29,7 @@ fn dev_only() -> CmdResult<()> {
     if cfg!(debug_assertions) {
         Ok(())
     } else {
-        Err(CmdError::new("개발 빌드에서만 쓸 수 있습니다"))
+        Err(CmdError::dev_only())
     }
 }
 
@@ -111,7 +111,7 @@ pub fn dev_tone_probe_take(state: State<'_, ToneProbeState>) -> CmdResult<TonePr
     let guard = state.lock();
     let probe = guard
         .as_ref()
-        .ok_or_else(|| CmdError::new("삐 측정이 켜져 있지 않습니다"))?;
+        .ok_or_else(|| CmdError::new("The beep probe is not running"))?;
     let t = probe.take();
     Ok(ToneProbeTake {
         beeps: t.beeps,

@@ -11,7 +11,7 @@ use igd_next::aio::tokio::{Tokio, search_gateway};
 use igd_next::{AddPortError, PortMappingProtocol, SearchOptions};
 use tracing::{info, warn};
 
-use crate::NetError;
+use crate::{NetError, UpnpStage};
 
 const LEASE_SECS: u32 = 3600;
 const DESCRIPTION: &str = "dongsi";
@@ -58,11 +58,11 @@ pub async fn map_ports(local_ip: Ipv4Addr, port: u16) -> Result<UpnpMapping, Net
     options.single_search_timeout = Some(Duration::from_secs(2));
     let gateway = search_gateway(options)
         .await
-        .map_err(|e| NetError::Upnp(format!("UPnP 공유기를 찾지 못했습니다: {e}")))?;
+        .map_err(|e| upnp_error(UpnpStage::Discover, e))?;
     let external_ip = gateway
         .get_external_ip()
         .await
-        .map_err(|e| NetError::Upnp(format!("외부 IP를 확인하지 못했습니다: {e}")))?;
+        .map_err(|e| upnp_error(UpnpStage::ExternalIp, e))?;
     let local = SocketAddr::new(IpAddr::V4(local_ip), port);
 
     // 1) 같은 번호로 시도 2) 영구 임대만 되는 공유기 3) 다른 외부 포트
@@ -83,7 +83,7 @@ pub async fn map_ports(local_ip: Ipv4Addr, port: u16) -> Result<UpnpMapping, Net
             }
         }
     }
-    result.map_err(|e| NetError::Upnp(format!("포트를 열지 못했습니다: {e}")))?;
+    result.map_err(|e| upnp_error(UpnpStage::AddPort, e))?;
 
     info!(%external_ip, external_port, %local, "UPnP 포트 매핑");
     if !is_public_ip(external_ip) {
@@ -96,6 +96,13 @@ pub async fn map_ports(local_ip: Ipv4Addr, port: u16) -> Result<UpnpMapping, Net
         local,
         permanent,
     })
+}
+
+fn upnp_error(stage: UpnpStage, e: impl std::fmt::Display) -> NetError {
+    NetError::Upnp {
+        stage,
+        detail: e.to_string(),
+    }
 }
 
 async fn add_pair(
@@ -139,7 +146,7 @@ impl UpnpMapping {
         }
         add_pair(&self.gateway, self.external_port, self.local, LEASE_SECS)
             .await
-            .map_err(|e| NetError::Upnp(format!("포트 임대를 갱신하지 못했습니다: {e}")))
+            .map_err(|e| upnp_error(UpnpStage::Renew, e))
     }
 
     pub fn renew_interval() -> Duration {

@@ -18,3 +18,141 @@ nameSetup:
 
 settings:
   language: Language
+
+server:
+  missing: Server not found.
+  missingDetail: It may have been removed from the list.
+
+source:
+  monitorNamed: Display {index} ({name})
+  monitorIndex: Display {index}
+  testPattern: Test pattern
+
+watch:
+  mediaFailed: The media connection failed.
+  mediaFailedDetail: Check whether your firewall blocks UDP.
+
+backend:
+  serverNotFound: Server not found
+  broadcasterNotFound: Broadcaster not found
+  devOnly: Only available in development builds
+  broadcastingNoDisconnect: You cannot disconnect from the server you are broadcasting on.
+  broadcastingNoDisconnectDetail: End the broadcast first.
+  broadcastingNoRemove: You cannot remove the server you are broadcasting on.
+  broadcastingNoRemoveDetail: End the broadcast first.
+  alreadyBroadcasting: Already broadcasting
+  notBroadcasting: Not broadcasting
+  passwordTooLong: The password is too long (at most {max} characters)
+  sourceNotFound: Capture target not found
+  sourceGone: Capture target not found.
+  sourceGoneDetail: Refresh the list.
+  cannotSwitchSource: You cannot switch to this target
+  noServerChosen: Choose a server to broadcast on
+  captureStopped: Capture stopped
+  connectionLost: Lost connection to the server
+  disconnected: Disconnected
+  serverRemoved: Server removed
+  broadcastEnded: Broadcast ended
+  badResponse: The server sent an invalid response
+  noResponse: The server is not responding
+  serverHungUp: The server closed the connection
+  ownBroadcast: You can't watch your own broadcast on this PC.
+  ownBroadcastDetail: Its sound would play here and go back into the broadcast, stacking echoes.
+  sdpTooLong: The SDP is too long
+  passwordChanged: The password has changed.
+  passwordChangedDetail: Enter it again.
+  embeddedPort: "Could not open the built-in server: could not open port {port}: {error}"
+  embeddedServer: "Could not open the built-in server: {cause}"
+  upnpNoLan: Could not find the LAN address
+  upnpFailed: "{cause}."
+  upnpFailedDetail: Open TCP and UDP port {port} on your router to this PC ({lan}).
+  inviteCreate: "Could not create the invite code: {cause}"
+  noMainWindow: The main window is missing
+  windowOpen: "Could not open the window: {cause}"
+  saveFailed: "Could not save the settings: {cause}"
+  releasePage: Could not open the release page.
+  fingerprintMismatch: The server certificate fingerprint differs from the saved one (saved {stored}…, received {actual}…).
+  fingerprintMismatchDetail: If the server was reinstalled, remove it from the list and add it again with a new invite code.
+  nameChars: Only Korean, English letters, numbers, spaces, hyphens (-) and underscores (_) are allowed.
+  nameLength: Names must be {min} to {max} characters long.
+  reportBusy: A report is already being sent.
+  reportCooldown: A report was just sent.
+  reportCooldownDetail: Try again in a moment.
+  reportExpired: The report contents are gone.
+  reportExpiredDetail: Close the window and open it again.
+  reportNoFolder: "Could not find a folder to save to: {cause}"
+  reportSaveFailed: "Could not save the diagnostics file: {cause}"
+  reportFileMissing: Could not find the saved diagnostics file.
+  reportOpenFolder: Could not open the folder.
+  publishStopped: Publishing stopped
+  publishError: "Connection error: {error}"
+  publishDead: Connection lost
+  badRequest: Bad request
+  notAllowed: Broadcasting is not allowed on this server
+  alreadyPublishing: Already broadcasting on this server
+  notFound: Broadcast not found.
+  notFoundDetail: It may have ended
+  passwordRequired: This broadcast requires a password
+  wrongPassword: Wrong password
+  rateLimited: Too many attempts.
+  rateLimitedDetail: Try again later
+  serverFull: The server is full
+  serverInternal: Internal server error
+  serverClosed: The server shut down
+  ioError: "I/O error: {error}"
+  tlsError: "TLS error: {error}"
+  tlsHandshake: "TLS error: the TLS connection failed: {error}"
+  noCertificate: "TLS error: no server certificate was received"
+  noAddress: No address
+  resolveFailed: "Could not resolve {host}: {error}"
+  unresolved: "{addr} has no address"
+  connectFailed: "Could not connect to {addr}: {error}"
+  connectTimeout: Could not connect to {addr} (timed out)
+  websocketFailed: "WebSocket connection failed: {error}"
+  connectAttempt: "Could not connect: {error}"
+  connectionClosed: The connection was closed
+  webrtcError: "WebRTC error: {error}"
+  upnpDiscover: "Could not find a UPnP router: {error}"
+  upnpExternalIp: "Could not get the external IP: {error}"
+  upnpAddPort: "Could not open the port: {error}"
+  upnpRenew: "Could not renew the port lease: {error}"
+  addrEmpty: Enter an address
+  addrHasScheme: Enter the address without a prefix such as http://
+  addrInvalidPort: "Invalid port: {port} (1–65535)"
+  addrInvalidHost: "Invalid address: {addr}"
+  inviteNotInvite: This is not an invite code
+  inviteVersion: Unsupported invite code version (v{version}).
+  inviteVersionDetail: Update the app
+  inviteMalformed: The invite code is damaged.
+  inviteMalformedDetail: Copy the whole code again
+  inviteTooLong: The invite code is too long
+  inviteNoAddress: The invite code has no address
+  inviteTooManyAddrs: Too many addresses (at most {max})
+  inviteNameTooLong: The name is too long (at most {max} characters)
+  invitePasswordWithoutBroadcaster: Only a broadcast invite code can carry a password
+  serverNameEmpty: Enter a server name
+  serverNameTooLong: The server name is too long (at most {max} characters)
+  passwordEmpty: Enter a password
+  fingerprintInvalid: Invalid certificate fingerprint
+  idInvalid: Invalid ID
+  mediaCaptureUnsupported: Screen capture (Windows.Graphics.Capture) is not available on this PC
+  mediaSourceNotFound: "Capture target not found: {detail}"
+  mediaInvalidSourceId: "Invalid capture target ID: {detail}"
+  mediaCapture: "Could not start screen capture: {detail}"
+  mediaSourceClosed: The capture target was closed
+  mediaGraphics: "Graphics device (Direct3D 11) error: {detail}"
+  mediaDeviceLost: The graphics device was reset and the broadcast stopped ({detail}).
+  mediaDeviceLostDetail: Start the broadcast again
+  mediaNoEncoder: No hardware H.264 encoder (NVIDIA, AMD, Intel) was found, so you cannot broadcast
+  mediaNoGpuConvert: "GPU video conversion (Direct3D 11 Video Processor) is not available, so you cannot broadcast: {detail}"
+  mediaGpuConvert: "GPU video conversion (Direct3D 11 Video Processor) failed and the broadcast stopped: {detail}"
+  mediaEncoder: "Encoder error ({encoder}): {detail}"
+  mediaAudio: "Audio capture error: {detail}"
+  mediaAudioEncoder: "Audio encoder (Opus) error: {detail}"
+  mediaDisplayAffinity: "Could not exclude the window from capture: {detail}"
+  mediaThread: "Could not start an internal thread: {detail}"
+
+native:
+  discordDetails: Broadcasting
+  discordViewers: "Viewers: {count}"
+  watchWindowTitle: dongsi Watch

@@ -13,7 +13,7 @@ use uuid::Uuid;
 use crate::b64;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("ID 형식이 올바르지 않습니다")]
+#[error("invalid ID")]
 pub struct IdError;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]

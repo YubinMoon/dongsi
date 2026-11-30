@@ -9,7 +9,7 @@ use tauri::State;
 
 use crate::broadcast::Broadcaster;
 use crate::error::{CmdError, CmdResult};
-use crate::hub::{Hub, REASON_REMOVED, Target};
+use crate::hub::{Hub, Target};
 use crate::sample;
 use crate::store::{Language, Store};
 
@@ -64,6 +64,8 @@ pub struct SettingsView {
     display_name: String,
     /// 앱을 쓰기 전에 이름을 물어야 한다(정한 적이 없거나 저장된 이름이 규칙에 맞지 않음).
     needs_display_name: bool,
+    /// 지금 이름이 기본 이름(`사용자-…`)이다. 화면은 이름 입력란을 비워 둔다(이름 글자를 비교하지 않는다).
+    display_name_is_default: bool,
     /// 홈의 처음 실행 안내가 끝났다(닫았거나 서버를 저장한 적이 있다).
     first_run_done: bool,
     install_id: String,
@@ -176,6 +178,7 @@ fn settings_view(store: &Store) -> SettingsView {
     SettingsView {
         display_name: state.display_name.clone(),
         needs_display_name: state.needs_display_name(),
+        display_name_is_default: state.display_name_is_default(),
         first_run_done: state.first_run_done,
         install_id: state.install_id.to_string(),
         language: state.language,
@@ -183,8 +186,7 @@ fn settings_view(store: &Store) -> SettingsView {
 }
 
 fn parse_server_id(id: &str) -> CmdResult<ServerId> {
-    id.parse()
-        .map_err(|_| CmdError::new("서버를 찾을 수 없습니다"))
+    id.parse().map_err(|_| CmdError::server_not_found())
 }
 
 fn server_view(store: &Store, id: ServerId) -> CmdResult<ServerView> {
@@ -193,7 +195,7 @@ fn server_view(store: &Store, id: ServerId) -> CmdResult<ServerView> {
         .servers
         .get(id)
         .map(ServerView::from)
-        .ok_or_else(|| CmdError::new("서버를 찾을 수 없습니다"))
+        .ok_or_else(CmdError::server_not_found)
 }
 
 #[tauri::command]
@@ -223,7 +225,10 @@ pub fn set_language(state: State<'_, AppState>, language: Language) -> CmdResult
     state.lock().update(|s| {
         s.language = Some(language);
         Ok(())
-    })
+    })?;
+    // Discord 상태·시청 창 제목도 다음에 만들 때부터 이 언어를 쓴다.
+    crate::native::set_language(Some(language));
+    Ok(())
 }
 
 #[tauri::command]
@@ -312,7 +317,7 @@ pub fn remove_server(
             .lock()
             .update(|s| Ok(s.servers.remove(server_id).map(drop)?))?;
         // 열린 연결이 있으면 닫고(그 연결로 보던 시청도 끝난다), 메모리에 둔 접속 대상도 지운다.
-        hub.disconnect(&id, REASON_REMOVED);
+        hub.disconnect(&id, &CmdError::server_removed());
         hub.remove_target(&id);
         Ok(())
     })
@@ -329,7 +334,7 @@ pub fn remember_password(
     let id = parse_server_id(&server_id)?;
     let broadcaster: InstallId = broadcaster_id
         .parse()
-        .map_err(|_| CmdError::new("방송자를 찾을 수 없습니다"))?;
+        .map_err(|_| CmdError::broadcaster_not_found())?;
     state
         .lock()
         .update(|s| Ok(s.servers.remember_password(id, broadcaster, &password)?))
@@ -364,7 +369,7 @@ pub fn dev_sample_invite() -> CmdResult<String> {
     if cfg!(debug_assertions) {
         Ok(sample::invite_code())
     } else {
-        Err(CmdError::new("개발 빌드에서만 쓸 수 있습니다"))
+        Err(CmdError::dev_only())
     }
 }
 

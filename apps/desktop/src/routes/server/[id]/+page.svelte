@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import { page } from "$app/state";
-  import { splitMessage } from "$lib/errors";
   import { formatAge, secondsSince } from "$lib/format";
   import { t } from "$lib/i18n/index.svelte";
   import {
@@ -71,17 +70,15 @@
     void connect(id);
   }
 
-  /** 지문 경고 아래 안내(백엔드 문장의 두 번째 문장부터: "서버를 다시 설치했다면 …") */
-  const fingerprintHint = $derived(status.kind === "fingerprint" ? splitMessage(status.message).detail : null);
-
-  const missing = $derived(splitMessage(t("server.missing")));
+  /** 지문 경고 아래 안내(`fingerprintMismatch` 문장의 둘째 줄: "서버를 다시 설치했다면 …") */
+  const fingerprintHint = $derived(status.kind === "fingerprint" ? status.hint : null);
 </script>
 
 <div class="page">
   {#if screen === "loading"}
     <!-- 서버 목록을 읽는 동안 -->
   {:else if screen === "missing"}
-    <EmptyState icon="server" title={missing.title} description={missing.detail ?? undefined}>
+    <EmptyState icon="server" title={t("server.missing")} description={t("server.missingDetail")}>
       {#snippet actions()}
         <a class="btn primary" href="#/">{t("server.goHome")}</a>
       {/snippet}

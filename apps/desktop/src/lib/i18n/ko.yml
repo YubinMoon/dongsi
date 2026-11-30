@@ -108,8 +108,8 @@ tabs:
 
 # 서버 화면(routes/server/[id]/+page.svelte, serverScreen.ts)
 server:
-  # 첫 문장은 제목, 나머지는 설명으로 나눠 보인다.
-  missing: 서버를 찾을 수 없습니다. 목록에서 삭제되었을 수 있습니다.
+  missing: 서버를 찾을 수 없습니다.
+  missingDetail: 목록에서 삭제되었을 수 있습니다.
   goHome: 홈으로
   fpDifferent: 지문 다름
   fpVerified: 지문 확인됨
@@ -204,6 +204,10 @@ source:
   test: 개발용
   # 프로세스 이름을 모르는 창
   window: 창
+  # 캡처 대상 이름(broadcast.ts sourceLabel). index: 모니터 번호, name: 모니터 이름
+  monitorNamed: 화면 {index} ({name})
+  monitorIndex: 화면 {index}
+  testPattern: 테스트 패턴
   followLol: "롤 창: 게임이 시작되면 게임 화면으로 넘어가고, 게임이 끝나면 클라이언트로 돌아옵니다."
   followLolWithAudio: "롤 창: 게임이 시작되면 게임 화면과 소리로 넘어가고, 게임이 끝나면 클라이언트로 돌아옵니다."
 
@@ -342,7 +346,8 @@ watch:
   viewers: 시청자 {count}명
   connecting: 연결하는 중…
   connectFailed: 서버에 연결하지 못했습니다.
-  mediaFailed: 미디어 연결에 실패했습니다. 방화벽에서 UDP가 막혀 있는지 확인해 주세요.
+  mediaFailed: 미디어 연결에 실패했습니다.
+  mediaFailedDetail: 방화벽에서 UDP가 막혀 있는지 확인해 주세요.
   ended: 방송이 끝났습니다.
   # who: 방송자 이름(없으면 아래 broadcasterFallback)
   endedDescription: "{who:이/가} 다시 방송을 시작하면 자동으로 다시 연결합니다."
@@ -556,3 +561,146 @@ settings:
   notices: 제3자 고지
   noticesDesc: FFmpeg와 그 안의 라이브러리, 글꼴, 화면·Rust 라이브러리의 라이선스 고지입니다.
   view: 보기
+
+# 백엔드(Rust)가 보낸 오류·상태의 문장(errors.ts의 errorParts). 키는 백엔드 코드(CmdError.code, error.rs)이고 값은 detail에서 꺼낸다.
+# 두 문장이면 둘째 문장을 <코드>Detail에 둔다(상태 화면이 제목·설명으로 나눠 그린다).
+backend:
+  # 앱이 만드는 오류·상태
+  serverNotFound: 서버를 찾을 수 없습니다
+  broadcasterNotFound: 방송자를 찾을 수 없습니다
+  devOnly: 개발 빌드에서만 쓸 수 있습니다
+  broadcastingNoDisconnect: 방송 중인 서버는 연결을 끊을 수 없습니다.
+  broadcastingNoDisconnectDetail: 방송을 먼저 끝내 주세요.
+  broadcastingNoRemove: 방송 중인 서버는 삭제할 수 없습니다.
+  broadcastingNoRemoveDetail: 방송을 먼저 끝내 주세요.
+  alreadyBroadcasting: 이미 방송 중입니다
+  notBroadcasting: 방송 중이 아닙니다
+  passwordTooLong: 비밀번호가 너무 깁니다(최대 {max}자)
+  sourceNotFound: 캡처 대상을 찾을 수 없습니다
+  sourceGone: 캡처 대상을 찾을 수 없습니다.
+  sourceGoneDetail: 목록을 새로 고쳐 주세요.
+  cannotSwitchSource: 이 대상으로는 바꿀 수 없습니다
+  noServerChosen: 방송할 서버를 골라 주세요
+  captureStopped: 캡처가 멈췄습니다
+  connectionLost: 서버와 연결이 끊어졌습니다
+  disconnected: 연결을 끊었습니다
+  serverRemoved: 서버를 삭제했습니다
+  broadcastEnded: 방송을 끝냈습니다
+  badResponse: 서버 응답이 올바르지 않습니다
+  noResponse: 서버가 응답하지 않습니다
+  serverHungUp: 서버가 연결을 끊었습니다
+  ownBroadcast: 내 방송은 이 PC에서 시청할 수 없습니다.
+  ownBroadcastDetail: 방송 소리가 이 PC에서 다시 재생되면 그 소리가 방송에 또 들어가 에코가 겹칩니다.
+  sdpTooLong: SDP가 너무 깁니다
+  passwordChanged: 비밀번호가 바뀌었습니다.
+  passwordChangedDetail: 다시 입력해 주세요.
+  # port: 포트 번호, error: OS가 만든 이유
+  embeddedPort: "내장 서버를 열지 못했습니다: 포트 {port}을 열지 못했습니다: {error}"
+  # cause: 감싼 오류의 문장(아래 코드들)
+  embeddedServer: "내장 서버를 열지 못했습니다: {cause}"
+  upnpNoLan: LAN 주소를 찾지 못했습니다
+  # cause: UPnP가 실패한 이유, port: 열 포트, lan: 이 PC의 LAN 주소
+  upnpFailed: "{cause}."
+  upnpFailedDetail: 공유기에서 TCP·UDP {port} 포트를 이 PC({lan})로 직접 열어 주세요.
+  inviteCreate: "초대 코드를 만들지 못했습니다: {cause}"
+  noMainWindow: 메인 창이 없습니다
+  windowOpen: "창을 열지 못했습니다: {cause}"
+  saveFailed: "설정을 저장하지 못했습니다: {cause}"
+  releasePage: 릴리스 페이지를 열지 못했습니다.
+  # stored·actual: 저장한 지문과 받은 지문의 앞부분
+  fingerprintMismatch: 서버 인증서 지문이 저장된 것과 다릅니다(저장 {stored}…, 받은 값 {actual}…).
+  fingerprintMismatchDetail: 서버를 다시 설치했다면 목록에서 삭제하고 새 초대 코드로 추가해 주세요.
+  nameChars: 한글·영어·숫자·공백·하이픈(-)·언더바(_)만 쓸 수 있습니다.
+  nameLength: 이름은 {min}자 이상 {max}자 이하로 적어야 합니다.
+  reportBusy: 제보를 보내는 중입니다.
+  reportCooldown: 방금 제보를 보냈습니다.
+  reportCooldownDetail: 잠시 뒤 다시 보내 주세요.
+  reportExpired: 제보 내용이 사라졌습니다.
+  reportExpiredDetail: 창을 닫고 다시 열어 주세요.
+  reportNoFolder: "저장할 폴더를 찾지 못했습니다: {cause}"
+  reportSaveFailed: "진단 파일을 저장하지 못했습니다: {cause}"
+  reportFileMissing: 저장한 진단 파일을 찾지 못했습니다.
+  reportOpenFolder: 폴더를 열지 못했습니다.
+  # 송출 연결이 닫힌 이유(방송이 끝난 이유)
+  publishStopped: 송출을 끝냈습니다
+  # error: 기술적 이유(번역하지 않음)
+  publishError: "연결 오류: {error}"
+  publishDead: 연결이 끊어졌습니다
+  # 서버가 보낸 코드(ServerMsg의 Error·Closing). 서버가 보낸 글은 모르는 코드일 때만 보인다
+  badRequest: 잘못된 요청입니다
+  notAllowed: 이 서버에서는 방송할 수 없습니다
+  alreadyPublishing: 이미 이 서버에서 방송 중입니다
+  notFound: 방송을 찾을 수 없습니다.
+  notFoundDetail: 이미 끝났을 수 있습니다
+  passwordRequired: 비밀번호가 필요한 방송입니다
+  wrongPassword: 비밀번호가 맞지 않습니다
+  rateLimited: 시도가 너무 많습니다.
+  rateLimitedDetail: 잠시 뒤에 다시 시도해 주세요
+  serverFull: 서버가 가득 찼습니다
+  serverInternal: 서버 내부 오류입니다
+  serverClosed: 서버가 닫혔습니다
+  # 접속·네트워크 오류(crates/net). error: 기술적 이유나 OS가 만든 글(번역하지 않음)
+  ioError: "입출력 오류: {error}"
+  tlsError: "TLS 오류: {error}"
+  tlsHandshake: "TLS 오류: TLS 연결에 실패했습니다: {error}"
+  noCertificate: "TLS 오류: 서버 인증서를 받지 못했습니다"
+  noAddress: 주소가 없습니다
+  resolveFailed: "{host}의 주소를 찾지 못했습니다: {error}"
+  unresolved: "{addr}의 주소가 없습니다"
+  connectFailed: "{addr}에 접속하지 못했습니다: {error}"
+  connectTimeout: "{addr}에 접속하지 못했습니다(시간 초과)"
+  websocketFailed: "WebSocket 연결 실패: {error}"
+  connectAttempt: "접속하지 못했습니다: {error}"
+  connectionClosed: 연결이 닫혔습니다
+  webrtcError: "WebRTC 오류: {error}"
+  upnpDiscover: "UPnP 공유기를 찾지 못했습니다: {error}"
+  upnpExternalIp: "외부 IP를 확인하지 못했습니다: {error}"
+  upnpAddPort: "포트를 열지 못했습니다: {error}"
+  upnpRenew: "포트 임대를 갱신하지 못했습니다: {error}"
+  # 주소·초대 코드·서버 목록 오류(crates/core)
+  addrEmpty: 주소를 입력해 주세요
+  addrHasScheme: http:// 같은 접두어는 빼고 주소만 입력해 주세요
+  addrInvalidPort: "포트가 올바르지 않습니다: {port} (1~65535)"
+  addrInvalidHost: "주소 형식이 올바르지 않습니다: {addr}"
+  inviteNotInvite: 초대 코드가 아닙니다
+  inviteVersion: 지원하지 않는 초대 코드 버전입니다(v{version}).
+  inviteVersionDetail: 앱을 업데이트해 주세요
+  inviteMalformed: 초대 코드가 손상되었습니다.
+  inviteMalformedDetail: 코드 전체를 다시 복사해 주세요
+  inviteTooLong: 초대 코드가 너무 깁니다
+  inviteNoAddress: 초대 코드에 접속 주소가 없습니다
+  inviteTooManyAddrs: 접속 주소가 너무 많습니다(최대 {max}개)
+  inviteNameTooLong: 이름이 너무 깁니다(최대 {max}자)
+  invitePasswordWithoutBroadcaster: 비밀번호는 방송 초대 코드에만 넣을 수 있습니다
+  serverNameEmpty: 서버 이름을 입력해 주세요
+  serverNameTooLong: 서버 이름이 너무 깁니다(최대 {max}자)
+  passwordEmpty: 비밀번호를 입력해 주세요
+  fingerprintInvalid: 인증서 지문 형식이 올바르지 않습니다
+  idInvalid: ID 형식이 올바르지 않습니다
+  # 캡처·인코딩 오류(crates/media). detail: 기술적 이유(번역하지 않음), encoder: 인코더 이름
+  mediaCaptureUnsupported: 이 PC에서는 화면 캡처(Windows.Graphics.Capture)를 쓸 수 없습니다
+  mediaSourceNotFound: "캡처할 대상을 찾을 수 없습니다: {detail}"
+  mediaInvalidSourceId: "잘못된 캡처 대상 ID입니다: {detail}"
+  mediaCapture: "화면 캡처를 시작하지 못했습니다: {detail}"
+  mediaSourceClosed: 캡처 대상이 닫혔습니다
+  mediaGraphics: "그래픽 장치(Direct3D 11) 오류: {detail}"
+  mediaDeviceLost: 그래픽 장치가 초기화되어 방송을 멈췄습니다({detail}).
+  mediaDeviceLostDetail: 방송을 다시 시작해 주세요
+  mediaNoEncoder: 하드웨어 H.264 인코더(NVIDIA·AMD·Intel)를 찾지 못해 방송할 수 없습니다
+  mediaNoGpuConvert: "GPU 영상 변환(Direct3D 11 Video Processor)을 쓸 수 없어 방송할 수 없습니다: {detail}"
+  mediaGpuConvert: "GPU 영상 변환(Direct3D 11 Video Processor)이 실패해 방송을 멈췄습니다: {detail}"
+  mediaEncoder: "인코더 오류({encoder}): {detail}"
+  mediaAudio: "오디오 캡처 오류: {detail}"
+  mediaAudioEncoder: "오디오 인코더(Opus) 오류: {detail}"
+  mediaDisplayAffinity: "창 캡처 제외 설정에 실패했습니다: {detail}"
+  mediaThread: "내부 스레드를 시작하지 못했습니다: {detail}"
+
+# 백엔드(Rust)가 화면을 거치지 않고 직접 보이는 문구(src-tauri/src/native.rs): Discord 상태, 시청 창 제목.
+# npm run i18n이 messages.gen.ts 대신 src-tauri/src/native_text.gen.rs로 만든다. en.yml에도 꼭 둔다(조사 표시 없음).
+native:
+  # Discord 프로필의 활동 상태 첫 줄
+  discordDetails: 방송 중
+  # Discord 활동 상태 둘째 줄. count: 시청자 수
+  discordViewers: 시청자 {count}명
+  # 시청 창 제목(방송 제목이 없을 때)
+  watchWindowTitle: dongsi 시청

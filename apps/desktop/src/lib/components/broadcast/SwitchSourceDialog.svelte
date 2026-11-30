@@ -7,6 +7,7 @@
   import { api, errorMessage } from "$lib/api";
   import {
     mergeThumbnails,
+    sourceLabel,
     switchableSources,
     switchNotes,
     THUMBNAIL_REFRESH_MS,
@@ -82,7 +83,12 @@
     try {
       const next = await api.switchBroadcastSource(chosen);
       setBroadcastStatus(next);
-      toast(t("live.switched", { name: next.sourceName }), "success");
+      toast(
+        t("live.switched", {
+          name: sourceLabel({ kind: next.sourceKind, name: next.sourceName, monitor: next.sourceMonitor }),
+        }),
+        "success",
+      );
       open = false;
     } catch (e) {
       error = errorMessage(e);

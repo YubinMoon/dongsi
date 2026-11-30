@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t } from "$lib/i18n/index.svelte";
   import Icon from "../Icon.svelte";
-  import { sourceSub } from "$lib/broadcast";
+  import { sourceLabel, sourceSub } from "$lib/broadcast";
   import type { SourceThumbnail, SourceView } from "$lib/types";
 
   let {
@@ -20,6 +20,7 @@
     onselect: (id: string) => void;
   } = $props();
 
+  const label = $derived(sourceLabel(source));
   const icon = $derived(source.kind === "monitor" ? "monitor" : source.kind === "window" ? "window" : "sliders");
 </script>
 
@@ -37,7 +38,7 @@
     {/if}
   </span>
   <span class="text">
-    <span class="name" title={source.name}>{source.name}</span>
+    <span class="name" title={label}>{label}</span>
     <span class="sub">{sourceSub(source)}</span>
   </span>
 </label>

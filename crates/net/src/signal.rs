@@ -75,7 +75,7 @@ pub async fn connect_any(
     expected: Option<Fingerprint>,
 ) -> Result<Connection, NetError> {
     if addrs.is_empty() {
-        return Err(NetError::Connect("주소가 없습니다".into()));
+        return Err(NetError::NoAddress);
     }
     let mut set = JoinSet::new();
     for (i, addr) in addrs.iter().cloned().enumerate() {
@@ -101,10 +101,10 @@ pub async fn connect_any(
                     last_err = Some(e);
                 }
             }
-            Err(e) => last_err = Some(NetError::Connect(e.to_string())),
+            Err(e) => last_err = Some(NetError::Attempt(e.to_string())),
         }
     }
-    Err(last_err.unwrap_or_else(|| NetError::Connect("접속하지 못했습니다".into())))
+    Err(last_err.unwrap_or(NetError::NoAddress))
 }
 
 /// 주소 하나로 접속한다.
@@ -114,7 +114,9 @@ pub async fn connect(
 ) -> Result<Connection, NetError> {
     tokio::time::timeout(CONNECT_TIMEOUT, connect_inner(addr, expected))
         .await
-        .map_err(|_| NetError::Timeout(format!("{addr}에 접속하지 못했습니다(시간 초과)")))?
+        .map_err(|_| NetError::Timeout {
+            addr: addr.to_string(),
+        })?
 }
 
 async fn connect_inner(
@@ -135,12 +137,10 @@ async fn connect_inner(
             {
                 return Err(NetError::FingerprintMismatch { expected, actual });
             }
-            return Err(NetError::Tls(format!("TLS 연결에 실패했습니다: {e}")));
+            return Err(NetError::TlsHandshake(e.to_string()));
         }
     };
-    let fingerprint = observed
-        .get()
-        .ok_or_else(|| NetError::Tls("서버 인증서를 받지 못했습니다".into()))?;
+    let fingerprint = observed.get().ok_or(NetError::NoCertificate)?;
 
     let url = format!("wss://{TLS_SERVER_NAME}{WS_PATH}");
     let mut ws_config = WebSocketConfig::default();
@@ -149,7 +149,7 @@ async fn connect_inner(
     let (ws, _resp) =
         tokio_tungstenite::client_async_with_config(url.as_str(), tls, Some(ws_config))
             .await
-            .map_err(|e| NetError::Connect(format!("WebSocket 연결 실패: {e}")))?;
+            .map_err(|e| NetError::WebSocket(e.to_string()))?;
 
     let (mut sink, mut stream) = ws.split();
     let (out_tx, mut out_rx) = mpsc::unbounded_channel::<ClientMsg>();
@@ -266,7 +266,10 @@ async fn tcp_connect(addr: &ServerAddr) -> Result<TcpStream, NetError> {
         Host::Ip(ip) => vec![SocketAddr::new(*ip, addr.port())],
         Host::Domain(name) => tokio::net::lookup_host((name.as_str(), addr.port()))
             .await
-            .map_err(|e| NetError::Connect(format!("{name}의 주소를 찾지 못했습니다: {e}")))?
+            .map_err(|source| NetError::Resolve {
+                host: name.clone(),
+                source,
+            })?
             .collect(),
     };
     let mut last = None;
@@ -276,10 +279,15 @@ async fn tcp_connect(addr: &ServerAddr) -> Result<TcpStream, NetError> {
             Err(e) => last = Some(e),
         }
     }
-    Err(NetError::Connect(match last {
-        Some(e) => format!("{addr}에 접속하지 못했습니다: {e}"),
-        None => format!("{addr}의 주소가 없습니다"),
-    }))
+    Err(match last {
+        Some(source) => NetError::Connect {
+            addr: addr.to_string(),
+            source,
+        },
+        None => NetError::Unresolved {
+            addr: addr.to_string(),
+        },
+    })
 }
 
 /// 클라이언트가 서버에 알려 줄 "접속에 쓴 서버 IP".

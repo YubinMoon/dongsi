@@ -4,6 +4,8 @@ export interface Settings {
   displayName: string;
   /** 앱을 쓰기 전에 이름을 물어야 한다(정한 적이 없거나 저장된 이름이 규칙에 맞지 않음). */
   needsDisplayName: boolean;
+  /** 지금 이름이 기본 이름(`사용자-…`)이다. 이름 입력란을 비워 둔다(store.rs `display_name_is_default`). */
+  displayNameIsDefault: boolean;
   /** 홈의 처음 실행 안내가 끝났다(닫았거나 서버를 저장한 적이 있다). */
   firstRunDone: boolean;
   installId: string;
@@ -20,8 +22,9 @@ export interface FingerprintView {
 }
 
 /**
- * Rust 명령이 돌려주는 오류(src-tauri/src/error.rs의 CmdError).
- * `code`와 `detail`은 화면이 따로 처리해야 하는 오류에만 있다.
+ * Rust 명령이 돌려주는 오류와 상태 이유(src-tauri/src/error.rs의 CmdError).
+ * 화면은 `code`로 문구 사전 `backend.<code>`의 문장을 고르고 `detail`의 값을 넣는다(errors.ts `errorParts`).
+ * `message`는 화면이 모르는 코드이거나 코드가 없을 때 보이는 백엔드 글(영어, OS 글)이다.
  */
 export interface CmdError {
   message: string;
@@ -143,7 +146,8 @@ export interface BroadcastEndedEvent {
 
 export interface ServerClosedEvent {
   key: string;
-  reason: string;
+  /** 끊긴 이유(코드 `connectionLost`·`disconnected`·`serverClosed` 등, 코드를 모르면 서버가 보낸 글) */
+  reason: CmdError;
 }
 
 /** 내 방송을 보고 있는 시청자 한 명(`proto.rs`의 `ViewerInfo`). 시청 세션 하나가 항목 하나다. */
@@ -181,6 +185,16 @@ export interface SourceView {
   follow: FollowKind | null;
   /** 캡처 대상 모니터의 주사율(Hz). 창이면 창이 있는 모니터. 모르면 null(D-074). */
   refreshRate: number | null;
+  /** 모니터 대상이면 번호와 친숙한 이름. 화면이 언어에 맞는 이름("화면 1 (…)")을 만든다(`name`은 영어). */
+  monitor: MonitorLabel | null;
+}
+
+/** 모니터 대상의 표시 정보(media `MonitorLabel`). */
+export interface MonitorLabel {
+  /** 1부터 센 번호 */
+  index: number;
+  /** 친숙한 이름(예: "DELL U2720Q"). 모르면 null. */
+  name: string | null;
 }
 
 export type FollowKind = "lol";
@@ -218,9 +232,16 @@ export interface StartOptions {
   password: string | null;
 }
 
+/** 송출 연결이 닫힌 이유(net `CloseReason`). */
+export type PublishCloseReason =
+  | { kind: "stopped" }
+  | { kind: "error"; detail: string }
+  | { kind: "dead" }
+  | { kind: "disconnected" };
+
 export interface PublishStats {
   connected: boolean;
-  closed: string | null;
+  closed: PublishCloseReason | null;
   videoKbps: number;
   audioKbps: number;
   rttMs: number | null;
@@ -264,13 +285,15 @@ export interface AudioStats {
   encoderDelaySamples: number;
   silenceFilledMs: number;
   droppedMs: number;
-  lastError: string | null;
+  /** 마지막 소리 오류(media `MediaError`, 코드 `media…`). */
+  lastError: CmdError | null;
 }
 
 export interface UpnpView {
   external: string | null;
   doubleNat: boolean;
-  error: string | null;
+  /** UPnP가 실패한 이유(코드 `upnpFailed`·`upnpNoLan` 등). */
+  error: CmdError | null;
 }
 
 export interface BroadcastStatus {
@@ -280,7 +303,10 @@ export interface BroadcastStatus {
   serverName: string;
   /** 지금 캡처 대상의 id(`SourceView.id`). 게임 창 따라가기·화면 전환(D-086)으로 바뀐다. */
   sourceId: string;
+  /** 캡처 대상 이름(창 제목, 모니터는 영어 이름). 화면은 `sourceLabel`로 보인다. */
   sourceName: string;
+  sourceKind: SourceKind;
+  sourceMonitor: MonitorLabel | null;
   /** 캡처 대상이 닫혀 다음 창을 기다리는 중(게임 창 따라가기). */
   sourceWaiting: boolean;
   audio: AudioMode;
@@ -305,7 +331,8 @@ export interface BroadcastStatus {
   publish: PublishStats;
   video: VideoStats;
   audioStats: AudioStats | null;
-  videoError: string | null;
+  /** 영상 파이프라인의 마지막 오류(media `MediaError`). */
+  videoError: CmdError | null;
 }
 
 /** Discord "참가" 단추로 연 방송(`take_discord_join`, discord.rs `JoinTarget`) */

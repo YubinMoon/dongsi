@@ -1,5 +1,6 @@
 // 방송 화면(시작·방송 중)의 순수 로직: 계산·문구 고르기·안내 목록. 화면과 Tauri에 기대지 않는다.
 import { fmtMbps } from "./bitrate";
+import { errorMessage } from "./errors";
 import { fmt } from "./format";
 import { t } from "./i18n/index.svelte";
 import type { IconName } from "./components/icons";
@@ -10,6 +11,7 @@ import type {
   AudioStats,
   BroadcastStatus,
   HostingKind,
+  MonitorLabel,
   PublishStats,
   ServerLive,
   ServerView,
@@ -81,6 +83,20 @@ export function groupSources(sources: SourceView[]): SourceGroup[] {
   return (["monitor", "window", "test"] as const)
     .map((kind) => ({ kind, label: t(GROUP_LABEL[kind]), items: sources.filter((s) => s.kind === kind) }))
     .filter((g) => g.items.length > 0);
+}
+
+/**
+ * 캡처 대상의 보이는 이름. 모니터는 번호와 친숙한 이름("화면 1 (DELL U2720Q)"), 테스트 패턴은 문구 사전의 이름,
+ * 창은 창 제목이다(백엔드 `name`은 모니터·테스트 패턴에서 영어라 쓰지 않는다).
+ */
+export function sourceLabel(s: { kind: SourceView["kind"]; name: string; monitor: MonitorLabel | null }): string {
+  if (s.kind === "test") return t("source.testPattern");
+  if (s.kind === "monitor" && s.monitor) {
+    return s.monitor.name
+      ? t("source.monitorNamed", { index: s.monitor.index, name: s.monitor.name })
+      : t("source.monitorIndex", { index: s.monitor.index });
+  }
+  return s.name;
 }
 
 /** 소스 타일 아래 보조 줄: "주 화면 · 3840×2160", "화면 · 1920×1080", "eldenring.exe · 2560×1440". */
@@ -504,7 +520,7 @@ export function shareNotices(
         });
       }
     } else if (upnp.error) {
-      list.push({ id: "upnpError", tone: "warn", text: upnp.error });
+      list.push({ id: "upnpError", tone: "warn", text: errorMessage(upnp.error) });
     }
   }
   return list;
@@ -541,16 +557,19 @@ export interface StatRow {
 }
 
 /** 영상 열. 버림은 인코더가 버린 것과 송출이 버린 것의 합. */
-export function videoRows(s: Pick<BroadcastStatus, "sourceName" | "width" | "height"> & {
-  sourceWaiting?: boolean;
-  video: VideoStats;
-  publish: PublishStats;
-}): StatRow[] {
+export function videoRows(
+  s: Pick<BroadcastStatus, "sourceName" | "sourceKind" | "sourceMonitor" | "width" | "height"> & {
+    sourceWaiting?: boolean;
+    video: VideoStats;
+    publish: PublishStats;
+  },
+): StatRow[] {
   const v = s.video;
+  const name = sourceLabel({ kind: s.sourceKind, name: s.sourceName, monitor: s.sourceMonitor });
   const rows: StatRow[] = [
     s.sourceWaiting
-      ? { label: t("stats.capture"), value: t("stats.captureWaiting", { name: s.sourceName }), tone: "warn" }
-      : { label: t("stats.capture"), value: s.sourceName },
+      ? { label: t("stats.capture"), value: t("stats.captureWaiting", { name }), tone: "warn" }
+      : { label: t("stats.capture"), value: name },
     { label: t("stats.output"), value: `${s.width}×${s.height}` },
     { label: t("stats.encoder"), value: v.encoder || "–" },
     {

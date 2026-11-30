@@ -524,7 +524,7 @@ pub fn open_release_page() -> CmdResult<()> {
     if open_url(RELEASE_PAGE) {
         Ok(())
     } else {
-        Err(CmdError::new("릴리스 페이지를 열지 못했습니다."))
+        Err(CmdError::release_page())
     }
 }
 

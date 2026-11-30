@@ -99,18 +99,31 @@ pub enum SourceKind {
     Test,
 }
 
+/// 모니터 대상의 표시 정보. 화면은 이것으로 언어에 맞는 이름("화면 1 (DELL U2720Q)")을 만든다.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MonitorLabel {
+    /// 1부터 센 번호(주 모니터가 1, 그다음은 왼쪽·위부터).
+    pub index: u32,
+    /// 모니터의 친숙한 이름(예: "DELL U2720Q"). 모르면 `None`.
+    pub name: Option<String>,
+}
+
 /// 캡처 대상 하나의 정보. `width`·`height`는 물리 픽셀이다.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SourceInfo {
     pub id: SourceId,
     pub kind: SourceKind,
+    /// 로그·진단용 이름. 창은 창 제목, 모니터는 영어 "Display 1 (DELL U2720Q)"이다(화면은 [`SourceInfo::monitor`]로 만든다).
     pub name: String,
     pub width: u32,
     pub height: u32,
     pub primary: bool,
     pub process_id: Option<u32>,
     pub process_name: Option<String>,
+    /// 모니터 대상이면 번호와 친숙한 이름.
+    pub monitor: Option<MonitorLabel>,
 }
 
 /// 캡처할 수 있는 대상 목록: 모니터(주 모니터 먼저), 보이는 앱 창, 마지막에 테스트 패턴.
@@ -122,12 +135,13 @@ pub fn list_sources() -> Result<Vec<SourceInfo>, MediaError> {
     out.push(SourceInfo {
         id: SourceId::TestPattern,
         kind: SourceKind::Test,
-        name: "테스트 패턴".to_string(),
+        name: "Test pattern".to_string(),
         width: TEST_PATTERN_SIZE.0,
         height: TEST_PATTERN_SIZE.1,
         primary: false,
         process_id: None,
         process_name: None,
+        monitor: None,
     });
     Ok(out)
 }
@@ -217,9 +231,10 @@ fn list_monitors() -> Vec<SourceInfo> {
                 .find(|(dev, _)| dev.eq_ignore_ascii_case(&e.device))
                 .map(|(_, n)| n.clone())
                 .filter(|n| !n.is_empty());
-            let name = match friendly {
-                Some(n) => format!("화면 {} ({n})", i + 1),
-                None => format!("화면 {}", i + 1),
+            let index = u32::try_from(i + 1).unwrap_or(u32::MAX);
+            let name = match &friendly {
+                Some(n) => format!("Display {index} ({n})"),
+                None => format!("Display {index}"),
             };
             SourceInfo {
                 id: SourceId::Monitor(e.handle),
@@ -230,6 +245,10 @@ fn list_monitors() -> Vec<SourceInfo> {
                 primary: e.primary,
                 process_id: None,
                 process_name: None,
+                monitor: Some(MonitorLabel {
+                    index,
+                    name: friendly,
+                }),
             }
         })
         .collect()
@@ -505,6 +524,7 @@ fn window_info(hwnd: HWND, own_pid: u32) -> Option<SourceInfo> {
             primary: false,
             process_id: Some(pid),
             process_name: process_name(pid),
+            monitor: None,
         })
     }
 }

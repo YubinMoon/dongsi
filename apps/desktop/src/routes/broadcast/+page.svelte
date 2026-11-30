@@ -5,7 +5,9 @@
   import LiveView from "$lib/components/broadcast/LiveView.svelte";
   import SetupView from "$lib/components/broadcast/SetupView.svelte";
   import { onAir, refreshBroadcastStatus } from "$lib/stores/broadcast.svelte";
+  import { errorMessage } from "$lib/errors";
   import { toast } from "$lib/toast.svelte";
+  import type { CmdError } from "$lib/types";
 
   let loaded = $state(false);
 
@@ -27,8 +29,8 @@
       loaded = true;
       try {
         // 상태를 비우는 일은 저장소가 하고, 이 화면은 알림만 띄운다. 화면이 시작 화면으로 바뀌면서 소스를 다시 읽는다.
-        const un = await listen<{ reason: string }>("broadcast-stopped", (e) => {
-          toast(t("live.ended", { reason: e.payload.reason }), "error");
+        const un = await listen<{ reason: CmdError }>("broadcast-stopped", (e) => {
+          toast(t("live.ended", { reason: errorMessage(e.payload.reason) }), "error");
         });
         if (gone) un();
         else unlisten = un;

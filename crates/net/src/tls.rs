@@ -34,10 +34,10 @@ impl Identity {
     /// 새 자체 서명 인증서를 만든다.
     pub fn generate() -> Result<Self, NetError> {
         let certified = rcgen::generate_simple_self_signed(vec![TLS_SERVER_NAME.to_string()])
-            .map_err(|e| NetError::Tls(format!("인증서를 만들지 못했습니다: {e}")))?;
+            .map_err(|e| NetError::Tls(format!("could not create the certificate: {e}")))?;
         let cert = certified.cert.der().clone();
         let key = PrivateKeyDer::try_from(certified.signing_key.serialize_der())
-            .map_err(|e| NetError::Tls(format!("개인 키 형식 오류: {e}")))?;
+            .map_err(|e| NetError::Tls(format!("bad private key: {e}")))?;
         Ok(Self::from_parts(cert, key))
     }
 
@@ -56,22 +56,22 @@ impl Identity {
         let key_path = dir.join(KEY_FILE);
         if cert_path.exists() && key_path.exists() {
             let cert = CertificateDer::from_pem_file(&cert_path).map_err(|e| {
-                NetError::Tls(format!("{}을 읽지 못했습니다: {e}", cert_path.display()))
+                NetError::Tls(format!("could not read {}: {e}", cert_path.display()))
             })?;
             let key = PrivateKeyDer::from_pem_file(&key_path).map_err(|e| {
-                NetError::Tls(format!("{}을 읽지 못했습니다: {e}", key_path.display()))
+                NetError::Tls(format!("could not read {}: {e}", key_path.display()))
             })?;
             return Ok(Self::from_parts(cert, key));
         }
 
         fs::create_dir_all(dir)?;
         let certified = rcgen::generate_simple_self_signed(vec![TLS_SERVER_NAME.to_string()])
-            .map_err(|e| NetError::Tls(format!("인증서를 만들지 못했습니다: {e}")))?;
+            .map_err(|e| NetError::Tls(format!("could not create the certificate: {e}")))?;
         fs::write(&cert_path, certified.cert.pem())?;
         write_private(&key_path, certified.signing_key.serialize_pem().as_bytes())?;
         let cert = certified.cert.der().clone();
         let key = PrivateKeyDer::try_from(certified.signing_key.serialize_der())
-            .map_err(|e| NetError::Tls(format!("개인 키 형식 오류: {e}")))?;
+            .map_err(|e| NetError::Tls(format!("bad private key: {e}")))?;
         Ok(Self::from_parts(cert, key))
     }
 
@@ -86,7 +86,7 @@ impl Identity {
             .map_err(|e| NetError::Tls(e.to_string()))?
             .with_no_client_auth()
             .with_single_cert(vec![self.cert.clone()], self.key.clone_key())
-            .map_err(|e| NetError::Tls(format!("인증서를 설정하지 못했습니다: {e}")))?;
+            .map_err(|e| NetError::Tls(format!("could not set up the certificate: {e}")))?;
         Ok(Arc::new(config))
     }
 }

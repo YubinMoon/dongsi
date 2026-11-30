@@ -49,15 +49,18 @@ impl AddOutcome {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ServerListError {
-    #[error("서버를 찾을 수 없습니다")]
+    #[error("server not found")]
     NotFound,
-    #[error("서버 이름을 입력해 주세요")]
+    #[error("enter a server name")]
     EmptyName,
-    #[error("서버 이름이 너무 깁니다(최대 {}자)", MAX_SERVER_NAME_CHARS)]
+    #[error(
+        "the server name is too long (at most {} characters)",
+        MAX_SERVER_NAME_CHARS
+    )]
     NameTooLong,
-    #[error("비밀번호를 입력해 주세요")]
+    #[error("enter a password")]
     EmptyPassword,
-    #[error("비밀번호가 너무 깁니다(최대 {}자)", MAX_PASSWORD_CHARS)]
+    #[error("the password is too long (at most {} characters)", MAX_PASSWORD_CHARS)]
     PasswordTooLong,
 }
 

@@ -93,7 +93,7 @@ pub struct AudioStats {
     /// (추가) 시간축이 겹쳐 버린 캡처 샘플(누적, ms)
     pub dropped_ms: u64,
     /// (추가) 마지막 캡처 오류
-    pub last_error: Option<String>,
+    pub last_error: Option<MediaError>,
 }
 
 struct Shared {
@@ -326,7 +326,7 @@ impl AudioWorker {
             Ok(None) => return,
             Err(e) => {
                 tracing::warn!("오디오 캡처 대상 확인 실패: {e}");
-                lock(&self.shared.stats).last_error = Some(e.to_string());
+                lock(&self.shared.stats).last_error = Some(e.clone());
                 return;
             }
         };
@@ -350,7 +350,7 @@ impl AudioWorker {
             Err(e) => {
                 tracing::warn!("오디오 캡처 열기 실패(무음으로 계속): {e}");
                 let mut st = lock(&self.shared.stats);
-                st.last_error = Some(e.to_string());
+                st.last_error = Some(e.clone());
                 st.mode = format!("{} (실패)", mode_name(&want));
                 st.discord_excluded = false;
                 self.next_check = now + Duration::from_secs(1);
@@ -379,7 +379,7 @@ impl AudioWorker {
                 });
                 if let Err(e) = r {
                     tracing::warn!("오디오 캡처 오류, 다시 엽니다: {e}");
-                    lock(&self.shared.stats).last_error = Some(e.to_string());
+                    lock(&self.shared.stats).last_error = Some(e.clone());
                     self.capture = None;
                     self.next_check = Instant::now() + Duration::from_millis(500);
                 }
@@ -398,7 +398,7 @@ impl AudioWorker {
             }
             if let Err(e) = self.emit_packets() {
                 tracing::error!("Opus 인코딩 오류: {e}");
-                lock(&self.shared.stats).last_error = Some(e.to_string());
+                lock(&self.shared.stats).last_error = Some(e.clone());
             }
             self.wait();
         }

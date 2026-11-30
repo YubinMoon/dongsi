@@ -22,6 +22,7 @@ use dongsi_desktop_lib::broadcast::Broadcaster;
 use dongsi_desktop_lib::embedded::{
     EmbeddedParams, HostingKind, embedded_broadcast_invite, local_addrs, start_embedded,
 };
+use dongsi_desktop_lib::error::CmdError;
 use dongsi_desktop_lib::hub::{HOST_KEY, HubEvent, Target};
 use dongsi_desktop_lib::session::connect_publisher;
 use dongsi_desktop_lib::viewing::{self, LocalServerView};
@@ -189,8 +190,8 @@ async fn slow_lan_broadcast_with_ten_viewers_and_the_eleventh_is_rejected() {
         .await
         .err()
         .expect("11번째 시청자가 받아들여졌습니다");
-    assert!(json(&err).get("code").is_none(), "{:?}", json(&err));
-    assert!(err.to_string().contains("가득"), "{err}");
+    // 서버의 ErrorCode로 화면 문장을 고른다(서버가 보낸 글은 대체 문구로만 남는다).
+    assert_eq!(json(&err)["code"], "serverFull", "{:?}", json(&err));
     // 이미 보던 시청자는 영향이 없다.
     assert_eq!(lan.embedded.server().stats().broadcasts, 1);
     tokio::time::sleep(Duration::from_millis(500)).await;
@@ -610,11 +611,7 @@ async fn password_flow_on_a_saved_server_required_wrong_right_remembered_and_cha
         "같은 포트로 다시 열려야 저장한 주소가 맞습니다"
     );
     let err = app.watch(&key, host_id, None, false).await.err().unwrap();
-    assert_eq!(json(&err)["code"], "passwordRequired");
-    assert_eq!(
-        err.to_string(),
-        "비밀번호가 바뀌었습니다. 다시 입력해 주세요."
-    );
+    assert_eq!(err, CmdError::password_changed());
     assert_eq!(remembered(), None, "틀린 기억은 지워야 합니다");
     // 7) 새 비밀번호
     let w = app.watch(&key, host_id, Some("B"), true).await.unwrap();
@@ -835,8 +832,7 @@ async fn saved_server_found_by_discovery_connects_to_the_detected_address() {
     drop(w);
 
     // 서버를 삭제하면 메모리에 둔 감지 주소도 지운다(앱의 remove_server와 같은 순서).
-    app.hub
-        .disconnect(&key, dongsi_desktop_lib::hub::REASON_REMOVED);
+    app.hub.disconnect(&key, &CmdError::server_removed());
     app.state
         .lock()
         .update(|s| Ok(s.servers.remove(id).map(drop)?))
@@ -881,7 +877,7 @@ async fn connections_without_the_host_token_cannot_publish() {
             .await
             .err()
             .unwrap();
-        assert_eq!(err.to_string(), "이 서버에서는 방송할 수 없습니다");
+        assert_eq!(err, CmdError::not_allowed());
         // 억지로 Publish를 보내도 서버가 거부한다.
         let rate = RateConfig {
             max_video_kbps: 7_000,
@@ -956,7 +952,8 @@ async fn end_broadcast(hosting: HostingKind, port: u16, router: Router) {
             app.events.all()[closed],
             HubEvent::ServerClosed {
                 key: key.clone(),
-                reason: "Server closed".into()
+                // 서버가 닫힐 때 오는 이유(Closing { code: shutdown })
+                reason: CmdError::coded("serverClosed", "Server closed")
             }
         );
         let n = app
@@ -979,7 +976,7 @@ async fn end_broadcast(hosting: HostingKind, port: u16, router: Router) {
         host_closed,
         vec![HubEvent::ServerClosed {
             key: HOST_KEY.into(),
-            reason: "방송을 끝냈습니다".into()
+            reason: CmdError::broadcast_ended()
         }]
     );
     assert!(
@@ -1164,7 +1161,7 @@ async fn viewer_can_leave_and_come_back_and_hub_disconnect_removes_the_viewer() 
         .wait(mark_b, "ServerClosed(끊기)", |e| {
             *e == HubEvent::ServerClosed {
                 key: key_b.clone(),
-                reason: "연결을 끊었습니다".into(),
+                reason: CmdError::disconnected_by_user(),
             }
         })
         .await;
@@ -1209,9 +1206,7 @@ async fn viewer_gets_frames(lan: &Lan) {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn direct_hosting_without_a_router_still_broadcasts_and_explains_the_failure() {
-    let mapper = FakeMapper::new(Router::Missing(
-        "UPnP 공유기를 찾지 못했습니다: 시험".into(),
-    ));
+    let mapper = FakeMapper::new(Router::Missing("no gateway".into()));
     let lan_ip = Ipv4Addr::new(192, 168, 77, 5);
     let mut options = LanOptions::new(8280).hosting(HostingKind::Direct);
     options.lan_ip = Some(lan_ip);
@@ -1222,13 +1217,14 @@ async fn direct_hosting_without_a_router_still_broadcasts_and_explains_the_failu
         .embedded
         .upnp_view()
         .expect("direct는 UPnP 상태가 있어야 합니다");
-    let error = view.error.clone().expect("안내 문구가 없습니다");
-    assert!(
-        error.contains("UPnP 공유기를 찾지 못했습니다: 시험"),
-        "{error}"
-    );
-    assert!(
-        error.contains(&port.to_string()) && error.contains("192.168.77.5"),
+    let error = json(&view.error.clone().expect("안내 문구가 없습니다"));
+    // 화면은 코드와 값(이유·포트·LAN 주소)으로 문장을 만든다.
+    assert_eq!(error["code"], "upnpFailed", "{error}");
+    assert_eq!(error["detail"]["port"], port, "{error}");
+    assert_eq!(error["detail"]["lan"], "192.168.77.5", "{error}");
+    assert_eq!(error["detail"]["cause"]["code"], "upnpDiscover", "{error}");
+    assert_eq!(
+        error["detail"]["cause"]["detail"]["error"], "no gateway",
         "{error}"
     );
     assert_eq!(view.external, None);
@@ -1261,7 +1257,7 @@ async fn direct_hosting_without_a_lan_address_says_so() {
         "LAN 주소가 없으면 UPnP를 시도하지 않는다"
     );
     let view = lan.embedded.upnp_view().unwrap();
-    assert_eq!(view.error.as_deref(), Some("LAN 주소를 찾지 못했습니다"));
+    assert_eq!(view.error, Some(CmdError::upnp_no_lan()));
     assert_eq!(view.external, None);
     viewer_gets_frames(&lan).await;
     lan.stop().await;

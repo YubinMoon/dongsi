@@ -4,6 +4,8 @@
 //! - 줄인 뒤 [`MIN_CHARS`]자 이상 [`MAX_CHARS`]자 이하(문자 단위, 한글 한 음절 = 1자).
 //! - 한글(완성형 `가`-`힣`, 호환 자모 `ㄱ`-`ㅣ`), 영어 대소문자, 숫자, 공백, `-`, `_`만 쓴다.
 
+use crate::error::CmdError;
+
 pub const MIN_CHARS: usize = 2;
 pub const MAX_CHARS: usize = 9;
 
@@ -16,10 +18,18 @@ pub enum NameError {
 }
 
 impl NameError {
-    pub fn message(self) -> &'static str {
+    /// 화면 오류(코드 `nameChars`·`nameLength`, 문장은 문구 사전 `backend.*`).
+    pub fn into_cmd_error(self) -> CmdError {
         match self {
-            Self::Chars => "한글·영어·숫자·공백·하이픈(-)·언더바(_)만 쓸 수 있습니다.",
-            Self::Length => "이름은 2자 이상 9자 이하로 적어야 합니다.",
+            Self::Chars => CmdError::coded(
+                "nameChars",
+                "Only Hangul, English letters, digits, spaces, hyphens (-) and underscores (_) are allowed.",
+            ),
+            Self::Length => CmdError::with_detail(
+                "nameLength",
+                format!("The name must be {MIN_CHARS} to {MAX_CHARS} characters long."),
+                serde_json::json!({ "min": MIN_CHARS, "max": MAX_CHARS }),
+            ),
         }
     }
 }
