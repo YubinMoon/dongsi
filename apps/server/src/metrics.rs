@@ -35,7 +35,7 @@ where
             Ok(x) => x,
             Err(e) => {
                 // 파일 핸들이 모자란 경우 등: 잠시 쉬었다가 다시 받는다.
-                debug!("지표 접속 accept 실패: {e}");
+                debug!("metrics accept failed: {e}");
                 tokio::time::sleep(Duration::from_millis(100)).await;
                 continue;
             }
@@ -47,7 +47,7 @@ where
         tokio::spawn(async move {
             let _permit = permit;
             if let Err(e) = handle(stream, render.as_ref()).await {
-                debug!(%peer, "지표 요청 실패: {e}");
+                debug!(%peer, "metrics request failed: {e}");
             }
         });
     }
@@ -94,12 +94,17 @@ fn respond(head: &[u8], render: &(dyn Fn() -> String + Send + Sync)) -> Vec<u8> 
         ("GET" | "HEAD", "/") => response(
             200,
             TEXT_CONTENT_TYPE,
-            "dongsi-server: 지표는 /metrics\n",
+            "dongsi-server: metrics are at /metrics\n",
             head_only,
         ),
-        ("GET" | "HEAD", _) => response(404, TEXT_CONTENT_TYPE, "찾을 수 없습니다\n", head_only),
-        ("", _) => response(400, TEXT_CONTENT_TYPE, "잘못된 요청입니다\n", false),
-        _ => response(405, TEXT_CONTENT_TYPE, "GET만 받습니다\n", false),
+        ("GET" | "HEAD", _) => response(404, TEXT_CONTENT_TYPE, "Not found\n", head_only),
+        ("", _) => response(400, TEXT_CONTENT_TYPE, "Bad request\n", false),
+        _ => response(
+            405,
+            TEXT_CONTENT_TYPE,
+            "Only GET and HEAD are allowed\n",
+            false,
+        ),
     }
 }
 

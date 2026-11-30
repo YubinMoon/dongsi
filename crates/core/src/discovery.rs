@@ -157,7 +157,7 @@ fn encode_part(
         parts,
         broadcasts,
     };
-    serde_json::to_writer(&mut out, &wire).expect("직렬화는 실패하지 않는다");
+    serde_json::to_writer(&mut out, &wire).expect("serialization cannot fail");
     out
 }
 
@@ -180,7 +180,7 @@ pub fn encode_response(resp: &DiscoveryResponse) -> Vec<Vec<u8>> {
     let mut size = overhead;
     for b in &broadcasts {
         let len = serde_json::to_vec(b)
-            .expect("직렬화는 실패하지 않는다")
+            .expect("serialization cannot fail")
             .len()
             + 1; // 쉼표
         if size + len > MAX_RESPONSE_BYTES {
@@ -193,7 +193,10 @@ pub fn encode_response(resp: &DiscoveryResponse) -> Vec<Vec<u8>> {
                 continue;
             }
         }
-        groups.last_mut().expect("조각이 하나는 있다").push(b);
+        groups
+            .last_mut()
+            .expect("there is at least one part")
+            .push(b);
         size += len;
     }
     groups.truncate(usize::from(MAX_PARTS));

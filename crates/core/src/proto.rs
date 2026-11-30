@@ -184,7 +184,12 @@ pub enum ServerMsg {
     },
     /// 서버가 곧 닫힌다(내장 서버의 방송 종료 등).
     Closing {
+        /// 사람이 읽는 이유(영어). 클라이언트는 `code`로 자기 언어 문장을 만들고, 이 문구는 옛 클라이언트와
+        /// 모르는 `code`의 대체 문구로 쓴다.
         reason: String,
+        /// 닫히는 까닭(0.2.x 패치에서 더함). 없으면 옛 서버다(`reason`만 쓴다).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        code: Option<ClosingCode>,
     },
     /// [`ClientMsg::GetThumbnail`]의 답. `id`는 목록 항목의 `thumbnail`과 같은 번호, `jpeg`는
     /// [`encode_thumbnail`]로 싼 JPEG.
@@ -253,19 +258,44 @@ pub enum ErrorCode {
 }
 
 impl ErrorCode {
-    /// 사용자에게 보여 줄 기본 문구.
+    /// [`ServerMsg::Error`]의 `message`에 싣는 기본 문구(영어). 클라이언트는 `code`로 자기 언어 문장을 만들고,
+    /// 이 문구는 옛 클라이언트와 모르는 코드의 대체 문구로 쓴다.
     pub fn default_message(self) -> &'static str {
         match self {
-            ErrorCode::BadRequest => "잘못된 요청입니다",
-            ErrorCode::ProtocolMismatch => "앱 버전이 서버와 맞지 않습니다. 앱을 업데이트해 주세요",
-            ErrorCode::NotAllowed => "이 서버에서는 방송할 수 없습니다",
-            ErrorCode::AlreadyPublishing => "이미 이 서버에서 방송 중입니다",
-            ErrorCode::NotFound => "방송을 찾을 수 없습니다. 이미 끝났을 수 있습니다",
-            ErrorCode::PasswordRequired => "비밀번호가 필요한 방송입니다",
-            ErrorCode::WrongPassword => "비밀번호가 맞지 않습니다",
-            ErrorCode::RateLimited => "시도가 너무 많습니다. 잠시 뒤에 다시 시도해 주세요",
-            ErrorCode::ServerFull => "서버가 가득 찼습니다",
-            ErrorCode::Internal => "서버 내부 오류입니다",
+            ErrorCode::BadRequest => "Bad request",
+            ErrorCode::ProtocolMismatch => "App version does not match the server. Update the app",
+            ErrorCode::NotAllowed => "Broadcasting is not allowed on this server",
+            ErrorCode::AlreadyPublishing => "Already broadcasting on this server",
+            ErrorCode::NotFound => "Broadcast not found. It may have ended",
+            ErrorCode::PasswordRequired => "This broadcast requires a password",
+            ErrorCode::WrongPassword => "Wrong password",
+            ErrorCode::RateLimited => "Too many attempts. Try again later",
+            ErrorCode::ServerFull => "Server is full",
+            ErrorCode::Internal => "Internal server error",
+        }
+    }
+}
+
+/// [`ServerMsg::Closing`]의 까닭. 클라이언트가 이 값으로 자기 언어 문장을 만든다.
+///
+/// 이 빌드가 모르는 값(더 새 서버가 더한 값)은 [`ClosingCode::Unknown`]으로 읽히므로, 클라이언트는 그때
+/// `reason`을 대신 보인다. 그래서 새 값은 같은 `a.b` 안에서도 더할 수 있다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ClosingCode {
+    /// 서버가 종료한다(전용 서버 종료, 방송이 끝나 닫히는 내장 서버).
+    Shutdown,
+    /// 이 빌드가 모르는 값. 서버는 보내지 않는다.
+    #[serde(other)]
+    Unknown,
+}
+
+impl ClosingCode {
+    /// [`ServerMsg::Closing`]의 `reason`에 싣는 기본 문구(영어).
+    pub fn default_reason(self) -> &'static str {
+        match self {
+            ClosingCode::Shutdown => "Server closed",
+            ClosingCode::Unknown => "Server is closing",
         }
     }
 }
@@ -390,6 +420,147 @@ mod tests {
                 req: None,
                 code: ErrorCode::ProtocolMismatch,
                 message: "앱 버전이 서버와 맞지 않습니다".into(),
+                server_version: None,
+                server_protocol: None,
+            }
+        );
+    }
+
+    #[test]
+    fn default_messages_are_english() {
+        let codes = [
+            ErrorCode::BadRequest,
+            ErrorCode::ProtocolMismatch,
+            ErrorCode::NotAllowed,
+            ErrorCode::AlreadyPublishing,
+            ErrorCode::NotFound,
+            ErrorCode::PasswordRequired,
+            ErrorCode::WrongPassword,
+            ErrorCode::RateLimited,
+            ErrorCode::ServerFull,
+            ErrorCode::Internal,
+        ];
+        for code in codes {
+            let m = code.default_message();
+            assert!(!m.is_empty() && m.is_ascii(), "{code:?}: {m}");
+        }
+        for code in [ClosingCode::Shutdown, ClosingCode::Unknown] {
+            let r = code.default_reason();
+            assert!(!r.is_empty() && r.is_ascii(), "{code:?}: {r}");
+        }
+    }
+
+    /// 0.2.0의 `ServerMsg` 모양(`Closing`에 `code` 없음). 새 서버가 보내는 JSON을 옛 앱이 읽는지 본다.
+    #[derive(Debug, PartialEq, Deserialize)]
+    #[serde(
+        tag = "type",
+        rename_all = "camelCase",
+        rename_all_fields = "camelCase"
+    )]
+    enum ServerMsgV0_2_0 {
+        Error {
+            req: Option<u32>,
+            code: ErrorCode,
+            message: String,
+            #[serde(default)]
+            server_version: Option<String>,
+            #[serde(default)]
+            server_protocol: Option<u32>,
+        },
+        Closing {
+            reason: String,
+        },
+    }
+
+    #[test]
+    fn closing_json_shape_and_v0_2_0_compat() {
+        // 새 서버: 영어 reason과 code를 함께 싣는다.
+        let msg = ServerMsg::Closing {
+            reason: ClosingCode::Shutdown.default_reason().into(),
+            code: Some(ClosingCode::Shutdown),
+        };
+        let json = serde_json::to_value(&msg).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({ "type": "closing", "reason": "Server closed", "code": "shutdown" })
+        );
+        assert_eq!(
+            serde_json::from_value::<ServerMsg>(json.clone()).unwrap(),
+            msg
+        );
+        // 0.2.0 앱은 모르는 code를 무시하고 reason을 읽는다.
+        assert_eq!(
+            serde_json::from_value::<ServerMsgV0_2_0>(json).unwrap(),
+            ServerMsgV0_2_0::Closing {
+                reason: "Server closed".into()
+            }
+        );
+
+        // 0.2.0 서버: code 없는 JSON(한국어 reason)도 새 타입으로 읽힌다.
+        let legacy = r#"{"type":"closing","reason":"서버가 닫혔습니다"}"#;
+        assert_eq!(
+            serde_json::from_str::<ServerMsg>(legacy).unwrap(),
+            ServerMsg::Closing {
+                reason: "서버가 닫혔습니다".into(),
+                code: None,
+            }
+        );
+        // code가 없으면 JSON에서도 뺀다.
+        let none = ServerMsg::Closing {
+            reason: "x".into(),
+            code: None,
+        };
+        assert!(serde_json::to_value(&none).unwrap().get("code").is_none());
+
+        // 더 새 서버가 더한 code는 Unknown으로 읽혀 메시지를 버리지 않는다.
+        let newer = r#"{"type":"closing","reason":"Restarting","code":"restart"}"#;
+        assert_eq!(
+            serde_json::from_str::<ServerMsg>(newer).unwrap(),
+            ServerMsg::Closing {
+                reason: "Restarting".into(),
+                code: Some(ClosingCode::Unknown),
+            }
+        );
+    }
+
+    #[test]
+    fn error_json_from_new_server_reads_as_v0_2_0() {
+        for (code, server_version, server_protocol) in [
+            (ErrorCode::WrongPassword, None, None),
+            (
+                ErrorCode::ProtocolMismatch,
+                Some("0.2.1".to_string()),
+                Some(6),
+            ),
+        ] {
+            let msg = ServerMsg::Error {
+                req: Some(2),
+                code,
+                message: code.default_message().into(),
+                server_version: server_version.clone(),
+                server_protocol,
+            };
+            let text = serde_json::to_string(&msg).unwrap();
+            assert_eq!(
+                serde_json::from_str::<ServerMsgV0_2_0>(&text).unwrap(),
+                ServerMsgV0_2_0::Error {
+                    req: Some(2),
+                    code,
+                    message: code.default_message().into(),
+                    server_version,
+                    server_protocol,
+                }
+            );
+        }
+        // 0.2.0 서버의 한국어 message도 새 타입으로 그대로 읽힌다.
+        let legacy =
+            r#"{"type":"error","req":3,"code":"serverFull","message":"서버가 가득 찼습니다"}"#;
+        assert_eq!(
+            serde_json::from_str::<ServerMsg>(legacy).unwrap(),
+            ServerMsg::Error {
+                req: Some(3),
+                code: ErrorCode::ServerFull,
+                message: "서버가 가득 찼습니다".into(),
                 server_version: None,
                 server_protocol: None,
             }

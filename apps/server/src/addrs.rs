@@ -2,7 +2,7 @@
 
 use std::net::{IpAddr, Ipv4Addr};
 
-use dongsi_core::{Host, ServerAddr};
+use dongsi_core::{AddrError, Host, ServerAddr};
 use dongsi_net::ifaces::{IfaceKind, Ipv4Iface};
 use tracing::warn;
 
@@ -29,7 +29,7 @@ pub fn invite_addrs(
     for a in configured {
         match ServerAddr::parse_with_default_port(a, public_port) {
             Ok(addr) => out.push(addr),
-            Err(e) => warn!("주소를 무시합니다({a}): {e}"),
+            Err(e) => warn!("ignoring address {a}: {}", addr_error(&e)),
         }
     }
     if auto {
@@ -67,6 +67,16 @@ pub fn invite_addrs(
     InviteAddrs {
         addrs: out,
         loopback_fallback,
+    }
+}
+
+/// 주소 오류를 영어 로그 문구로 쓴다. [`AddrError`]의 `Display`는 앱 화면 문구(한국어)라 서버 로그에는 쓰지 않는다.
+fn addr_error(e: &AddrError) -> String {
+    match e {
+        AddrError::Empty => "empty".into(),
+        AddrError::HasScheme => "remove the scheme prefix such as http://".into(),
+        AddrError::InvalidPort(p) => format!("invalid port {p} (1-65535)"),
+        AddrError::InvalidHost(h) => format!("invalid host {h}"),
     }
 }
 

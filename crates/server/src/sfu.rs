@@ -324,7 +324,7 @@ fn read_loop(
                         | std::io::ErrorKind::ConnectionReset
                 ) => {}
             Err(e) => {
-                debug!("SFU 소켓 읽기 오류: {e}");
+                debug!("SFU socket read error: {e}");
                 thread::sleep(Duration::from_millis(5));
             }
         }
@@ -561,14 +561,14 @@ fn viewer_keyframe_request(v: &mut Session, source: KeyframeSource, metrics: &Me
         }
         KeyframeSource::Signaling => {
             v.view_period.ignored_signaling += 1;
-            "멈춤 감지"
+            "stall detection"
         }
     };
     metrics.sfu_keyframe_request_ignored(source);
     debug!(
         session = v.id,
         broadcast = v.broadcast,
-        "시청자의 키프레임 요청이 2초 안에 또 와서 무시함({what})"
+        "ignored viewer keyframe request repeated within 2s ({what})"
     );
     false
 }
@@ -696,7 +696,7 @@ fn log_period(s: &mut Session, window: Duration) {
                     burst_max = p.burst_max,
                     loss_pct = p.loss_max.map(|l| (l * 1000.0).round() as f64 / 10.0),
                     rtt_max_ms = p.rtt_max.map(|r| r.as_millis() as u64),
-                    "방송자 수신 진단: 끊김 프레임·버린 프레임·PLI·NACK·붙잡은 시간·몰아 보낸 프레임 수"
+                    "publisher receive diagnostics: broken frames, dropped frames, PLI, NACK, hold time, frames per drive"
                 );
             }
         }
@@ -714,7 +714,7 @@ fn log_period(s: &mut Session, window: Duration) {
                     ignored_signaling = p.ignored_signaling,
                     loss_pct = p.loss_max.map(|l| (l * 1000.0).round() as f64 / 10.0),
                     rtt_max_ms = p.rtt_max.map(|r| r.as_millis() as u64),
-                    "시청자 송신 진단: NACK·PLI/FIR·재전송·무시한 키프레임 요청·손실·RTT"
+                    "viewer send diagnostics: NACK, PLI/FIR, retransmissions, ignored keyframe requests, loss, RTT"
                 );
             }
         }
@@ -799,7 +799,7 @@ impl SrTrack {
             if sr.rtp_time.numer() as u32 == 0 {
                 self.reject(sr, "rtp_time 0");
             } else if sr_capture(&sr, time).is_none() {
-                self.reject(sr, "프레임과 RTP 시각이 30초 넘게 차이");
+                self.reject(sr, "frame and RTP time differ by over 30s");
             } else {
                 self.good = Some(sr);
             }
@@ -867,7 +867,7 @@ fn publisher_wallclock(
             ntp_unix = format_args!("{ntp_unix:.3}"),
             reason,
             dropped,
-            "깨진 방송자 SR을 버림"
+            "dropped broken publisher SR"
         );
     }
     let Some(capture) = capture else {
@@ -881,9 +881,15 @@ fn publisher_wallclock(
         // 이동은 처음 몇 번만 크고 곧 수렴한다. 20ms 이상(첫 프레임이 늦게 온 때 등)만 info로 남긴다.
         let shift_ms = shift.as_secs_f64() * 1000.0;
         if shift_ms >= 20.0 {
-            info!(broadcast, shift_ms, "방송자 시각 기준점을 앞당김");
+            info!(
+                broadcast,
+                shift_ms, "moved publisher clock reference earlier"
+            );
         } else {
-            debug!(broadcast, shift_ms, "방송자 시각 기준점을 앞당김");
+            debug!(
+                broadcast,
+                shift_ms, "moved publisher clock reference earlier"
+            );
         }
     }
     w
@@ -945,7 +951,7 @@ impl Sfu {
             s.rtc.disconnect();
         }
         let _ = self.drive_all();
-        info!("SFU 종료");
+        info!("SFU stopped");
     }
 
     /// 연결된 방송자 세션이 `PUBLISHER_SILENCE_LIMIT` 동안 조용하면 끊는다. 끊은 세션은 `drive_all`이
@@ -972,7 +978,7 @@ impl Sfu {
                     session = s.id,
                     broadcast = s.broadcast,
                     silent_ms = silent.as_millis() as u64,
-                    "방송자가 {}초 넘게 아무 패킷도 보내지 않아 세션을 닫습니다",
+                    "publisher sent no packets for over {}s, closing the session",
                     PUBLISHER_SILENCE_LIMIT.as_secs()
                 );
                 s.rtc.disconnect();
@@ -1023,10 +1029,10 @@ impl Sfu {
         candidate: SocketAddr,
     ) -> Result<String, String> {
         let offer_text = offer;
-        let offer = SdpOffer::from_sdp_string(offer).map_err(|e| format!("SDP 형식 오류: {e}"))?;
+        let offer = SdpOffer::from_sdp_string(offer).map_err(|e| format!("malformed SDP: {e}"))?;
         // 비디오 트랙은 하나다(D-104). simulcast를 제안하는 방송자는 받지 않는다.
         if role == Role::Publisher && offer_text.lines().any(|l| l.starts_with("a=simulcast:")) {
-            return Err("simulcast offer는 받지 않습니다(비디오 트랙 하나, D-104)".into());
+            return Err("simulcast offers are not accepted (single video track, D-104)".into());
         }
         let mut rtc = Rtc::builder()
             .set_ice_lite(true)
@@ -1043,12 +1049,13 @@ impl Sfu {
             .set_send_buffer_video(SEND_BUFFER_VIDEO)
             .set_stats_interval(Some(STATS_INTERVAL))
             .build(Instant::now());
-        let cand = Candidate::host(candidate, "udp").map_err(|e| format!("후보 주소 오류: {e}"))?;
+        let cand =
+            Candidate::host(candidate, "udp").map_err(|e| format!("bad candidate address: {e}"))?;
         rtc.add_local_candidate(cand);
         let answer = rtc
             .sdp_api()
             .accept_offer(offer)
-            .map_err(|e| format!("SDP offer를 받지 못했습니다: {e}"))?;
+            .map_err(|e| format!("could not accept SDP offer: {e}"))?;
 
         // 시청자의 송신 스트림은 첫 미디어를 쓸 때까지 지워 둔다(모듈 설명의 "미디어 전 SR").
         let pending_tx = match role {
@@ -1075,7 +1082,7 @@ impl Sfu {
             sr_tracks: HashMap::new(),
             view_period: ViewerPeriod::default(),
         });
-        debug!(session = id, ?role, %candidate, "세션 추가");
+        debug!(session = id, ?role, %candidate, "session added");
         let sdp = answer.to_sdp_string();
         Ok(match role {
             Role::Viewer => unify_msid(&sdp, VIEWER_STREAM_ID),
@@ -1112,7 +1119,7 @@ impl Sfu {
         receive.destination = session.local;
         session.last_rx = session.last_rx.max(p.at);
         if let Err(e) = session.rtc.handle_input(Input::Receive(p.at, receive)) {
-            debug!(session = session.id, "입력 오류: {e}");
+            debug!(session = session.id, "input error: {e}");
             session.rtc.disconnect();
         }
     }
@@ -1158,7 +1165,7 @@ impl Sfu {
             }
             let mut s = self.sessions.swap_remove(i);
             log_period(&mut s, window);
-            debug!(session = s.id, "세션 종료");
+            debug!(session = s.id, "session ended");
             if s.role == Role::Publisher {
                 self.anchors.remove(&s.broadcast);
             }
@@ -1237,7 +1244,7 @@ impl Sfu {
                 continue;
             };
             if let Err(e) = writer.write(pt, wallclock, data.time, data.data.clone()) {
-                debug!(session = s.id, "전달 실패: {e}");
+                debug!(session = s.id, "forward failed: {e}");
                 if let Some((ssrc, rtx)) = fresh {
                     // 쓰지 못한 스트림이 남으면 미디어 전 SR이 나간다. 다음 미디어까지 다시 보류한다.
                     s.rtc.direct_api().remove_stream_tx(ssrc);
@@ -1257,7 +1264,7 @@ impl Sfu {
                     debug!(
                         session = s.id,
                         ?kind,
-                        "새 송신 스트림의 첫 패킷이 나가지 않아 다시 보류합니다"
+                        "first packet of the new send stream did not go out, holding it again"
                     );
                     s.rtc.direct_api().remove_stream_tx(ssrc);
                     s.pending_tx.insert(mid, (ssrc, rtx));
@@ -1331,7 +1338,7 @@ fn flush_tx_queues(s: &mut Session, socket: &MeteredSocket, fanout: &mut VecDequ
         }
         drive(s, socket, fanout);
     }
-    debug!(session = s.id, "송신 큐를 다 비우지 못했습니다");
+    debug!(session = s.id, "could not drain the send queue");
 }
 
 /// `flush_tx_queues`가 한 번에 내보내는 최대 패킷 수(키프레임 몇 개 분량).
@@ -1429,13 +1436,13 @@ fn drive_watch(
                     }
                 }
                 if let Err(e) = socket.send_to(s.role.into(), &t.contents, t.destination) {
-                    debug!(session = s.id, "송신 실패: {e}");
+                    debug!(session = s.id, "send failed: {e}");
                 }
             }
             Ok(Output::Event(e)) => match e {
                 Event::Connected => {
                     s.connected = true;
-                    info!(session = s.id, role = ?s.role, "WebRTC 연결됨");
+                    info!(session = s.id, role = ?s.role, "WebRTC connected");
                     if s.role == Role::Viewer {
                         fanout.push_back(Fanout::ViewerConnected(s.broadcast));
                     }
@@ -1490,13 +1497,13 @@ fn drive_watch(
                             match step.change {
                                 Some(GateChange::Started) => debug!(
                                     broadcast = s.broadcast,
-                                    "방송자 비디오가 끊겨 키프레임까지 시청자에게 비디오를 보내지 않음"
+                                    "publisher video broke, holding viewer video until a keyframe"
                                 ),
                                 Some(GateChange::Resumed { dropped, waited }) => info!(
                                     broadcast = s.broadcast,
                                     dropped,
                                     waited_ms = waited.as_millis() as u64,
-                                    "키프레임이 와서 시청자에게 비디오 전달을 다시 시작"
+                                    "keyframe arrived, resuming viewer video"
                                 ),
                                 None => {}
                             }
@@ -1542,7 +1549,7 @@ fn drive_watch(
                 _ => {}
             },
             Err(e) => {
-                warn!(session = s.id, "RTC 오류: {e}");
+                warn!(session = s.id, "RTC error: {e}");
                 s.rtc.disconnect();
                 finish_drive(s, socket, video_frames);
                 return (Instant::now(), seen);

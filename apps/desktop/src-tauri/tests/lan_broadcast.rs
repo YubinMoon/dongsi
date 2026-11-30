@@ -567,7 +567,7 @@ async fn password_flow_on_a_saved_server_required_wrong_right_remembered_and_cha
     // 1) 비밀번호 없이
     let err = app.watch(&key, host_id, None, false).await.err().unwrap();
     assert_eq!(json(&err)["code"], "passwordRequired");
-    assert_eq!(err.to_string(), "비밀번호가 필요한 방송입니다");
+    assert_eq!(err.to_string(), "This broadcast requires a password");
     // 2) 틀림
     let err = app
         .watch(&key, host_id, Some("틀림"), true)
@@ -956,7 +956,7 @@ async fn end_broadcast(hosting: HostingKind, port: u16, router: Router) {
             app.events.all()[closed],
             HubEvent::ServerClosed {
                 key: key.clone(),
-                reason: "서버가 닫혔습니다".into()
+                reason: "Server closed".into()
             }
         );
         let n = app

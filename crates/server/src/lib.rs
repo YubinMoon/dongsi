@@ -49,7 +49,7 @@ pub struct ServerConfig {
 impl Default for ServerConfig {
     fn default() -> Self {
         Self {
-            name: "dongsi 서버".into(),
+            name: "dongsi server".into(),
             bind_ip: IpAddr::V4(Ipv4Addr::UNSPECIFIED),
             port: DEFAULT_PORT,
             fallback_port: false,
@@ -64,7 +64,7 @@ impl Default for ServerConfig {
 
 #[derive(Debug, thiserror::Error)]
 pub enum ServerError {
-    #[error("포트 {port}을 열지 못했습니다: {source}")]
+    #[error("could not open port {port}: {source}")]
     Bind {
         port: u16,
         #[source]
@@ -156,7 +156,7 @@ pub async fn start(
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
     let external_port = Arc::new(AtomicU16::new(config.external_port.unwrap_or(0)));
 
-    info!(port, fingerprint = %fingerprint.to_base64url(), name = %config.name, "서버 시작");
+    info!(port, fingerprint = %fingerprint.to_base64url(), name = %config.name, "server started");
     let task = tokio::spawn(signaling::run(
         config,
         port,
@@ -209,7 +209,7 @@ async fn bind_pair(
     }
     Err(ServerError::Bind {
         port,
-        source: last.unwrap_or_else(|| std::io::Error::other("빈 포트를 찾지 못했습니다")),
+        source: last.unwrap_or_else(|| std::io::Error::other("no free port found")),
     })
 }
 
