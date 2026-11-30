@@ -22,6 +22,7 @@
  *   FHD 60fps 2.3 / 4.5 / 11.4 Mbps(바 1.15~22.7), QHD 60fps 3.5 / 7 / 14.4 Mbps(바 1.75~25).
  */
 import { MAX_BITRATE_KBPS, MIN_BITRATE_KBPS } from "./bitrate";
+import { t } from "./i18n/index.svelte";
 import type { HostingKind } from "./types";
 
 /** 기준 조합: QHD 60fps. */
@@ -64,9 +65,15 @@ export interface BitrateZones {
 export type BitrateZone = "low" | "ok" | "high";
 
 export const ZONE_LABEL: Record<BitrateZone, string> = {
-  low: "부족",
-  ok: "적당",
-  high: "충분",
+  get low() {
+    return t("quality.zoneLow");
+  },
+  get ok() {
+    return t("quality.zoneOk");
+  },
+  get high() {
+    return t("quality.zoneHigh");
+  },
 };
 
 function clampKbps(kbps: number): number {
@@ -149,14 +156,13 @@ export function bitrateWarning(
   viewers: number | null = null,
 ): string | null {
   if (zone === "ok") return null;
-  if (zone === "low") return "비트레이트가 낮아 움직임이 많은 화면은 뭉개지고 작은 글자는 흐려질 수 있습니다.";
+  if (zone === "low") return t("quality.zoneLowWarning");
   const m = mbpsText(kbps);
   if (hosting === "lan" || hosting === "direct") {
-    const now = viewers && viewers > 0 ? `(지금 ${viewers}명이면 ${mbpsText(kbps * viewers)} Mbps)` : "";
-    return `이 PC가 서버라 업로드가 ${m} Mbps × 시청자 수${now}가 됩니다. 회선이 감당하지 못하면 끊길 수 있고, 시청자도 각자 ${m} Mbps를 내려받아야 합니다.`;
+    return viewers && viewers > 0
+      ? t("quality.hostedWarningNow", { m, viewers, total: mbpsText(kbps * viewers) })
+      : t("quality.hostedWarning", { m });
   }
-  if (hosting === "server") {
-    return `시청자마다 ${m} Mbps를 계속 내려받아야 합니다. 회선이 느린 시청자는 끊길 수 있고, 서버도 시청자 수만큼 보내야 합니다.`;
-  }
-  return `시청자마다 ${m} Mbps를 계속 내려받아야 합니다. 회선이 느리면 끊길 수 있습니다.`;
+  if (hosting === "server") return t("quality.serverWarning", { m });
+  return t("quality.otherWarning", { m });
 }

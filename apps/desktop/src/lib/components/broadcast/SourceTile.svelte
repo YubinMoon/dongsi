@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import Icon from "../Icon.svelte";
   import { sourceSub } from "$lib/broadcast";
   import type { SourceThumbnail, SourceView } from "$lib/types";
@@ -29,7 +30,7 @@
       <img src={thumbnail.image} alt="" draggable="false" />
     {:else}
       <Icon name={icon} size={28} />
-      {#if thumbnail?.minimized}<span class="state">최소화됨</span>{/if}
+      {#if thumbnail?.minimized}<span class="state">{t("source.minimized")}</span>{/if}
     {/if}
     {#if selected}
       <span class="check"><Icon name="check" size={14} /></span>

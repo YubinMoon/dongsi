@@ -1,8 +1,10 @@
 // 방송 화면(시작·방송 중)의 순수 로직: 계산·문구 고르기·안내 목록. 화면과 Tauri에 기대지 않는다.
 import { fmtMbps } from "./bitrate";
 import { fmt } from "./format";
+import { t } from "./i18n/index.svelte";
 import type { IconName } from "./components/icons";
 import type { QualityTarget } from "./bitrateZones";
+import type { MessageKey } from "./i18n/messages.gen";
 import type {
   AudioMode,
   AudioStats,
@@ -19,9 +21,15 @@ import type {
 } from "./types";
 
 export const HOSTING_LABEL: Record<HostingKind, string> = {
-  lan: "로컬 랜",
-  direct: "PC 직접 호스팅",
-  server: "추가한 서버",
+  get lan() {
+    return t("hosting.lan");
+  },
+  get direct() {
+    return t("hosting.direct");
+  },
+  get server() {
+    return t("hosting.server");
+  },
 };
 
 export const HOSTING_ICON: Record<HostingKind, IconName> = {
@@ -30,22 +38,28 @@ export const HOSTING_ICON: Record<HostingKind, IconName> = {
   server: "server",
 };
 
-const HOSTING_HINT: Record<HostingKind, string> = {
-  lan: "이 PC가 서버가 됩니다. 같은 LAN·Tailscale의 친구가 볼 수 있습니다.",
-  direct: "UPnP로 공유기 포트를 열어 인터넷에서도 볼 수 있게 합니다.",
-  server: "전용 서버에서 방송합니다. 여러 명이 동시에 방송할 수 있습니다.",
-};
+const HOSTING_HINT = {
+  lan: "hosting.lanHint",
+  direct: "hosting.directHint",
+  server: "hosting.serverHint",
+} as const satisfies Record<HostingKind, MessageKey>;
 
 /** 호스팅 방식 아래 설명. "추가한 서버"인데 서버가 하나도 없으면 그 사실을 알린다. */
 export function hostingHint(hosting: HostingKind, serverCount: number): string {
-  if (hosting === "server" && serverCount === 0) return "추가한 서버가 없습니다.";
-  return HOSTING_HINT[hosting];
+  if (hosting === "server" && serverCount === 0) return t("hosting.noServers");
+  return t(HOSTING_HINT[hosting]);
 }
 
 export const AUDIO_LABELS: Record<AudioMode, string> = {
-  systemExceptDiscord: "시스템 소리 (Discord 제외)",
-  app: "캡처하는 앱의 소리만",
-  testTone: "테스트 톤 (A/V 동기 측정)",
+  get systemExceptDiscord() {
+    return t("audioMode.systemExceptDiscord");
+  },
+  get app() {
+    return t("audioMode.app");
+  },
+  get testTone() {
+    return t("audioMode.testTone");
+  },
 };
 
 // ---------- 캡처 대상 ----------
@@ -56,16 +70,16 @@ export interface SourceGroup {
   items: SourceView[];
 }
 
-const GROUP_LABEL: Record<SourceView["kind"], string> = {
-  monitor: "화면",
-  window: "창",
-  test: "테스트",
-};
+const GROUP_LABEL = {
+  monitor: "source.groupMonitor",
+  window: "source.groupWindow",
+  test: "source.groupTest",
+} as const satisfies Record<SourceView["kind"], MessageKey>;
 
 /** 화면 → 창 → 테스트 순으로 묶는다. 빈 묶음은 뺀다. */
 export function groupSources(sources: SourceView[]): SourceGroup[] {
   return (["monitor", "window", "test"] as const)
-    .map((kind) => ({ kind, label: GROUP_LABEL[kind], items: sources.filter((s) => s.kind === kind) }))
+    .map((kind) => ({ kind, label: t(GROUP_LABEL[kind]), items: sources.filter((s) => s.kind === kind) }))
     .filter((g) => g.items.length > 0);
 }
 
@@ -74,11 +88,11 @@ export function sourceSub(s: SourceView): string {
   const size = `${s.width}×${s.height}`;
   switch (s.kind) {
     case "monitor":
-      return `${s.primary ? "주 화면" : "화면"} · ${size}`;
+      return `${s.primary ? t("source.primaryMonitor") : t("source.monitor")} · ${size}`;
     case "test":
-      return `개발용 · ${size}`;
+      return `${t("source.test")} · ${size}`;
     case "window":
-      return `${s.processName ?? "창"} · ${size}`;
+      return `${s.processName ?? t("source.window")} · ${size}`;
   }
 }
 
@@ -146,8 +160,7 @@ export function audioForSource(s: SourceView | null | undefined): AudioMode {
 /** 게임 창 따라가기 안내(롤 창을 골랐을 때만). 소리는 앱 소리를 보낼 때(withAudio)만 같이 따라간다. */
 export function followNote(s: SourceView | null | undefined, withAudio: boolean): string | null {
   if (s?.follow !== "lol") return null;
-  const what = withAudio ? "게임 화면과 소리로" : "게임 화면으로";
-  return `롤 창: 게임이 시작되면 ${what} 넘어가고, 게임이 끝나면 클라이언트로 돌아옵니다.`;
+  return withAudio ? t("source.followLolWithAudio") : t("source.followLol");
 }
 
 /** 방송 중 화면 전환(D-086)에서 고를 수 있는 대상: 테스트 패턴은 뺀다(방송 도중 바꿀 수 없다). */
@@ -169,8 +182,8 @@ export function switchNotes(s: SourceView | null | undefined, current: AudioMode
   if (!s) return [];
   const next = current === null || current === "testTone" ? current : audioForSource(s);
   const notes: string[] = [];
-  if (next === "app") notes.push("소리는 이 앱의 소리만 보냅니다.");
-  else if (current === "app") notes.push("소리는 시스템 소리(Discord 제외)로 바뀝니다.");
+  if (next === "app") notes.push(t("live.switchAudioApp"));
+  else if (current === "app") notes.push(t("live.switchAudioSystem"));
   const follow = followNote(s, next === "app");
   if (follow) notes.push(follow);
   return notes;
@@ -190,15 +203,12 @@ export function pickSourceId(sources: SourceView[], current: string): string {
  */
 export type EncoderCheck = string | null | undefined;
 
-/** 하드웨어 H.264 인코더가 없을 때의 안내. 백엔드 `start_broadcast`가 거절할 때의 문구와 같다. */
-export const NO_ENCODER_MESSAGE = "하드웨어 H.264 인코더(NVIDIA·AMD·Intel)를 찾지 못해 방송할 수 없습니다";
-
 /**
  * 방송 시작을 막는 이유: 하드웨어 H.264 인코더가 없을 때만. 확인하는 중에는 막지 않는다
- * (그동안 시작하면 백엔드가 같은 문구로 거절한다).
+ * (그동안 시작하면 백엔드 `start_broadcast`가 같은 뜻의 문구로 거절한다).
  */
 export function encoderBlock(encoder: EncoderCheck): string | null {
-  return encoder === null ? NO_ENCODER_MESSAGE : null;
+  return encoder === null ? t("quality.noEncoder") : null;
 }
 
 /**
@@ -210,12 +220,17 @@ export function encoderLine(
   target: QualityTarget | null,
   source: Pick<SourceView, "width" | "height"> | null,
 ): string {
-  if (encoder === undefined) return "인코더를 확인하는 중…";
-  if (encoder === null) return "하드웨어 H.264 인코더 없음";
+  if (encoder === undefined) return t("quality.encoderChecking");
+  if (encoder === null) return t("quality.encoderMissing");
   const parts = [encoder];
   if (source && target) {
     const same = target.width === source.width && target.height === source.height;
-    parts.push(`출력 ${target.width}×${target.height}${same ? "" : ` (원본 ${source.width}×${source.height})`}`);
+    const size = { width: target.width, height: target.height };
+    parts.push(
+      same
+        ? t("quality.output", size)
+        : t("quality.outputScaled", { ...size, sourceWidth: source.width, sourceHeight: source.height }),
+    );
   }
   return parts.filter(Boolean).join(" · ");
 }
@@ -320,7 +335,7 @@ export function liveSource(
 /** 주사율 칩 아래 안내. 모니터보다 높게 골랐을 때만. */
 export function fpsHint(fps: number, refreshRate: number | null | undefined): string | null {
   const monitor = typeof refreshRate === "number" && refreshRate > 0 ? Math.round(refreshRate) : null;
-  if (monitor && fps > monitor) return `이 화면은 ${monitor}Hz라 ${fps}fps를 골라도 ${monitor}fps까지만 나옵니다.`;
+  if (monitor && fps > monitor) return t("quality.fpsCapped", { hz: monitor, fps });
   return null;
 }
 
@@ -412,8 +427,8 @@ export function initialHosting(
 
 /** 시작 전에 막을 오류. 없으면 null. */
 export function startError(sourceId: string, hosting: HostingKind, serverId: string): string | null {
-  if (!sourceId) return "캡처할 화면이나 창을 골라 주세요";
-  if (hosting === "server" && !serverId) return "방송할 서버를 골라 주세요";
+  if (!sourceId) return t("setup.pickSource");
+  if (hosting === "server" && !serverId) return t("setup.pickServer");
   return null;
 }
 
@@ -434,7 +449,7 @@ export function viewerRows(viewers: ViewerInfo[]): { id: number; label: string }
 
 /** "공유 코드 복사"에 성공했을 때의 알림. 비밀번호 방송의 코드에는 비밀번호가 들어 있다. */
 export function shareCopiedText(locked: boolean): string {
-  return locked ? "공유 코드를 복사했습니다 (비밀번호 포함)" : "공유 코드를 복사했습니다";
+  return locked ? t("live.shareCopiedLocked") : t("live.shareCopied");
 }
 
 /**
@@ -452,8 +467,8 @@ export function onAirRoute(
     const name = server?.name ?? s.serverName;
     return { icon, text: name, title: [label, name, server?.addrs.join(", ")].filter(Boolean).join(" · ") };
   }
-  const text = s.hosting === "lan" ? "LAN" : "직접 호스팅";
-  return { icon, text, title: s.port ? `${label} · 포트 ${s.port}` : label };
+  const text = s.hosting === "lan" ? "LAN" : t("hosting.directShort");
+  return { icon, text, title: s.port ? t("hosting.withPort", { label, port: s.port }) : label };
 }
 
 export interface ShareNotice {
@@ -474,18 +489,18 @@ export function shareNotices(
     list.push({
       id: "port",
       tone: "warn",
-      text: `${s.requestedPort}번 포트를 다른 프로그램(같은 PC의 전용 서버 등)이 쓰고 있어 ${s.port}번으로 열었습니다. 이 방송은 같은 LAN·Tailscale의 자동 감지 목록에 나타나지 않으니 공유 코드로 알려 주세요.`,
+      text: t("live.portFallback", { requested: s.requestedPort, port: s.port }),
     });
   }
   const upnp = s.upnp;
   if (upnp) {
     if (upnp.external) {
-      list.push({ id: "upnp", tone: "ok", text: "UPnP 포트 열림: ", code: upnp.external });
+      list.push({ id: "upnp", tone: "ok", text: t("live.upnpOpen"), code: upnp.external });
       if (upnp.doubleNat) {
         list.push({
           id: "doubleNat",
           tone: "warn",
-          text: "외부 IP가 사설 대역입니다(이중 NAT 또는 CGNAT). 인터넷에서는 접속하지 못할 수 있습니다.",
+          text: t("live.doubleNat"),
         });
       }
     } else if (upnp.error) {
@@ -534,19 +549,23 @@ export function videoRows(s: Pick<BroadcastStatus, "sourceName" | "width" | "hei
   const v = s.video;
   const rows: StatRow[] = [
     s.sourceWaiting
-      ? { label: "캡처", value: `${s.sourceName} · 다음 창을 기다리는 중`, tone: "warn" }
-      : { label: "캡처", value: s.sourceName },
-    { label: "출력", value: `${s.width}×${s.height}` },
-    { label: "인코더", value: v.encoder || "–" },
+      ? { label: t("stats.capture"), value: t("stats.captureWaiting", { name: s.sourceName }), tone: "warn" }
+      : { label: t("stats.capture"), value: s.sourceName },
+    { label: t("stats.output"), value: `${s.width}×${s.height}` },
+    { label: t("stats.encoder"), value: v.encoder || "–" },
     {
-      label: "프레임",
-      value: `캡처 ${fmt(v.captureFps)} / 인코딩 ${fmt(v.encodeFps)} fps · 버림 ${v.droppedFrames + s.publish.droppedFrames}`,
+      label: t("stats.frames"),
+      value: t("stats.framesValue", {
+        capture: fmt(v.captureFps),
+        encode: fmt(v.encodeFps),
+        dropped: v.droppedFrames + s.publish.droppedFrames,
+      }),
     },
     {
-      label: "인코딩",
-      value: `평균 ${fmt(v.avgEncodeMs, 1)} ms · 변환 ${fmt(v.avgConvertMs, 1)} ms`,
+      label: t("stats.encoding"),
+      value: t("stats.encodingValue", { encode: fmt(v.avgEncodeMs, 1), convert: fmt(v.avgConvertMs, 1) }),
     },
-    { label: "캡처→출력", value: `${fmt(v.avgLatencyMs, 1)} ms` },
+    { label: t("stats.latency"), value: `${fmt(v.avgLatencyMs, 1)} ms` },
   ];
   return rows;
 }
@@ -555,35 +574,36 @@ export function videoRows(s: Pick<BroadcastStatus, "sourceName" | "width" | "hei
 export function sendRows(p: PublishStats): StatRow[] {
   const estimate = p.estimateKbps === null ? "–" : fmtMbps(p.estimateKbps);
   const target: StatRow = p.limited
-    ? { label: "목표", value: `${fmtMbps(p.targetKbps)} · 네트워크에 맞춰 낮춤`, tone: "warn" }
-    : { label: "목표", value: fmtMbps(p.targetKbps) };
+    ? { label: t("stats.target"), value: t("stats.targetLimited", { target: fmtMbps(p.targetKbps) }), tone: "warn" }
+    : { label: t("stats.target"), value: fmtMbps(p.targetKbps) };
+  const audioKbps = `${fmt(p.audioKbps)} kbps`;
   return [
-    { label: "비디오", value: fmtMbps(p.videoKbps) },
+    { label: t("stats.video"), value: fmtMbps(p.videoKbps) },
     target,
-    { label: "추정 대역폭", value: estimate },
+    { label: t("stats.estimate"), value: estimate },
     // audio_kbps는 RED 사본을 포함한 송신 바이트라 Opus 설정값의 약 3배로 보인다(D-087).
-    { label: "오디오", value: `${fmt(p.audioKbps)} kbps${p.audioKbps > 0 ? " · RED 포함" : ""}` },
+    { label: t("stats.audio"), value: p.audioKbps > 0 ? t("stats.withRed", { kbps: audioKbps }) : audioKbps },
     { label: "RTT", value: `${fmt(p.rttMs)} ms` },
-    { label: "손실", value: `${fmt((p.loss ?? 0) * 100, 1)}%` },
-    { label: "키프레임 요청", value: String(p.keyframeRequests) },
+    { label: t("stats.loss"), value: `${fmt((p.loss ?? 0) * 100, 1)}%` },
+    { label: t("stats.keyframeRequests"), value: String(p.keyframeRequests) },
   ];
 }
 
 /** 화질 변경 패널의 안내: 네트워크 때문에 설정보다 낮게 보내는 중이면 알린다(D-081). 아니면 null. */
 export function networkLimitHint(p: Pick<PublishStats, "limited" | "targetKbps" | "maxKbps">): string | null {
   if (!p.limited) return null;
-  return `네트워크가 붐벼서 지금은 ${fmtMbps(p.targetKbps)}로 보내고 있습니다(설정 ${fmtMbps(p.maxKbps)}). 회선이 나아지면 자동으로 올립니다.`;
+  return t("live.networkLimited", { target: fmtMbps(p.targetKbps), max: fmtMbps(p.maxKbps) });
 }
 
 /** "Discord" 줄은 "Discord 제외" 모드에서만. 빼는 중이면 초록, 아니면 실행 중이 아니라는 안내. */
 export function discordRow(mode: AudioMode, audio: Pick<AudioStats, "discordExcluded"> | null): StatRow | null {
   if (mode !== "systemExceptDiscord" || !audio) return null;
   return audio.discordExcluded
-    ? { label: "Discord", value: "Discord 소리 빼는 중", tone: "ok" }
-    : { label: "Discord", value: "Discord가 실행 중이 아님(켜지면 자동으로 뺌)", tone: "muted" };
+    ? { label: "Discord", value: t("stats.discordExcluding"), tone: "ok" }
+    : { label: "Discord", value: t("stats.discordNotRunning"), tone: "muted" };
 }
 
 /** 소리 열 첫 줄. */
 export function audioModeRow(mode: AudioMode): StatRow {
-  return { label: "방식", value: AUDIO_LABELS[mode] ?? mode };
+  return { label: t("stats.mode"), value: AUDIO_LABELS[mode] ?? mode };
 }

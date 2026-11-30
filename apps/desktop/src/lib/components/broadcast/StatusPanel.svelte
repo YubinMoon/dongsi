@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import ReportButton from "../ReportButton.svelte";
   import Panel from "./Panel.svelte";
   import {
@@ -18,11 +19,11 @@
   const send = $derived(sendRows(status.publish));
   const audio = $derived(status.audioStats);
   const audioRows = $derived.by((): StatRow[] => {
-    if (!audio) return [{ label: "방식", value: "없음" }];
+    if (!audio) return [{ label: t("stats.mode"), value: t("stats.none") }];
     const rows: StatRow[] = [audioModeRow(status.audio)];
     const d = discordRow(status.audio, audio);
     if (d) rows.push(d);
-    if (audio.lastError) rows.push({ label: "오류", value: audio.lastError, tone: "warn" });
+    if (audio.lastError) rows.push({ label: t("stats.error"), value: audio.lastError, tone: "warn" });
     return rows;
   });
 
@@ -45,7 +46,7 @@
       {/each}
       {#if level && audio}
         <div class="row">
-          <dt>음량</dt>
+          <dt>{t("stats.level")}</dt>
           <dd>
             <span class="meter-row">
               <span class="meter" aria-hidden="true"><span style:width="{levelRatio(audio.levelDbfs) * 100}%"></span></span>
@@ -58,24 +59,24 @@
   </div>
 {/snippet}
 
-<Panel title="상태" {style}>
+<Panel title={t("stats.title")} {style}>
   {#snippet aside()}
     <ReportButton context={report} small ghost />
     {#if status.publish.connected}
-      <span class="badge ok"><span class="dot ok-dot" aria-hidden="true"></span>연결됨</span>
+      <span class="badge ok"><span class="dot ok-dot" aria-hidden="true"></span>{t("stats.connected")}</span>
     {:else}
-      <span class="badge warn"><span class="dot warn-dot" aria-hidden="true"></span>연결 중</span>
+      <span class="badge warn"><span class="dot warn-dot" aria-hidden="true"></span>{t("stats.connecting")}</span>
     {/if}
   {/snippet}
 
   <div class="cols">
-    {@render column("영상", video)}
-    {@render column("송출", send)}
-    {@render column("소리", audioRows, true)}
+    {@render column(t("stats.colVideo"), video)}
+    {@render column(t("stats.colSend"), send)}
+    {@render column(t("stats.colAudio"), audioRows, true)}
   </div>
 
   {#if status.videoError}
-    <p class="video-error" role="alert"><span class="sr-only">영상 오류: </span>{status.videoError}</p>
+    <p class="video-error" role="alert"><span class="sr-only">{t("stats.videoError")}</span>{status.videoError}</p>
   {/if}
 </Panel>
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { onMount } from "svelte";
   import { listen, type UnlistenFn } from "@tauri-apps/api/event";
   import LiveView from "$lib/components/broadcast/LiveView.svelte";
@@ -27,7 +28,7 @@
       try {
         // 상태를 비우는 일은 저장소가 하고, 이 화면은 알림만 띄운다. 화면이 시작 화면으로 바뀌면서 소스를 다시 읽는다.
         const un = await listen<{ reason: string }>("broadcast-stopped", (e) => {
-          toast(`방송이 끝났습니다: ${e.payload.reason}`, "error");
+          toast(t("live.ended", { reason: e.payload.reason }), "error");
         });
         if (gone) un();
         else unlisten = un;
@@ -48,7 +49,7 @@
   <SetupView />
 {:else}
   <div class="page">
-    <p class="loading">불러오는 중…</p>
+    <p class="loading">{t("setup.loading")}</p>
   </div>
 {/if}
 

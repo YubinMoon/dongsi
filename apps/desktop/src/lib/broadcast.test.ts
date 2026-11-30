@@ -24,7 +24,6 @@ import {
   RESOLUTIONS,
   FRAME_RATES,
   networkLimitHint,
-  NO_ENCODER_MESSAGE,
   onAirRoute,
   normalizeAudioBoost,
   sendRows,
@@ -62,8 +61,7 @@ const src = (over: Partial<SourceView>): SourceView => ({
 
 describe("encoderBlock(D-103: 하드웨어 H.264 인코더가 없으면 방송할 수 없다)", () => {
   it("없으면(null) 시작을 막고 백엔드와 같은 문구로 알린다", () => {
-    expect(encoderBlock(null)).toBe(NO_ENCODER_MESSAGE);
-    expect(NO_ENCODER_MESSAGE).toBe("하드웨어 H.264 인코더(NVIDIA·AMD·Intel)를 찾지 못해 방송할 수 없습니다");
+    expect(encoderBlock(null)).toBe("하드웨어 H.264 인코더(NVIDIA·AMD·Intel)를 찾지 못해 방송할 수 없습니다");
   });
   it("확인하는 중(undefined)에는 막지 않는다", () => {
     expect(encoderBlock(undefined)).toBeNull();

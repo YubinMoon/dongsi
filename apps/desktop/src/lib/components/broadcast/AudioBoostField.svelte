@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { AUDIO_BOOST_MAX, AUDIO_BOOST_MIN, AUDIO_BOOST_STEP, normalizeAudioBoost } from "$lib/broadcast";
 
   // 소리 증폭: 시청자에게 보내는 소리에 곱하는 배율(100~300%). 바를 놓거나 키보드로 바꾸면 적용한다.
@@ -23,7 +24,7 @@
 
 <div class="boost">
   <div class="head">
-    <label class="label" for={id}>소리 증폭</label>
+    <label class="label" for={id}>{t("quality.audioBoost")}</label>
     <span class="hint num value">{value}%</span>
   </div>
   <input
@@ -39,7 +40,7 @@
     oninput={slide}
     onchange={() => oncommit?.(value)}
   />
-  <p class="hint">시청자에게 보내는 소리를 키웁니다. 넘치는 큰 소리는 자동으로 눌러 깨지지 않게 합니다.</p>
+  <p class="hint">{t("quality.audioBoostHint")}</p>
 </div>
 
 <style>

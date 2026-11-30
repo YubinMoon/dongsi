@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import Chips from "../Chips.svelte";
   import { FRAME_RATES, RESOLUTIONS, resolutionValue } from "$lib/broadcast";
 
@@ -36,12 +37,12 @@
 
 <div class="pair">
   <div class="group">
-    <span class="label">해상도</span>
-    <Chips options={resolutionOptions} value={resolutionValue(width, height)} label="해상도" onchange={pickResolution} />
+    <span class="label">{t("quality.resolution")}</span>
+    <Chips options={resolutionOptions} value={resolutionValue(width, height)} label={t("quality.resolution")} onchange={pickResolution} />
   </div>
   <div class="group">
-    <span class="label">주사율 <span class="unit">(fps)</span></span>
-    <Chips options={fpsOptions} value={String(fps)} label="주사율" onchange={(v) => onfps(Number(v))} />
+    <span class="label">{t("quality.fps")} <span class="unit">(fps)</span></span>
+    <Chips options={fpsOptions} value={String(fps)} label={t("quality.fps")} onchange={(v) => onfps(Number(v))} />
   </div>
   {#if fpsNote}<p class="hint wide">{fpsNote}</p>{/if}
   {#if note}<p class="hint wide num">{note}</p>{/if}

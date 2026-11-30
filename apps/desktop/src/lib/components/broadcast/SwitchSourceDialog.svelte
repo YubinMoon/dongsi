@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { untrack } from "svelte";
   import Dialog from "../Dialog.svelte";
   import Notice from "./Notice.svelte";
@@ -12,7 +13,6 @@
     thumbnailIds,
     withCapturedSizes,
   } from "$lib/broadcast";
-  import { withJosa } from "$lib/josa";
   import { setBroadcastStatus } from "$lib/stores/broadcast.svelte";
   import { toast } from "$lib/toast.svelte";
   import type { BroadcastStatus, SourceThumbnail, SourceView } from "$lib/types";
@@ -82,7 +82,7 @@
     try {
       const next = await api.switchBroadcastSource(chosen);
       setBroadcastStatus(next);
-      toast(`${withJosa(next.sourceName, "(으)로")} 바꿨습니다`, "success");
+      toast(t("live.switched", { name: next.sourceName }), "success");
       open = false;
     } catch (e) {
       error = errorMessage(e);
@@ -97,7 +97,7 @@
   "바꾸기"를 눌러야 바뀐다(잘못 눌러 다른 창이 나가지 않게). 취소·바꾸기는 목록이 길어도 바로 보이게
   아래 단추 줄이 아니라 목록 머리의 "새로 고침" 옆에 둔다.
 -->
-<Dialog bind:open title="화면 전환" width={820}>
+<Dialog bind:open title={t("live.switchSource")} width={820}>
   <SourcePicker
     {sources}
     {thumbnails}
@@ -107,9 +107,9 @@
     refreshing={loading}
   >
     {#snippet actions()}
-      <button type="button" class="btn sm" data-autofocus onclick={() => (open = false)}>취소</button>
+      <button type="button" class="btn sm" data-autofocus onclick={() => (open = false)}>{t("common.cancel")}</button>
       <button type="button" class="btn sm primary" onclick={apply} disabled={busy || !chosen || current}>
-        {busy ? "바꾸는 중…" : "바꾸기"}
+        {busy ? t("live.switching") : t("live.switch")}
       </button>
     {/snippet}
   </SourcePicker>

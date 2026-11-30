@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { onMount } from "svelte";
   import Icon from "../Icon.svelte";
   import Spinner from "../Spinner.svelte";
@@ -68,7 +69,7 @@
         setBroadcastStatus(await api.updateBroadcast(settings));
         return true;
       } catch (e) {
-        toast(`방송 설정을 바꾸지 못했습니다: ${errorMessage(e)}`, "error");
+        toast(t("live.settingsFailed", { error: errorMessage(e) }), "error");
         // 화면을 지금 방송 설정으로 되돌린다.
         fill((onAir.status ?? status).settings);
         return false;
@@ -83,7 +84,7 @@
       setBroadcastStatus(await api.setBroadcastAudioBoost(percent));
       return true;
     } catch (e) {
-      toast(`소리 증폭을 바꾸지 못했습니다: ${errorMessage(e)}`, "error");
+      toast(t("live.audioBoostFailed", { error: errorMessage(e) }), "error");
       boost = normalizeAudioBoost((onAir.status ?? status).audioBoost);
       return false;
     }
@@ -109,13 +110,13 @@
   });
 </script>
 
-<Panel title="화질 변경" {style}>
+<Panel title={t("live.qualityTitle")} {style}>
   {#snippet aside()}
     <span class="state" role="status" aria-live="polite">
       {#if phase === "applying"}
-        <Spinner size={12} />적용하는 중…
+        <Spinner size={12} />{t("live.applying")}
       {:else if phase === "done"}
-        <span class="ok"><Icon name="check" size={13} />적용됨</span>
+        <span class="ok"><Icon name="check" size={13} />{t("live.applied")}</span>
       {/if}
     </span>
   {/snippet}
@@ -145,7 +146,7 @@
     <AudioBoostField id="{uid}-boost" bind:value={boost} oncommit={(p) => void boostSender.push(p)} />
   {/if}
 
-  <Tip>시청자 화면이 자주 끊긴다면 비트레이트를 조금 내려 보아요. 바꾼 값은 방송을 끊지 않고 바로 적용돼요.</Tip>
+  <Tip>{t("live.qualityTip")}</Tip>
 </Panel>
 
 <style>

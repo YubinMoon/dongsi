@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import type { Snippet } from "svelte";
   import Icon from "../Icon.svelte";
   import SourceTile from "./SourceTile.svelte";
@@ -32,16 +33,16 @@
 
 <section class="sources" aria-labelledby="{uid}-title">
   <div class="head">
-    <h2 id="{uid}-title">캡처 대상</h2>
+    <h2 id="{uid}-title">{t("source.title")}</h2>
     <span class="spacer"></span>
     <button type="button" class="btn sm" onclick={onrefresh} disabled={refreshing}>
-      <Icon name="refresh" size={14} />새로 고침
+      <Icon name="refresh" size={14} />{t("source.refresh")}
     </button>
     {@render actions?.()}
   </div>
 
   {#if groups.length === 0}
-    <p class="empty">캡처할 수 있는 대상이 없습니다.</p>
+    <p class="empty">{t("source.empty")}</p>
   {:else}
     <div class="groups" role="radiogroup" aria-labelledby="{uid}-title">
       {#each groups as g (g.kind)}

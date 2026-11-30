@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { onMount } from "svelte";
   import Icon from "../Icon.svelte";
   import Segmented from "../Segmented.svelte";
@@ -83,9 +84,9 @@
   );
 
   const hostingOptions = $derived([
-    { value: "lan", label: "로컬 랜", icon: "lan" as const },
-    { value: "direct", label: "PC 직접 호스팅", icon: "globe" as const },
-    { value: "server", label: "추가한 서버", icon: "server" as const, disabled: servers.length === 0 },
+    { value: "lan", label: t("hosting.lan"), icon: "lan" as const },
+    { value: "direct", label: t("hosting.direct"), icon: "globe" as const },
+    { value: "server", label: t("hosting.server"), icon: "server" as const, disabled: servers.length === 0 },
   ]);
 
   // 직접 고치기 전까지 비트레이트는 지금 조합의 "적당" 기본값을 따라간다.
@@ -162,7 +163,7 @@
         password: password || null,
       });
       setBroadcastStatus(status);
-      toast("방송을 시작했습니다", "success");
+      toast(t("setup.started"), "success");
     } catch (e) {
       reportable = true;
       formErrorCode = errorCode(e);
@@ -193,7 +194,7 @@
   function startTest() {
     const test = sources.find((s) => s.kind === "test");
     if (!test) {
-      formError = "테스트 패턴이 없습니다";
+      formError = t("setup.noTestPattern");
       mismatch = null;
       reportable = false;
       return;
@@ -219,8 +220,8 @@
 <div class="setup">
   <div class="page stack" style="--gap: 20px">
     <div class="intro">
-      <h1 class="page-title">방송 시작</h1>
-      <p>공유할 화면이나 창을 고르고, 어디서 어떻게 보낼지 정합니다.</p>
+      <h1 class="page-title">{t("setup.title")}</h1>
+      <p>{t("setup.intro")}</p>
     </div>
 
     <div class="cols">
@@ -238,18 +239,18 @@
         {/if}
       </div>
 
-      <section class="settings" aria-label="방송 설정">
+      <section class="settings" aria-label={t("setup.settingsLabel")}>
         <div class="group">
-          <span class="label">호스팅 방식</span>
+          <span class="label">{t("setup.hosting")}</span>
           <Segmented
-            label="호스팅 방식"
+            label={t("setup.hosting")}
             options={hostingOptions}
             value={hosting}
             onchange={(v) => (hosting = v as HostingKind)}
           />
           <p class="hint">{hint}</p>
           {#if hosting === "server" && servers.length > 0}
-            <select aria-label="서버" bind:value={serverId}>
+            <select aria-label={t("setup.server")} bind:value={serverId}>
               {#each servers as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
             </select>
           {/if}
@@ -277,13 +278,13 @@
 
         <div class="pair">
           <div class="group grow-md">
-            <label class="label" for="{uid}-password">비밀번호 <span class="opt">(선택)</span></label>
+            <label class="label" for="{uid}-password">{t("setup.password")} <span class="opt">{t("setup.optional")}</span></label>
             <input
               id="{uid}-password"
               type="password"
               maxlength="128"
               autocomplete="off"
-              placeholder="비워 두면 누구나 시청"
+              placeholder={t("setup.passwordPlaceholder")}
               bind:value={password}
             />
           </div>
@@ -295,7 +296,7 @@
   <footer class="bar">
     <div class="summary">
       <p class="line">
-        <strong>{selectedSource?.name ?? "캡처 대상 없음"}</strong>
+        <strong>{selectedSource?.name ?? t("setup.noSource")}</strong>
         <span class="num">{summary}</span>
       </p>
       {#if blocked}
@@ -316,11 +317,11 @@
     </div>
     {#if isDev}
       <button type="button" class="btn ghost" onclick={startTest} disabled={busy || blocked !== null}>
-        개발용: 테스트 패턴으로 바로 시작
+        {t("setup.devTestStart")}
       </button>
     {/if}
     <button type="button" class="btn danger lg start" onclick={start} disabled={busy || blocked !== null}>
-      <Icon name="broadcast" size={18} />{busy ? "시작하는 중…" : "방송 시작"}
+      <Icon name="broadcast" size={18} />{busy ? t("setup.starting") : t("setup.start")}
     </button>
   </footer>
 </div>

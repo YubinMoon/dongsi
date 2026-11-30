@@ -172,6 +172,165 @@ removeServer:
   remove: 삭제
   removed: "'{name}' 서버를 삭제했습니다"
 
+# 방송 송출 방식(broadcast.ts, broadcast/SetupView.svelte): 시작 화면의 선택지·설명, 위쪽 바의 송출 방식 표시
+hosting:
+  lan: 로컬 랜
+  direct: PC 직접 호스팅
+  server: 추가한 서버
+  lanHint: 이 PC가 서버가 됩니다. 같은 LAN·Tailscale의 친구가 볼 수 있습니다.
+  directHint: UPnP로 공유기 포트를 열어 인터넷에서도 볼 수 있게 합니다.
+  serverHint: 전용 서버에서 방송합니다. 여러 명이 동시에 방송할 수 있습니다.
+  noServers: 추가한 서버가 없습니다.
+  # 위쪽 바 송출 방식 글자(LAN은 그대로 쓴다)
+  directShort: 직접 호스팅
+  # 위쪽 바 송출 방식 툴팁. label: 위 lan·direct
+  withPort: "{label} · 포트 {port}"
+
+# 캡처 대상(broadcast.ts, broadcast/SourcePicker.svelte, broadcast/SourceTile.svelte)
+source:
+  title: 캡처 대상
+  refresh: 새로 고침
+  empty: 캡처할 수 있는 대상이 없습니다.
+  minimized: 최소화됨
+  groupMonitor: 화면
+  groupWindow: 창
+  groupTest: 테스트
+  # 타일 아래 보조 줄 "주 화면 · 3840×2160"의 앞부분
+  primaryMonitor: 주 화면
+  monitor: 화면
+  test: 개발용
+  # 프로세스 이름을 모르는 창
+  window: 창
+  followLol: "롤 창: 게임이 시작되면 게임 화면으로 넘어가고, 게임이 끝나면 클라이언트로 돌아옵니다."
+  followLolWithAudio: "롤 창: 게임이 시작되면 게임 화면과 소리로 넘어가고, 게임이 끝나면 클라이언트로 돌아옵니다."
+
+# 방송 소리 방식(broadcast.ts): 방송 중 상태 패널의 소리 방식
+audioMode:
+  systemExceptDiscord: 시스템 소리 (Discord 제외)
+  app: 캡처하는 앱의 소리만
+  testTone: 테스트 톤 (A/V 동기 측정)
+
+# 화질(broadcast.ts, bitrateZones.ts, broadcast/QualityFields·BitrateField·AudioBoostField.svelte): 해상도·주사율·인코더·비트레이트·소리 증폭
+quality:
+  resolution: 해상도
+  fps: 주사율
+  fpsCapped: 이 화면은 {hz}Hz라 {fps}fps를 골라도 {hz}fps까지만 나옵니다.
+  encoderChecking: 인코더를 확인하는 중…
+  encoderMissing: 하드웨어 H.264 인코더 없음
+  # 백엔드 start_broadcast가 거절할 때와 같은 뜻
+  noEncoder: 하드웨어 H.264 인코더(NVIDIA·AMD·Intel)를 찾지 못해 방송할 수 없습니다
+  # 인코더 이름 뒤에 " · "로 붙는다.
+  output: 출력 {width}×{height}
+  outputScaled: 출력 {width}×{height} (원본 {sourceWidth}×{sourceHeight})
+  bitrate: 비트레이트
+  bitrateSlider: 비트레이트 조절 막대
+  # 비트레이트 막대의 화면 읽기용 값
+  bitrateEmpty: 비어 있음
+  bitrateValue: "{mbps} Mbps, {zone}"
+  bitrateOkRange: 적당 {low}~{high} Mbps
+  zoneLow: 부족
+  zoneOk: 적당
+  zoneHigh: 충분
+  zoneLowWarning: 비트레이트가 낮아 움직임이 많은 화면은 뭉개지고 작은 글자는 흐려질 수 있습니다.
+  # m: 비트레이트(Mbps). 이 PC에서 호스팅할 때(로컬 랜·PC 직접 호스팅)
+  hostedWarning: 이 PC가 서버라 업로드가 {m} Mbps × 시청자 수가 됩니다. 회선이 감당하지 못하면 끊길 수 있고, 시청자도 각자 {m} Mbps를 내려받아야 합니다.
+  hostedWarningNow: 이 PC가 서버라 업로드가 {m} Mbps × 시청자 수(지금 {viewers}명이면 {total} Mbps)가 됩니다. 회선이 감당하지 못하면 끊길 수 있고, 시청자도 각자 {m} Mbps를 내려받아야 합니다.
+  serverWarning: 시청자마다 {m} Mbps를 계속 내려받아야 합니다. 회선이 느린 시청자는 끊길 수 있고, 서버도 시청자 수만큼 보내야 합니다.
+  otherWarning: 시청자마다 {m} Mbps를 계속 내려받아야 합니다. 회선이 느리면 끊길 수 있습니다.
+  audioBoost: 소리 증폭
+  audioBoostHint: 시청자에게 보내는 소리를 키웁니다. 넘치는 큰 소리는 자동으로 눌러 깨지지 않게 합니다.
+
+# 방송 시작 화면(routes/broadcast/+page.svelte, broadcast/SetupView.svelte, broadcast.ts)
+setup:
+  loading: 불러오는 중…
+  title: 방송 시작
+  intro: 공유할 화면이나 창을 고르고, 어디서 어떻게 보낼지 정합니다.
+  settingsLabel: 방송 설정
+  hosting: 호스팅 방식
+  server: 서버
+  password: 비밀번호
+  optional: (선택)
+  passwordPlaceholder: 비워 두면 누구나 시청
+  noSource: 캡처 대상 없음
+  devTestStart: "개발용: 테스트 패턴으로 바로 시작"
+  start: 방송 시작
+  starting: 시작하는 중…
+  started: 방송을 시작했습니다
+  noTestPattern: 테스트 패턴이 없습니다
+  pickSource: 캡처할 화면이나 창을 골라 주세요
+  pickServer: 방송할 서버를 골라 주세요
+
+# 방송 중 화면(broadcast/LiveView·ViewerPanel·LookPanel·LiveQualityPanel·SwitchSourceDialog.svelte, broadcast.ts)
+live:
+  # reason: 백엔드가 알린 이유
+  ended: "방송이 끝났습니다: {reason}"
+  title: 방송 중
+  viewers: 시청자 {count}명
+  locked: 비밀번호 걸림
+  copyShare: 공유 코드 복사
+  shareCopied: 공유 코드를 복사했습니다
+  shareCopiedLocked: 공유 코드를 복사했습니다 (비밀번호 포함)
+  shareCopyFailed: 공유 코드를 복사하지 못했습니다
+  stop: 방송 끝내기
+  stopped: 방송을 끝냈습니다
+  noViewers: 아직 시청자가 없습니다.
+  noViewersTip: 공유 코드를 복사해 친구에게 보내 보아요.
+  viewerList: 시청자 목록
+  preview: 송출 중인 화면
+  # 시청자 칸 아래 안내(포트 대체, UPnP)
+  portFallback: "{requested}번 포트를 다른 프로그램(같은 PC의 전용 서버 등)이 쓰고 있어 {port}번으로 열었습니다. 이 방송은 같은 LAN·Tailscale의 자동 감지 목록에 나타나지 않으니 공유 코드로 알려 주세요."
+  # 뒤에 외부 주소가 고정폭으로 붙는다.
+  upnpOpen: "UPnP 포트 열림: "
+  doubleNat: 외부 IP가 사설 대역입니다(이중 NAT 또는 CGNAT). 인터넷에서는 접속하지 못할 수 있습니다.
+  qualityTitle: 화질 변경
+  applying: 적용하는 중…
+  applied: 적용됨
+  qualityTip: 시청자 화면이 자주 끊긴다면 비트레이트를 조금 내려 보아요. 바꾼 값은 방송을 끊지 않고 바로 적용돼요.
+  networkLimited: 네트워크가 붐벼서 지금은 {target}로 보내고 있습니다(설정 {max}). 회선이 나아지면 자동으로 올립니다.
+  settingsFailed: "방송 설정을 바꾸지 못했습니다: {error}"
+  audioBoostFailed: "소리 증폭을 바꾸지 못했습니다: {error}"
+  switchSource: 화면 전환
+  switch: 바꾸기
+  switching: 바꾸는 중…
+  switched: "{name:(으)로} 바꿨습니다"
+  switchAudioApp: 소리는 이 앱의 소리만 보냅니다.
+  switchAudioSystem: 소리는 시스템 소리(Discord 제외)로 바뀝니다.
+
+# 방송 중 상태 패널(broadcast/StatusPanel.svelte, broadcast.ts의 videoRows·sendRows·discordRow)
+stats:
+  title: 상태
+  connected: 연결됨
+  connecting: 연결 중
+  colVideo: 영상
+  colSend: 송출
+  colAudio: 소리
+  # 화면 읽기 프로그램만 읽는 앞말
+  videoError: "영상 오류: "
+  mode: 방식
+  none: 없음
+  error: 오류
+  level: 음량
+  capture: 캡처
+  captureWaiting: "{name} · 다음 창을 기다리는 중"
+  output: 출력
+  encoder: 인코더
+  frames: 프레임
+  framesValue: 캡처 {capture} / 인코딩 {encode} fps · 버림 {dropped}
+  encoding: 인코딩
+  encodingValue: 평균 {encode} ms · 변환 {convert} ms
+  latency: 캡처→출력
+  target: 목표
+  targetLimited: "{target} · 네트워크에 맞춰 낮춤"
+  video: 비디오
+  estimate: 추정 대역폭
+  audio: 오디오
+  # kbps: "96 kbps"
+  withRed: "{kbps} · RED 포함"
+  loss: 손실
+  keyframeRequests: 키프레임 요청
+  discordExcluding: Discord 소리 빼는 중
+  discordNotRunning: Discord가 실행 중이 아님(켜지면 자동으로 뺌)
+
 # 사용자 이름 입력란의 오류(DisplayNameField.svelte, displayName.ts). 이름 입력 화면과 설정이 함께 쓴다.
 displayName:
   chars: 한글·영어·숫자·공백·하이픈(-)·언더바(_)만 쓸 수 있습니다.

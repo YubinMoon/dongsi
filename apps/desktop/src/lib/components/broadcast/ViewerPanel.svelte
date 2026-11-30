@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import Notice from "./Notice.svelte";
   import Panel from "./Panel.svelte";
   import Tip from "../Tip.svelte";
@@ -11,16 +12,16 @@
   const notices = $derived(shareNotices(status));
 </script>
 
-<Panel title="시청자 {rows.length}명" {style}>
+<Panel title={t("live.viewers", { count: rows.length })} {style}>
   {#if rows.length === 0}
     <div class="empty">
-      <p>아직 시청자가 없습니다.</p>
-      <Tip>공유 코드를 복사해 친구에게 보내 보아요.</Tip>
+      <p>{t("live.noViewers")}</p>
+      <Tip>{t("live.noViewersTip")}</Tip>
     </div>
   {:else}
     <!-- 닉네임 블록은 들어온 순서대로 옆으로 쌓고 넘치면 줄을 바꾼다. 칸의 높이를 늘리지 않고 남는 자리 안에서 스크롤한다. -->
     <div class="viewers">
-      <ul aria-label="시청자 목록">
+      <ul aria-label={t("live.viewerList")}>
         {#each rows as v (v.id)}
           <li title={v.label}>{v.label}</li>
         {/each}

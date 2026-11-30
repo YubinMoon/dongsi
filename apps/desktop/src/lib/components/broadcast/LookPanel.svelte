@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { onMount } from "svelte";
   import Icon from "../Icon.svelte";
   import Panel from "./Panel.svelte";
@@ -66,13 +67,13 @@
 -->
 {#snippet switchButton()}
   <button type="button" class="btn sm" onclick={() => (switching = true)}>
-    <Icon name="monitor" size={14} />화면 전환
+    <Icon name="monitor" size={14} />{t("live.switchSource")}
   </button>
 {/snippet}
 
 <Panel {style} aside={canSwitchSource(status) ? switchButton : undefined}>
   <div class="screen">
-    <canvas bind:this={canvas} class:shown aria-label="송출 중인 화면"></canvas>
+    <canvas bind:this={canvas} class:shown aria-label={t("live.preview")}></canvas>
   </div>
 </Panel>
 

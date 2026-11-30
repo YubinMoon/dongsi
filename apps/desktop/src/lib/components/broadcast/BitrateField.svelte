@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { kbpsToMbps, normalizeKbps } from "$lib/bitrate";
   import {
     SLIDER_STEPS,
@@ -45,7 +46,9 @@
   const highAt = $derived(sliderPos(zones.high, zones) / SLIDER_STEPS);
   const warning = $derived(zone && shown !== null ? bitrateWarning(zone, shown, hosting, viewers) : null);
   const valueText = $derived(
-    shown === null ? "비어 있음" : `${kbpsToMbps(shown)?.toFixed(2)} Mbps, ${ZONE_LABEL[zone ?? "ok"]}`,
+    shown === null
+      ? t("quality.bitrateEmpty")
+      : t("quality.bitrateValue", { mbps: kbpsToMbps(shown)?.toFixed(2) ?? "", zone: ZONE_LABEL[zone ?? "ok"] }),
   );
 
   function slide(e: Event) {
@@ -62,11 +65,11 @@
 
 <div class="bitrate">
   <div class="head">
-    <label class="label" for={id}>비트레이트</label>
+    <label class="label" for={id}>{t("quality.bitrate")}</label>
     {#if zone}
       <span class="badge {zone === 'ok' ? 'ok' : 'warn'}">{ZONE_LABEL[zone]}</span>
     {/if}
-    <span class="hint num range">적당 {mbpsText(zones.low)}~{mbpsText(zones.high)} Mbps</span>
+    <span class="hint num range">{t("quality.bitrateOkRange", { low: mbpsText(zones.low), high: mbpsText(zones.high) })}</span>
   </div>
   <div class="row">
     <div class="track" style:--low={lowAt} style:--high={highAt}>
@@ -77,7 +80,7 @@
         max={SLIDER_STEPS}
         step="1"
         value={pos}
-        aria-label="비트레이트 조절 막대"
+        aria-label={t("quality.bitrateSlider")}
         aria-valuetext={valueText}
         oninput={slide}
         onchange={commit}
