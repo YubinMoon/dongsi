@@ -1,4 +1,5 @@
 import { qualityLabel } from "./format";
+import { t } from "./i18n/index.svelte";
 import type { IconName } from "./components/icons";
 import type { ServerStatus, ServerStatusKind } from "./tabs";
 import type { BroadcastView } from "./types";
@@ -47,17 +48,17 @@ export function downView(status: ServerStatus): DownView | null {
       };
     case "closed":
       // D-055: 한 줄 + 서버가 알린 이유(기본 문구면 없음) + 다시 연결
-      return { tone: "neutral", icon: "alert", title: "서버와 연결이 끊어졌습니다.", detail: status.reason };
+      return { tone: "neutral", icon: "alert", title: t("server.closed"), detail: status.reason };
     case "offline":
-      return { tone: "neutral", icon: "alert", title: "서버에 연결하지 못했습니다.", detail: status.title };
+      return { tone: "neutral", icon: "alert", title: t("server.connectFailed"), detail: status.title };
     case "failed":
-      return { tone: "danger", icon: "alert", title: "서버에 연결하지 못했습니다.", detail: status.title };
+      return { tone: "danger", icon: "alert", title: t("server.connectFailed"), detail: status.title };
     case "paused":
       return {
         tone: "neutral",
         icon: "server",
-        title: "연결을 끊었습니다.",
-        detail: "이번 실행 동안 자동으로 연결하지 않습니다.",
+        title: t("server.paused"),
+        detail: t("server.pausedDetail"),
       };
     default:
       return null;
@@ -81,7 +82,7 @@ export function tileMeta(b: Pick<BroadcastView, "height" | "fps">): string {
 
 /** "지금 방송 중" 옆 방송 수 */
 export function broadcastCount(n: number): string {
-  return `${n}명`;
+  return t("server.broadcastCount", { count: n });
 }
 
 /** 방송 화면 주소 */

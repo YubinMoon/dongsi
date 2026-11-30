@@ -55,7 +55,8 @@ export function validate(ko, en) {
   const errors = [];
   for (const [key, text] of ko) {
     for (const p of placeholders(text)) {
-      if (p.josa !== null && !JOSA_KINDS.includes(p.josa)) {
+      // 조사 표시: {name:이/가}, 작은따옴표로 감싸 붙이는 {name:'이/가}
+      if (p.josa !== null && !JOSA_KINDS.includes(p.josa.replace(/^'/, ""))) {
         errors.push("ko " + key + ": 모르는 조사 {" + p.name + ":" + p.josa + "} (" + JOSA_KINDS.join(", ") + ")");
       }
     }

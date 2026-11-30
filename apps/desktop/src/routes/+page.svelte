@@ -1,6 +1,7 @@
 <script lang="ts">
   import FirstRunBox from "$lib/components/home/FirstRunBox.svelte";
   import Icon from "$lib/components/Icon.svelte";
+  import { t } from "$lib/i18n/index.svelte";
   import LiveBroadcasts from "$lib/components/home/LiveBroadcasts.svelte";
   import { firstRunStore } from "$lib/stores/firstRun.svelte";
   import { refreshServers, serverStore } from "$lib/stores/servers.svelte";
@@ -19,9 +20,9 @@
 
   {#if serverStore.error}
     <div class="load-error" role="alert">
-      <span>서버 목록을 읽지 못했습니다. {serverStore.error}</span>
+      <span>{t("home.loadFailed", { error: serverStore.error })}</span>
       <button type="button" class="btn sm" onclick={refreshServers}>
-        <Icon name="refresh" size={13} />다시 불러오기
+        <Icon name="refresh" size={13} />{t("home.reload")}
       </button>
     </div>
   {/if}

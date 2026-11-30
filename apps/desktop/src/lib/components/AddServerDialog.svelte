@@ -2,7 +2,7 @@
   import Dialog from "./Dialog.svelte";
   import Icon from "./Icon.svelte";
   import { api, errorMessage } from "$lib/api";
-  import { josa } from "$lib/josa";
+  import { t } from "$lib/i18n/index.svelte";
   import { refreshServers } from "$lib/stores/servers.svelte";
   import { toast } from "$lib/toast.svelte";
   import type { AddResult, ParsedInput } from "$lib/types";
@@ -21,9 +21,9 @@
 
   async function defaultAdded(result: AddResult) {
     const name = result.server.name;
-    if (result.outcome === "added") toast(`'${name}' 서버를 추가했습니다`, "success");
-    else if (result.outcome === "updated") toast(`'${name}' 서버의 정보를 갱신했습니다`, "success");
-    else toast(`'${name}'${josa(name, "(으)로")} 이미 저장된 서버입니다`, "info");
+    if (result.outcome === "added") toast(t("addServer.added", { name }), "success");
+    else if (result.outcome === "updated") toast(t("addServer.updated", { name }), "success");
+    else toast(t("addServer.alreadySaved", { name }), "info");
     await refreshServers();
   }
 
@@ -63,7 +63,7 @@
   const canSubmit = $derived(
     parsed !== null && !busy && !(parsed.kind === "address" && parsed.existing !== null),
   );
-  const submitLabel = $derived(parsed?.kind === "invite" && parsed.existing ? "갱신" : "추가");
+  const submitLabel = $derived(parsed?.kind === "invite" && parsed.existing ? t("addServer.update") : t("addServer.add"));
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -91,20 +91,20 @@
   }
 </script>
 
-<Dialog bind:open title="서버 추가" width={480}>
+<Dialog bind:open title={t("addServer.title")} width={480}>
   <div class="content">
     <form id="add-server" class="field" onsubmit={submit}>
-      <label class="label" for="server-input">주소 또는 초대 코드</label>
+      <label class="label" for="server-input">{t("addServer.inputLabel")}</label>
       <textarea
         id="server-input"
         class="mono"
         bind:value={text}
         rows="3"
         spellcheck="false"
-        placeholder={"192.168.0.10, example.com:7884 같은 주소나\ndongsi1: 로 시작하는 초대 코드를 붙여 넣으세요"}
+        placeholder={t("addServer.inputPlaceholder")}
       ></textarea>
       {#if import.meta.env.DEV}
-        <button type="button" class="btn ghost sm dev" onclick={fillSample}>예시 초대 코드 넣기 (개발용)</button>
+        <button type="button" class="btn ghost sm dev" onclick={fillSample}>{t("addServer.devSample")}</button>
       {/if}
     </form>
 
@@ -113,20 +113,20 @@
     {:else if parsed?.kind === "address"}
       <div class="preview">
         <div class="kind">
-          <span class="kind-badge">주소로 추가</span>
+          <span class="kind-badge">{t("addServer.byAddress")}</span>
           {#if !parsed.existing}
-            <span class="hint">인증서 지문은 처음 접속할 때 확인하고 기억합니다.</span>
+            <span class="hint">{t("addServer.byAddressHint")}</span>
           {/if}
         </div>
         <dl>
-          <dt>주소</dt>
+          <dt>{t("addServer.address")}</dt>
           <dd class="mono">{parsed.addr}</dd>
         </dl>
         {#if parsed.existing}
-          <p class="existing warn">이미 '{parsed.existing.name}'{josa(parsed.existing.name, "(으)로")} 저장된 주소입니다.</p>
+          <p class="existing warn">{t("addServer.existingAddress", { name: parsed.existing.name })}</p>
         {:else}
           <div class="field">
-            <label class="label" for="server-name">이름 (선택)</label>
+            <label class="label" for="server-name">{t("addServer.nameOptional")}</label>
             <input
               id="server-name"
               form="add-server"
@@ -142,34 +142,34 @@
       <div class="preview">
         <div class="kind">
           {#if parsed.broadcast}
-            <span class="kind-badge ok"><Icon name="broadcast" size={14} />방송 초대 코드</span>
-            <span class="hint">추가하면 이 방송이 있는 서버가 목록에 들어갑니다</span>
+            <span class="kind-badge ok"><Icon name="broadcast" size={14} />{t("addServer.broadcastInvite")}</span>
+            <span class="hint">{t("addServer.broadcastInviteHint")}</span>
           {:else}
-            <span class="kind-badge">서버 초대 코드</span>
-            <span class="hint">추가하면 이 서버가 목록에 들어갑니다</span>
+            <span class="kind-badge">{t("addServer.serverInvite")}</span>
+            <span class="hint">{t("addServer.serverInviteHint")}</span>
           {/if}
         </div>
         <dl>
-          <dt>이름</dt>
-          <dd>{parsed.name ?? "(없음)"}</dd>
-          <dt>주소 후보</dt>
+          <dt>{t("addServer.name")}</dt>
+          <dd>{parsed.name ?? t("addServer.noName")}</dd>
+          <dt>{t("addServer.addressCandidates")}</dt>
           <dd class="mono">{parsed.addrs.join(", ")}</dd>
-          <dt>인증서 지문</dt>
+          <dt>{t("addServer.fingerprint")}</dt>
           <dd class="mono" title={parsed.fingerprint.full}>{parsed.fingerprint.short}…</dd>
           {#if parsed.hasPassword}
-            <dt>비밀번호</dt>
-            <dd><span class="badge">비밀번호 포함</span></dd>
+            <dt>{t("addServer.password")}</dt>
+            <dd><span class="badge">{t("addServer.passwordIncluded")}</span></dd>
           {/if}
         </dl>
         {#if parsed.existing}
-          <p class="existing">이미 저장된 서버 '{parsed.existing.name}'의 주소를 갱신합니다.</p>
+          <p class="existing">{t("addServer.existingInvite", { name: parsed.existing.name })}</p>
         {/if}
       </div>
     {/if}
   </div>
 
   {#snippet actions()}
-    <button type="button" class="btn" onclick={() => (open = false)}>취소</button>
+    <button type="button" class="btn" onclick={() => (open = false)}>{t("common.cancel")}</button>
     <button type="submit" form="add-server" class="btn primary" disabled={!canSubmit}>
       {submitLabel}
     </button>

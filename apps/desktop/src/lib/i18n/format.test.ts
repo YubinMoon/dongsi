@@ -19,6 +19,12 @@ describe("문구 자리 표시 채우기", () => {
     expect(format("{n:이/가}", { n: 3 })).toBe("3이");
   });
 
+  it("{name:'조사}는 작은따옴표로 감싸고 따옴표 앞 글자로 조사를 고른다", () => {
+    expect(format("{name:'(으)로} 이미 저장된 서버입니다", { name: "우리집 서버" })).toBe("'우리집 서버'로 이미 저장된 서버입니다");
+    expect(format("이미 {name:'(으)로} 저장된 주소입니다.", { name: "민수 PC" })).toBe("이미 '민수 PC'로 저장된 주소입니다.");
+    expect(format("{name:'을/를}", { name: "하늘" })).toBe("'하늘'을");
+  });
+
   it("값이 없는 자리 표시와 자리 표시가 아닌 중괄호는 그대로 둔다", () => {
     expect(format("{name} {other}", { name: "a" })).toBe("a {other}");
     expect(format("{ 공백 } {1x} {}", { name: "a" })).toBe("{ 공백 } {1x} {}");

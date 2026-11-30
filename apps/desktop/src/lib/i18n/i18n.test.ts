@@ -92,6 +92,8 @@ describe("사전 검사(validate)", () => {
 
   it("모르는 조사, en의 조사 표시는 오류", () => {
     expect(validate(dict({ "a.x": "{name:와/과}" }), new Map()).errors[0]).toMatch(/^ko a\.x: 모르는 조사/);
+    expect(validate(dict({ "a.x": "{name:'와/과}" }), new Map()).errors[0]).toMatch(/^ko a\.x: 모르는 조사/);
+    expect(validate(dict({ "a.x": "{name:'(으)로}" }), new Map()).errors).toEqual([]);
     expect(validate(dict({ "a.x": "{name:이/가}" }), dict({ "a.x": "{name:이/가}" })).errors).toEqual([
       "en a.x: 조사 표시는 ko에서만 쓴다",
     ]);

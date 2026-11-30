@@ -1,4 +1,5 @@
 import { closedReasonDetail, connectFailure, versionMismatchCopy } from "./errors";
+import { t } from "./i18n/index.svelte";
 import type { IconName } from "./components/icons";
 import type { FingerprintView, ProtocolMismatchDetail, ServerView } from "./types";
 
@@ -128,18 +129,18 @@ export function tabTooltip(status: ServerStatus): string | null {
     case "idle":
       return null;
     case "connecting":
-      return "연결하는 중…";
+      return t("tabs.connectingTooltip");
     case "fingerprint":
-      return "인증서 지문이 다릅니다. 눌러서 확인하세요.";
+      return t("tabs.fingerprintTooltip");
     case "version":
       return status.message;
     case "failed":
     case "offline":
       return status.title;
     case "closed":
-      return status.reason ? `서버와 연결이 끊어졌습니다: ${status.reason}` : "서버와 연결이 끊어졌습니다.";
+      return status.reason ? t("tabs.closedTooltipReason", { reason: status.reason }) : t("tabs.closedTooltip");
     case "paused":
-      return "연결을 끊었습니다. 메뉴에서 다시 연결할 수 있습니다.";
+      return t("tabs.pausedTooltip");
   }
 }
 
@@ -149,21 +150,21 @@ export function tabStatusText(status: ServerStatus): string | null {
     case "connected":
       return null;
     case "connecting":
-      return "연결하는 중";
+      return t("tabs.statusConnecting");
     case "fingerprint":
-      return "인증서 지문이 다름";
+      return t("tabs.statusFingerprint");
     case "version":
-      return "버전 다름";
+      return t("tabs.statusVersion");
     case "failed":
-      return "연결 실패";
+      return t("tabs.statusFailed");
     case "closed":
-      return "연결 끊어짐";
+      return t("tabs.statusClosed");
     case "offline":
-      return "연결 안 됨";
+      return t("tabs.statusOffline");
     case "paused":
-      return "연결 끊음";
+      return t("tabs.statusPaused");
     case "idle":
-      return "연결 전";
+      return t("tabs.statusIdle");
   }
 }
 
@@ -195,10 +196,10 @@ export interface ServerMenuEntry {
 /** 탭 메뉴: 연결돼 있으면 "연결 끊기", 연결하는 중이 아니면 "다시 연결", 그리고 "이름 변경"·"삭제". */
 export function serverMenu(status: ServerStatus): ServerMenuEntry[] {
   const entries: ServerMenuEntry[] = [];
-  if (status.kind === "connected") entries.push({ action: "disconnect", label: "연결 끊기", icon: "x" });
-  else if (status.kind !== "connecting") entries.push({ action: "reconnect", label: "다시 연결", icon: "refresh" });
-  entries.push({ action: "rename", label: "이름 변경", icon: "pencil" });
-  entries.push({ action: "remove", label: "삭제", icon: "trash", danger: true });
+  if (status.kind === "connected") entries.push({ action: "disconnect", label: t("tabs.menuDisconnect"), icon: "x" });
+  else if (status.kind !== "connecting") entries.push({ action: "reconnect", label: t("tabs.menuReconnect"), icon: "refresh" });
+  entries.push({ action: "rename", label: t("tabs.menuRename"), icon: "pencil" });
+  entries.push({ action: "remove", label: t("tabs.menuRemove"), icon: "trash", danger: true });
   return entries;
 }
 

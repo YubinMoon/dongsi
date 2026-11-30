@@ -3,6 +3,7 @@
   import { page } from "$app/state";
   import { splitMessage } from "$lib/errors";
   import { formatAge, secondsSince } from "$lib/format";
+  import { t } from "$lib/i18n/index.svelte";
   import {
     addrLine,
     broadcastCount,
@@ -73,7 +74,7 @@
   /** 지문 경고 아래 안내(백엔드 문장의 두 번째 문장부터: "서버를 다시 설치했다면 …") */
   const fingerprintHint = $derived(status.kind === "fingerprint" ? splitMessage(status.message).detail : null);
 
-  const missing = splitMessage("서버를 찾을 수 없습니다. 목록에서 삭제되었을 수 있습니다.");
+  const missing = $derived(splitMessage(t("server.missing")));
 </script>
 
 <div class="page">
@@ -82,7 +83,7 @@
   {:else if screen === "missing"}
     <EmptyState icon="server" title={missing.title} description={missing.detail ?? undefined}>
       {#snippet actions()}
-        <a class="btn primary" href="#/">홈으로</a>
+        <a class="btn primary" href="#/">{t("server.goHome")}</a>
       {/snippet}
     </EmptyState>
   {:else if server}
@@ -94,18 +95,18 @@
             <span class="mono addrs">{addrLine(server.addrs)}</span>
             <span aria-hidden="true">·</span>
             {#if status.kind === "fingerprint"}
-              <span class="fp warn"><Icon name="shield" size={14} />지문 다름</span>
+              <span class="fp warn"><Icon name="shield" size={14} />{t("server.fpDifferent")}</span>
             {:else if server.fingerprint}
-              <span class="fp" title={server.fingerprint.full}><Icon name="shield" size={14} />지문 확인됨</span>
+              <span class="fp" title={server.fingerprint.full}><Icon name="shield" size={14} />{t("server.fpVerified")}</span>
             {:else}
-              <span class="fp warn"><Icon name="shield" size={14} />첫 접속 전</span>
+              <span class="fp warn"><Icon name="shield" size={14} />{t("server.fpNotYet")}</span>
             {/if}
           </span>
         </div>
         <!-- 연결 끊기·다시 연결·이름 변경·삭제는 위쪽 탭 메뉴에만 둔다(D-079). -->
         {#if screen === "live" && canPublish}
           <div class="tools">
-            <a class="btn" href={publishHref(id)}><Icon name="broadcast" size={15} />이 서버에서 방송</a>
+            <a class="btn" href={publishHref(id)}><Icon name="broadcast" size={15} />{t("server.publishHere")}</a>
           </div>
         {/if}
       </div>
@@ -113,7 +114,7 @@
       {#if screen === "live"}
         <section class="stack" style="--gap: 14px" aria-labelledby="live-title">
           <div class="section-head">
-            <h2 id="live-title">지금 방송 중</h2>
+            <h2 id="live-title">{t("server.liveTitle")}</h2>
             {#if live}<span class="sub">{broadcastCount(live.broadcasts.length)}</span>{/if}
             <span class="spacer"></span>
           </div>
@@ -121,7 +122,7 @@
           {#if !live}
             <div class="connecting" role="status">
               <Spinner size={36} />
-              <p>서버에 연결하는 중…</p>
+              <p>{t("server.connecting")}</p>
             </div>
           {:else if live.broadcasts.length > 0}
             <ul class="grid">
@@ -144,12 +145,12 @@
           {:else}
             <EmptyState
               icon="broadcast"
-              title="지금 진행 중인 방송이 없습니다."
-              description="누군가 방송을 시작하면 여기에 바로 나타납니다."
+              title={t("server.emptyTitle")}
+              description={t("server.emptyDescription")}
             >
               {#snippet actions()}
                 {#if canPublish}
-                  <a class="btn primary" href={publishHref(id)}><span class="dot" aria-hidden="true"></span>이 서버에서 방송</a>
+                  <a class="btn primary" href={publishHref(id)}><span class="dot" aria-hidden="true"></span>{t("server.publishHere")}</a>
                 {/if}
               {/snippet}
             </EmptyState>
@@ -158,18 +159,18 @@
       {:else if screen === "connecting"}
         <div class="connecting" role="status">
           <Spinner size={36} />
-          <p>서버에 연결하는 중…</p>
+          <p>{t("server.connecting")}</p>
         </div>
       {:else if status.kind === "fingerprint"}
         <!-- 인증서 지문이 다르다(D-054): 숨기지 않고 저장·실제 지문을 보인다. 확인하기 전에는 자동으로 다시 시도하지 않는다. -->
         <div class="mismatch" role="alert">
           <div class="inner">
             <span class="mismatch-icon" aria-hidden="true"><Icon name="shield" size={22} /></span>
-            <p class="mismatch-title">인증서 지문이 다릅니다</p>
+            <p class="mismatch-title">{t("server.fpMismatchTitle")}</p>
             {#if status.compare}
-              <p class="desc">서버가 바뀌었거나 다른 서버일 수 있습니다. 확인하기 전에는 접속하지 않습니다.</p>
+              <p class="desc">{t("server.fpMismatchDescription")}</p>
               <p class="mono compare">
-                저장 <span title={status.compare.stored.full}>{fingerprintPrefix(status.compare.stored.short)}…</span> → 실제
+                {t("server.fpStored")} <span title={status.compare.stored.full}>{fingerprintPrefix(status.compare.stored.short)}…</span> → {t("server.fpActual")}
                 <span class="actual" title={status.compare.actual.full}>{fingerprintPrefix(status.compare.actual.short)}…</span>
               </p>
               {#if fingerprintHint}<p class="desc">{fingerprintHint}</p>{/if}
@@ -177,7 +178,7 @@
               <p class="desc">{status.message}</p>
             {/if}
             <div class="actions">
-              <button type="button" class="btn" onclick={reconnect}><Icon name="refresh" size={15} />다시 연결</button>
+              <button type="button" class="btn" onclick={reconnect}><Icon name="refresh" size={15} />{t("server.reconnect")}</button>
             </div>
           </div>
         </div>
@@ -195,7 +196,7 @@
                 aria-busy={busy}
                 onclick={reconnect}
               >
-                <Icon name="refresh" size={15} />다시 연결
+                <Icon name="refresh" size={15} />{t("server.reconnect")}
               </button>
               {#if status.kind !== "paused"}<ReportButton context={serverReport} ghost />{/if}
             {/snippet}

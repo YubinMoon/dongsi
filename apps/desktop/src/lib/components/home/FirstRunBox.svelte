@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import Icon from "../Icon.svelte";
   import { dismissFirstRun } from "$lib/stores/firstRun.svelte";
   import { openAddServer } from "$lib/stores/ui.svelte";
@@ -12,18 +13,18 @@
     <span class="live">LIVE</span>
   </span>
   <div class="text">
-    <h1 id="first-run-title">아직 추가한 서버가 없습니다</h1>
-    <p>서버 주소를 입력하거나, 친구에게 받은 초대 코드를 붙여 넣어 추가하세요.</p>
+    <h1 id="first-run-title">{t("home.firstRunTitle")}</h1>
+    <p>{t("home.firstRunBody")}</p>
     <div class="actions">
       <button type="button" class="btn primary" onclick={openAddServer}>
-        <Icon name="plus" size={15} />서버 추가
+        <Icon name="plus" size={15} />{t("home.firstRunAdd")}
       </button>
       <a class="btn" href="#/broadcast">
-        서버 없이 내 PC에서 방송하기<Icon name="chevron-right" size={15} />
+        {t("home.firstRunBroadcast")}<Icon name="chevron-right" size={15} />
       </a>
     </div>
   </div>
-  <button type="button" class="icon-btn sm close" aria-label="닫기" title="닫기" onclick={dismissFirstRun}>
+  <button type="button" class="icon-btn sm close" aria-label={t("common.close")} title={t("common.close")} onclick={dismissFirstRun}>
     <Icon name="x" />
   </button>
 </section>

@@ -4,6 +4,7 @@
   import Icon from "../Icon.svelte";
   import { api } from "$lib/api";
   import { liveTiles } from "$lib/home";
+  import { t } from "$lib/i18n/index.svelte";
   import { conn, connectSoon, isConnected } from "$lib/stores/connections.svelte";
   import { serverStore } from "$lib/stores/servers.svelte";
   import type { LocalServerView, ServerLive } from "$lib/types";
@@ -71,15 +72,15 @@
 
 <section class="on-air" aria-labelledby="on-air-title">
   <div class="section-head">
-    <h2 id="on-air-title">방송 중</h2>
-    {#if tiles.length > 0}<span class="sub">내 서버와 같은 네트워크(LAN·Tailscale)의 방송</span>{/if}
+    <h2 id="on-air-title">{t("home.onAirTitle")}</h2>
+    {#if tiles.length > 0}<span class="sub">{t("home.onAirSub")}</span>{/if}
     <span class="spacer"></span>
     {#if tiles.length > 0}
       <button type="button" class="btn sm" disabled={scanning} onclick={refresh}>
-        <Icon name="refresh" size={14} />새로 고침
+        <Icon name="refresh" size={14} />{t("home.refresh")}
       </button>
     {:else}
-      <span class="searching"><span class="dot" aria-hidden="true"></span>찾는 중…</span>
+      <span class="searching"><span class="dot" aria-hidden="true"></span>{t("home.searching")}</span>
     {/if}
   </div>
 
@@ -102,7 +103,7 @@
     </div>
   {:else}
     <div class="grid">
-      <span class="placeholder">내 서버나 같은 LAN·Tailscale에서 방송이 시작되면 여기에 바로 나타납니다.</span>
+      <span class="placeholder">{t("home.emptyPlaceholder")}</span>
       <span class="placeholder" aria-hidden="true"></span>
       <span class="placeholder" aria-hidden="true"></span>
     </div>

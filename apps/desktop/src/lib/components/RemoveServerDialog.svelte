@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api } from "$lib/api";
   import { errorMessage } from "$lib/errors";
+  import { t } from "$lib/i18n/index.svelte";
   import { disconnect } from "$lib/stores/connections.svelte";
   import { refreshServers } from "$lib/stores/servers.svelte";
   import { toast } from "$lib/toast.svelte";
@@ -38,7 +39,7 @@
       // 이쪽 연결 상태를 지우고 자동 연결도 멈춘다(연결은 remove_server가 이미 닫았다). 탭은 목록을 다시 읽으면 사라진다.
       await disconnect(id, { localOnly: true });
       await refreshServers();
-      toast(`'${name}' 서버를 삭제했습니다`, "success");
+      toast(t("removeServer.removed", { name }), "success");
       open = false;
       ondone?.();
     } catch (e) {
@@ -49,19 +50,19 @@
   }
 </script>
 
-<Dialog bind:open title="서버 삭제" width={420}>
+<Dialog bind:open title={t("removeServer.title")} width={420}>
   {#if server}
     <div class="text">
-      <p class="main">'{server.name}' 서버를 목록에서 삭제할까요?</p>
-      <p class="sub">이 서버에서 기억한 방송 비밀번호도 함께 지워집니다.</p>
+      <p class="main">{t("removeServer.confirm", { name: server.name })}</p>
+      <p class="sub">{t("removeServer.passwordsToo")}</p>
     </div>
   {/if}
   {#if error}<p class="err" role="alert">{error}</p>{/if}
 
   {#snippet actions()}
-    <button type="button" class="btn" onclick={() => (open = false)}>취소</button>
+    <button type="button" class="btn" onclick={() => (open = false)}>{t("common.cancel")}</button>
     <button type="button" class="btn danger" disabled={busy || !server} onclick={remove}>
-      <Icon name="trash" size={15} />삭제
+      <Icon name="trash" size={15} />{t("removeServer.remove")}
     </button>
   {/snippet}
 </Dialog>

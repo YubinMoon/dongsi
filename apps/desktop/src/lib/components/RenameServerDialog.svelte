@@ -2,6 +2,7 @@
   import { untrack } from "svelte";
   import { api } from "$lib/api";
   import { errorMessage } from "$lib/errors";
+  import { t } from "$lib/i18n/index.svelte";
   import { refreshServers } from "$lib/stores/servers.svelte";
   import type { ServerView } from "$lib/types";
   import Dialog from "./Dialog.svelte";
@@ -52,21 +53,21 @@
   }
 </script>
 
-<Dialog bind:open title="서버 이름 변경" width={420}>
+<Dialog bind:open title={t("renameServer.title")} width={420}>
   <form id={formId} class="form" onsubmit={save}>
-    <label class="label" for="{formId}-name">새 이름</label>
+    <label class="label" for="{formId}-name">{t("renameServer.newName")}</label>
     <input id="{formId}-name" class="lg" bind:value={name} maxlength="64" autocomplete="off" spellcheck="false" />
     {#if server}
       <span class="hint">
-        내 목록에서만 바뀝니다. 주소: <span class="mono">{server.addrs[0] ?? ""}</span>
+        {t("renameServer.hint")} <span class="mono">{server.addrs[0] ?? ""}</span>
       </span>
     {/if}
     {#if error}<p class="err" role="alert">{error}</p>{/if}
   </form>
 
   {#snippet actions()}
-    <button type="button" class="btn" onclick={() => (open = false)}>취소</button>
-    <button type="submit" form={formId} class="btn primary" disabled={!canSave}>저장</button>
+    <button type="button" class="btn" onclick={() => (open = false)}>{t("common.cancel")}</button>
+    <button type="submit" form={formId} class="btn primary" disabled={!canSave}>{t("common.save")}</button>
   {/snippet}
 </Dialog>
 
