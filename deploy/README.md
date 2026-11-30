@@ -14,11 +14,11 @@ dongsi 전용 서버(`dongsi-server`)를 Docker 이미지로 돌리는 방법이
 릴리스한 이미지를 GitHub Container Registry에서 받는다. 저장소를 받지 않아도 된다.
 
 ```sh
-docker pull ghcr.io/yubinmoon/dongsi-server:0.2.0      # 릴리스 버전
+docker pull ghcr.io/yubinmoon/dongsi-server:0.2.1      # 릴리스 버전
 docker pull ghcr.io/yubinmoon/dongsi-server:latest     # 가장 최근 릴리스
 ```
 
-- 태그는 릴리스 버전(`0.2.0`)과 `latest`다. `linux/amd64`만 있다.
+- 태그는 릴리스 버전(`0.2.1`)과 `latest`다. `linux/amd64`만 있다.
 - 이미지 안 `/usr/share/doc/dongsi-server/`에 `LICENSE`(MIT)와 `THIRD_PARTY_NOTICES.md`(제3자 고지)가 있다.
 - 아래 예는 이 이미지 이름을 쓴다. 직접 빌드했다면 빌드할 때 붙인 이름(예: `dongsi-server:latest`)으로 바꾼다.
 
