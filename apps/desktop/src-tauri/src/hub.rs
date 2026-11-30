@@ -704,7 +704,7 @@ fn handle_server_msg(host: &dyn HubHost, sc: &ServerConn, msg: ServerMsg, reason
                 viewers,
             });
         }
-        ServerMsg::Closing { reason: r } => *reason = r,
+        ServerMsg::Closing { reason: r, .. } => *reason = r,
         ServerMsg::Welcome { .. } | ServerMsg::Pong { .. } => {}
     }
 }
@@ -1250,16 +1250,16 @@ mod tests {
         }
         assert_eq!(
             closed,
-            vec![("local-abc".to_string(), "서버가 닫혔습니다".to_string())]
+            vec![("local-abc".to_string(), "Server closed".to_string())]
         );
         assert!(hub.connected_keys().is_empty());
         // 감시하는 쪽(방송 화면)이 같은 이유를 읽을 수 있다.
         assert!(conn.is_closed());
-        assert_eq!(conn.close_reason().as_deref(), Some("서버가 닫혔습니다"));
+        assert_eq!(conn.close_reason().as_deref(), Some("Server closed"));
         // 이미 닫힌 연결을 끊어도 이벤트가 더 나오지 않고 이유도 바뀌지 않는다.
         hub.disconnect("local-abc", REASON_USER);
         assert!(events.try_recv().is_err());
-        assert_eq!(conn.close_reason().as_deref(), Some("서버가 닫혔습니다"));
+        assert_eq!(conn.close_reason().as_deref(), Some("Server closed"));
     }
 
     #[tokio::test]

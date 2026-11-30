@@ -391,7 +391,7 @@ impl Metrics {
         o.head(
             "dongsi_info",
             "gauge",
-            "서버 정보. 값은 늘 1이고 버전·프로토콜 버전·서버 이름은 라벨에 있다",
+            "Server info. Always 1; the version, protocol version and server name are labels",
         );
         o.sample(
             "dongsi_info",
@@ -405,7 +405,7 @@ impl Metrics {
         o.single(
             "dongsi_start_time_seconds",
             "gauge",
-            "서버가 시작한 시각(유닉스 시간, 초)",
+            "Time the server started (Unix time, seconds)",
             self.started_at,
         );
 
@@ -413,25 +413,25 @@ impl Metrics {
         o.single(
             "dongsi_connections",
             "gauge",
-            "지금 접속한 클라이언트 수(시그널링 연결. 앱은 저장한 서버마다 하나씩 연결한다)",
+            "Connected clients (signaling connections; the app opens one per saved server)",
             stats.connections as u64,
         );
         o.single(
             "dongsi_broadcasts",
             "gauge",
-            "진행 중인 방송 수",
+            "Broadcasts in progress",
             stats.broadcasts as u64,
         );
         o.single(
             "dongsi_viewers",
             "gauge",
-            "시청 세션 수(모든 방송의 합)",
+            "Watch sessions (sum over all broadcasts)",
             stats.viewers as u64,
         );
         o.head(
             "dongsi_webrtc_sessions",
             "gauge",
-            "WebRTC(ICE·DTLS) 연결이 된 미디어 세션 수. 시청 세션 수보다 작으면 UDP가 막혔을 수 있다",
+            "Media sessions with WebRTC (ICE/DTLS) connected. Fewer than watch sessions may mean UDP is blocked",
         );
         o.sample(
             "dongsi_webrtc_sessions",
@@ -448,13 +448,13 @@ impl Metrics {
         o.single(
             "dongsi_connections_total",
             "counter",
-            "받은 접속 수(Welcome까지 간 것)",
+            "Accepted connections (reached Welcome)",
             load(&self.connections),
         );
         o.head(
             "dongsi_connections_failed_total",
             "counter",
-            "Welcome 전에 끝난 접속 수. tls에는 포트 검사·--healthcheck·지문이 달라 끊은 클라이언트도 든다",
+            "Connections that ended before Welcome. tls also counts port checks, --healthcheck and clients that hung up on a fingerprint mismatch",
         );
         for r in ConnFailure::ALL {
             o.sample(
@@ -466,19 +466,19 @@ impl Metrics {
         o.single(
             "dongsi_broadcasts_started_total",
             "counter",
-            "시작한 방송 수",
+            "Broadcasts started",
             load(&self.broadcasts),
         );
         o.single(
             "dongsi_watch_sessions_started_total",
             "counter",
-            "시작한 시청 세션 수",
+            "Watch sessions started",
             load(&self.watches),
         );
         o.head(
             "dongsi_request_errors_total",
             "counter",
-            "클라이언트에 보낸 오류 응답 수(오류 코드별)",
+            "Error replies sent to clients (by error code)",
         );
         for (i, code) in ERROR_CODES.iter().enumerate() {
             o.sample(
@@ -490,13 +490,13 @@ impl Metrics {
         o.single(
             "dongsi_signaling_received_bytes_total",
             "counter",
-            "시그널링(WebSocket)으로 받은 메시지 바이트(TLS·WebSocket 헤더 제외)",
+            "Message bytes received over signaling (WebSocket), excluding TLS and WebSocket headers",
             load(&self.signaling_rx),
         );
         o.single(
             "dongsi_signaling_sent_bytes_total",
             "counter",
-            "시그널링(WebSocket)으로 보낸 메시지 바이트(TLS·WebSocket 헤더 제외)",
+            "Message bytes sent over signaling (WebSocket), excluding TLS and WebSocket headers",
             load(&self.signaling_tx),
         );
 
@@ -505,28 +505,28 @@ impl Metrics {
         for (name, help, kinds, table, bytes) in [
             (
                 "dongsi_udp_received_bytes_total",
-                "UDP로 받은 바이트(페이로드, 상대별). publisher는 방송자가 올린 미디어다",
+                "UDP bytes received (payload, by peer). publisher is media uploaded by broadcasters",
                 &Peer::ALL[..],
                 &self.udp_rx,
                 true,
             ),
             (
                 "dongsi_udp_received_packets_total",
-                "UDP로 받은 패킷 수(상대별)",
+                "UDP packets received (by peer)",
                 &Peer::ALL[..],
                 &self.udp_rx,
                 false,
             ),
             (
                 "dongsi_udp_sent_bytes_total",
-                "UDP로 보낸 바이트(페이로드, 상대별). viewer는 시청자에게 전달한 미디어다",
+                "UDP bytes sent (payload, by peer). viewer is media forwarded to viewers",
                 &sent_kinds[..],
                 &self.udp_tx,
                 true,
             ),
             (
                 "dongsi_udp_sent_packets_total",
-                "UDP로 보낸 패킷 수(상대별)",
+                "UDP packets sent (by peer)",
                 &sent_kinds[..],
                 &self.udp_tx,
                 false,
@@ -542,13 +542,13 @@ impl Metrics {
         o.single(
             "dongsi_udp_dropped_packets_total",
             "counter",
-            "처리가 밀려 버린 받은 UDP 패킷 수(dongsi_udp_received_*에는 들지 않는다)",
+            "Received UDP packets dropped because processing fell behind (not counted in dongsi_udp_received_*)",
             load(&self.udp_dropped),
         );
         o.single(
             "dongsi_udp_send_errors_total",
             "counter",
-            "UDP 보내기 실패 수",
+            "UDP send failures",
             load(&self.udp_send_errors),
         );
 
@@ -557,55 +557,55 @@ impl Metrics {
         o.single(
             "dongsi_sfu_broken_video_frames_total",
             "counter",
-            "방송자에게서 contiguous=false로 도착한 비디오 프레임 수(앞 프레임을 잃은 끊김, 방송자→서버 구간 손실)",
+            "Video frames from broadcasters that arrived with contiguous=false (a previous frame was lost on the broadcaster-to-server leg)",
             load(&sfu.broken_frames),
         );
         o.single(
             "dongsi_sfu_dropped_video_frames_total",
             "counter",
-            "끊긴 뒤 키프레임이 올 때까지 시청자에게 보내지 않고 버린 비디오 프레임 수",
+            "Video frames dropped instead of sent to viewers after a break, until the next keyframe",
             load(&sfu.dropped_frames),
         );
         o.single(
             "dongsi_sfu_pli_sent_total",
             "counter",
-            "방송자에게 실제로 보낸 PLI(키프레임 요청) 수(재시도 포함)",
+            "PLIs (keyframe requests) actually sent to broadcasters, including retries",
             load(&sfu.pli_sent),
         );
         o.single(
             "dongsi_sfu_keyframes_received_total",
             "counter",
-            "방송자에게서 받은 비디오 키프레임 수",
+            "Video keyframes received from broadcasters",
             load(&sfu.keyframes_received),
         );
         o.single(
             "dongsi_sfu_publisher_nacks_sent_total",
             "counter",
-            "방송자에게 보낸 NACK(재전송 요청) 패킷 수(방송자→서버 손실을 되살리려는 요청)",
+            "NACK (retransmission request) packets sent to broadcasters (to recover broadcaster-to-server loss)",
             load(&sfu.publisher_nacks_sent),
         );
         o.single(
             "dongsi_sfu_viewer_nacks_received_total",
             "counter",
-            "시청자에게서 받은 NACK(재전송 요청) 수(서버→시청자 손실). 세션이 끝나도 합계는 줄지 않는다",
+            "NACKs (retransmission requests) received from viewers (server-to-viewer loss). The total does not drop when sessions end",
             load(&sfu.viewer_nacks_received),
         );
         o.single(
             "dongsi_sfu_viewer_pli_fir_received_total",
             "counter",
-            "시청자에게서 받은 PLI·FIR(키프레임 요청) 수(2초 제한 전의 RTCP 수신 수)",
+            "PLI/FIR (keyframe requests) received from viewers (RTCP received, before the 2s limit)",
             load(&sfu.viewer_pli_fir_received),
         );
         o.single(
             "dongsi_sfu_rtx_packets_sent_total",
             "counter",
-            "시청자 비디오의 RTX SSRC로 보낸 패킷 수(재전송)",
+            "Packets sent on viewer video RTX SSRCs (retransmissions)",
             load(&sfu.rtx_packets),
         );
         o.head(
             "dongsi_sfu_keyframe_requests_ignored_total",
             "counter",
-            "시청자 한 명당 2초 제한으로 방송자 요청에 잇지 않고 무시한 키프레임 요청 수(rtcp: PLI/FIR, signaling: 앱의 멈춤 감지)",
+            "Keyframe requests ignored by the per-viewer 2s limit instead of being passed to the broadcaster (rtcp: PLI/FIR, signaling: app stall detection)",
         );
         for source in KeyframeSource::ALL {
             o.sample(
@@ -616,12 +616,12 @@ impl Metrics {
         }
         o.histogram(
             "dongsi_sfu_frame_hold_seconds",
-            "방송자 비디오 프레임을 시청자 전달 쪽에서 꺼낼 때까지 붙잡은 시간(초). 프레임의 첫 패킷이 도착한 때부터 SFU가 프레임을 꺼낸 때까지라 프레임 조립·재전송 대기·SFU 스레드 지연을 포함한다",
+            "Time a broadcaster video frame was held until the viewer side took it (seconds). Measured from the arrival of the frame's first packet to when the SFU took the frame, so it includes frame assembly, retransmission waits and SFU thread delay",
             &sfu.frame_hold,
         );
         o.histogram(
             "dongsi_sfu_frames_per_drive",
-            "방송자 세션 한 번의 처리(poll_output을 Timeout까지 비움)에서 나온 비디오 프레임 수(1 이상인 경우만). 크면 SFU가 프레임을 몰아 보낸 것이다",
+            "Video frames produced by one publisher session drive (poll_output until Timeout), only when 1 or more. Large values mean the SFU sent frames in bursts",
             &sfu.frames_per_drive,
         );
         o.0

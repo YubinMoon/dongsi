@@ -80,14 +80,14 @@ docker logs dongsi-server 2>&1 | grep -o 'dongsi1:[A-Za-z0-9_-]*' | tail -1
 
 ## 설정
 
-우선순위는 **명령줄 > 환경 변수 > `dongsi-server.toml` > 기본값**이다. 설정 파일은 처음 실행할 때 데이터 폴더(`/data`)에 기본 내용으로 만들어지며, 환경 변수가 정한 값이 파일보다 우선한다. 값이 잘못되면 한국어 오류와 종료 코드 2로 끝난다. 비어 있는 환경 변수(`DONGSI_NAME=`)는 정하지 않은 것으로 본다.
+우선순위는 **명령줄 > 환경 변수 > `dongsi-server.toml` > 기본값**이다. 설정 파일은 처음 실행할 때 데이터 폴더(`/data`)에 기본 내용으로 만들어지며, 환경 변수가 정한 값이 파일보다 우선한다. 값이 잘못되면 영어 오류와 종료 코드 2로 끝난다. 비어 있는 환경 변수(`DONGSI_NAME=`)는 정하지 않은 것으로 본다.
 
 | 환경 변수 | 명령줄 | toml 키 | 기본값 | 설명 |
 |---|---|---|---|---|
 | `DONGSI_DATA` | `--data` | (없음) | 이미지: `/data`, 직접 실행: `./dongsi-data` | 인증서와 설정을 둘 폴더 |
 | `DONGSI_PORT` | `--port` | `port` | `7884` | 서버가 **컨테이너 안에서** 듣는 TCP·UDP 포트 |
 | `DONGSI_PUBLIC_PORT` | `--public-port` | `public_port` | `port`와 같음 | 밖에서 보이는 포트. 호스트 포트를 **다른 번호**로 매핑할 때만 |
-| `DONGSI_NAME` | `--name` | `name` | `dongsi 서버` | 목록·로컬 감지에 보이는 이름 |
+| `DONGSI_NAME` | `--name` | `name` | `dongsi server` | 목록·로컬 감지에 보이는 이름 |
 | `DONGSI_ADDRESSES` | `--address`(여러 번) | `addresses` | 없음 | 초대 코드에 넣을 주소. 쉼표·공백으로 구분. 세 곳의 주소를 **합친다**(순서: 명령줄, 환경 변수, 파일). 포트를 안 붙이면 공개 포트를 쓴다 |
 | `DONGSI_AUTO_ADDRESSES` | `--no-auto-addresses`(끔) | `auto_addresses` | `true` | 이 기계의 LAN·Tailscale 인터페이스 주소를 초대 코드에 더 넣을지(`true`/`false`/`1`/`0`) |
 | `DONGSI_MAX_BROADCASTS` | (없음) | `max_broadcasts` | `16` | 동시 방송 수 |

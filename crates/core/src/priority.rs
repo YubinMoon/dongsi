@@ -201,14 +201,14 @@ mod imp {
             Ok(h) if !h.is_invalid() => {
                 tracing::debug!(
                     task = role.mmcss_task(),
-                    "스레드를 MMCSS 작업에 등록했습니다"
+                    "registered thread with MMCSS task"
                 );
                 return (BoostKind::Mmcss, ThreadInner::Mmcss(h));
             }
             Ok(_) => {}
             Err(e) => tracing::debug!(
                 task = role.mmcss_task(),
-                "MMCSS 등록 실패, 스레드 우선순위로 대신합니다: {e}"
+                "MMCSS registration failed, using thread priority instead: {e}"
             ),
         }
         // SAFETY: GetCurrentThread는 지금 스레드를 가리키는 의사 핸들을 돌려준다(닫지 않는다).
@@ -218,7 +218,7 @@ mod imp {
             match SetThreadPriority(me, THREAD_PRIORITY_HIGHEST) {
                 Ok(()) => (BoostKind::ThreadPriority, ThreadInner::Priority(prev)),
                 Err(e) => {
-                    tracing::debug!("스레드 우선순위를 올리지 못했습니다: {e}");
+                    tracing::debug!("could not raise thread priority: {e}");
                     (BoostKind::None, ThreadInner::None)
                 }
             }
@@ -249,7 +249,7 @@ mod imp {
             match SetPriorityClass(me, ABOVE_NORMAL_PRIORITY_CLASS) {
                 Ok(()) => true,
                 Err(e) => {
-                    tracing::debug!("프로세스 우선순위를 올리지 못했습니다: {e}");
+                    tracing::debug!("could not raise process priority: {e}");
                     false
                 }
             }
@@ -274,7 +274,7 @@ mod imp {
         // SAFETY: 인자 없는 Win32 호출. 같은 값으로 timeEndPeriod를 한 번 부른다(timer_release).
         let r = unsafe { timeBeginPeriod(1) };
         if r != 0 {
-            tracing::debug!(code = r, "타이머 해상도 1ms를 요청하지 못했습니다");
+            tracing::debug!(code = r, "could not request 1ms timer resolution");
         }
         if *n == 0 {
             // EcoQoS를 끄고, 창이 가려져도 타이머 해상도 요청을 지키게 한다(ControlMask에 넣고 StateMask는 0).
@@ -313,7 +313,7 @@ mod imp {
             )
         };
         if let Err(e) = r {
-            tracing::debug!("전원 조절 설정을 바꾸지 못했습니다: {e}");
+            tracing::debug!("could not change power throttling: {e}");
         }
     }
 

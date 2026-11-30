@@ -12,39 +12,39 @@ use serde::Deserialize;
 
 pub const CONFIG_FILE: &str = "dongsi-server.toml";
 
-pub const DEFAULT_CONFIG: &str = r#"# dongsi 전용 서버 설정
+pub const DEFAULT_CONFIG: &str = r#"# dongsi dedicated server config
 #
-# 우선순위: 명령줄 > 환경 변수(DONGSI_*) > 이 파일 > 기본값.
-# 환경 변수와 명령줄 인자 목록은 dongsi-server --help 로 본다.
+# Priority: command line > environment variables (DONGSI_*) > this file > defaults.
+# Run dongsi-server --help for the list of environment variables and command-line flags.
 
-# 목록과 로컬 감지에 보이는 서버 이름
-name = "dongsi 서버"
+# Server name shown in lists and local discovery
+name = "dongsi server"
 
-# 서버가 실제로 듣는 TCP(시그널링)·UDP(미디어, 로컬 감지) 포트. 둘 다 열어야 한다.
+# TCP (signaling) and UDP (media, local discovery) port the server listens on. Open both.
 port = 7884
 
-# 밖에서 보이는 포트. 컨테이너나 공유기에서 다른 번호로 매핑할 때만 쓴다
-# (예: 호스트 9000 -> 컨테이너 7884이면 public_port = 9000).
-# 정하지 않으면 port와 같다. 포트를 붙이지 않은 addresses에도 이 값을 쓴다.
+# Port seen from outside. Set it only when a container or router maps a different number
+# (e.g. host 9000 -> container 7884 means public_port = 9000).
+# Defaults to port. Also used for addresses without a port.
 # public_port = 7884
 
-# 초대 코드에 넣을 주소(도메인이나 공인 IP). 포트를 붙이지 않으면 공개 포트(public_port, 없으면 port)를 쓴다.
+# Addresses to put in the invite code (domain or public IP). Without a port, the public port (public_port, or port) is used.
 addresses = []
 
-# true이면 이 기계의 LAN·Tailscale 인터페이스 주소를 초대 코드에 더 넣는다.
-# 브리지 네트워크의 컨테이너처럼 인터페이스 주소가 밖에서 닿지 않으면 false로 하고 addresses만 쓴다.
-# 둘 다 비면 127.0.0.1을 넣는다(같은 PC에서만 닿는다).
+# When true, also put this machine's LAN and Tailscale interface addresses in the invite code.
+# Set it to false and use only addresses when interface addresses are not reachable from outside,
+# as in a container on a bridge network. If both are empty, 127.0.0.1 is used (reachable only from this PC).
 auto_addresses = true
 
-# 동시에 할 수 있는 방송 수, 방송 하나당 시청자 수
+# Number of broadcasts at once, and viewers per broadcast
 max_broadcasts = 16
 max_viewers_per_broadcast = 16
 
-# 같은 LAN·tailnet의 감지 질의에 응답할지
+# Whether to answer discovery queries from the same LAN or tailnet
 discovery = true
 
-# Prometheus 지표를 내줄 HTTP 주소(IP:포트). 정하면 http://<주소>/metrics 가 열린다. 정하지 않으면 열지 않는다.
-# 인증이 없으므로 이 기계에서만 읽을 때는 127.0.0.1, 컨테이너 안이면 0.0.0.0을 쓴다.
+# HTTP address (IP:port) for Prometheus metrics. When set, http://<address>/metrics is served. Not served when unset.
+# There is no authentication: use 127.0.0.1 to read them only on this machine, or 0.0.0.0 inside a container.
 # metrics_addr = "127.0.0.1:9884"
 "#;
 
@@ -87,12 +87,12 @@ pub fn load_file(dir: &Path, create: bool) -> Result<FileConfig, String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             if create {
                 std::fs::write(&path, DEFAULT_CONFIG)
-                    .map_err(|e| format!("{}을 만들지 못했습니다: {e}", path.display()))?;
-                tracing::info!(path = %path.display(), "기본 설정 파일을 만들었습니다");
+                    .map_err(|e| format!("could not create {}: {e}", path.display()))?;
+                tracing::info!(path = %path.display(), "created the default config file");
             }
             Ok(FileConfig::default())
         }
-        Err(e) => Err(format!("{}을 읽지 못했습니다: {e}", path.display())),
+        Err(e) => Err(format!("could not read {}: {e}", path.display())),
     }
 }
 
@@ -112,23 +112,24 @@ pub struct Cli {
 }
 
 pub fn usage() -> &'static str {
-    "사용법: dongsi-server [옵션]\n\
+    "Usage: dongsi-server [options]\n\
      \n\
-     옵션(명령줄이 환경 변수와 설정 파일보다 우선):\n\
-     \x20 --data <폴더>         인증서와 설정을 둘 폴더 [DONGSI_DATA, 기본 ./dongsi-data]\n\
-     \x20 --port <번호>         서버가 듣는 TCP·UDP 포트 [DONGSI_PORT, 기본 7884]\n\
-     \x20 --public-port <번호>  밖에서 보이는 포트. 다른 번호로 매핑할 때만 [DONGSI_PUBLIC_PORT, 기본 --port와 같음]\n\
-     \x20 --name <이름>         서버 이름 [DONGSI_NAME]\n\
-     \x20 --address <주소>      초대 코드에 넣을 주소(도메인이나 공인 IP). 여러 번 쓸 수 있고, 포트를\n\
-     \x20                       붙이지 않으면 공개 포트를 쓴다 [DONGSI_ADDRESSES: 쉼표·공백으로 구분]\n\
-     \x20 --no-auto-addresses   이 기계의 인터페이스 주소를 초대 코드에 넣지 않는다 [DONGSI_AUTO_ADDRESSES=false]\n\
-     \x20 --metrics-addr <IP:포트>  Prometheus 지표(GET /metrics)를 내줄 HTTP 주소. 인증이 없으니 믿는 망에만\n\
-     \x20                       연다(예: 127.0.0.1:9884). 없으면 열지 않는다 [DONGSI_METRICS_ADDR]\n\
-     \x20 --healthcheck         서버가 TCP 접속을 받는지만 확인하고 끝난다(0: 정상, 1: 응답 없음)\n\
-     \x20 -h, --help            이 도움말\n\
+     Options (the command line overrides environment variables and the config file):\n\
+     \x20 --data <dir>          Folder for the certificate and config [DONGSI_DATA, default ./dongsi-data]\n\
+     \x20 --port <number>       TCP and UDP port the server listens on [DONGSI_PORT, default 7884]\n\
+     \x20 --public-port <number>  Port seen from outside. Only when mapped to a different number\n\
+     \x20                       [DONGSI_PUBLIC_PORT, default same as --port]\n\
+     \x20 --name <name>         Server name [DONGSI_NAME]\n\
+     \x20 --address <address>   Address to put in the invite code (domain or public IP). Can be given more than\n\
+     \x20                       once; without a port the public port is used [DONGSI_ADDRESSES: comma or space separated]\n\
+     \x20 --no-auto-addresses   Do not put this machine's interface addresses in the invite code [DONGSI_AUTO_ADDRESSES=false]\n\
+     \x20 --metrics-addr <IP:port>  HTTP address for Prometheus metrics (GET /metrics). There is no authentication,\n\
+     \x20                       so open it only to trusted networks (e.g. 127.0.0.1:9884). Off when unset [DONGSI_METRICS_ADDR]\n\
+     \x20 --healthcheck         Only check that the server accepts TCP connections, then exit (0: ok, 1: no answer)\n\
+     \x20 -h, --help            Show this help\n\
      \n\
-     환경 변수만 있는 설정: DONGSI_MAX_BROADCASTS, DONGSI_MAX_VIEWERS, DONGSI_DISCOVERY(true/false).\n\
-     설정 파일(<데이터 폴더>/dongsi-server.toml)은 처음 실행할 때 만들어진다. 로그 수준은 RUST_LOG(기본 info)."
+     Environment-only settings: DONGSI_MAX_BROADCASTS, DONGSI_MAX_VIEWERS, DONGSI_DISCOVERY (true/false).\n\
+     The config file (<data folder>/dongsi-server.toml) is created on first run. Log level is RUST_LOG (default info)."
 }
 
 /// 명령줄 인자(프로그램 이름 제외)를 읽는다. `--flag=값`도 받는다.
@@ -143,9 +144,7 @@ pub fn parse_cli<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String>
         let mut inline = inline;
         let mut value = |flag: &str| match inline.take() {
             Some(v) => Ok(v),
-            None => it
-                .next()
-                .ok_or_else(|| format!("{flag} 다음에 값이 필요합니다")),
+            None => it.next().ok_or_else(|| format!("{flag} needs a value")),
         };
         match flag.as_str() {
             "-h" | "--help" => cli.help = true,
@@ -168,10 +167,10 @@ pub fn parse_cli<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String>
                     &value("--metrics-addr")?,
                 )?);
             }
-            other => return Err(format!("알 수 없는 인자: {other}")),
+            other => return Err(format!("unknown argument: {other}")),
         }
         if inline.is_some() {
-            return Err(format!("{flag}에는 값을 줄 수 없습니다"));
+            return Err(format!("{flag} does not take a value"));
         }
     }
     Ok(cli)
@@ -179,10 +178,10 @@ pub fn parse_cli<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String>
 
 fn parse_port(what: &str, v: &str, allow_zero: bool) -> Result<u16, String> {
     match v.trim().parse::<u16>() {
-        Ok(0) if !allow_zero => Err(format!("{what} 값이 올바르지 않습니다: {v} (1~65535)")),
+        Ok(0) if !allow_zero => Err(format!("invalid {what}: {v} (1-65535)")),
         Ok(p) => Ok(p),
         Err(_) => Err(format!(
-            "{what} 값이 올바르지 않습니다: {v} ({}~65535의 숫자)",
+            "invalid {what}: {v} (a number from {} to 65535)",
             u8::from(!allow_zero)
         )),
     }
@@ -190,11 +189,9 @@ fn parse_port(what: &str, v: &str, allow_zero: bool) -> Result<u16, String> {
 
 /// `IP:포트`(IPv6는 `[::1]:9884`). 지표 주소에 쓴다.
 fn parse_socket_addr(what: &str, v: &str) -> Result<SocketAddr, String> {
-    v.trim().parse().map_err(|_| {
-        format!(
-            "{what} 값이 올바르지 않습니다: {v} (IP:포트 형식, 예: 127.0.0.1:9884, 0.0.0.0:9884)"
-        )
-    })
+    v.trim()
+        .parse()
+        .map_err(|_| format!("invalid {what}: {v} (IP:port, e.g. 127.0.0.1:9884, 0.0.0.0:9884)"))
 }
 
 /// 환경 변수(`DONGSI_*`)로 준 설정. 비어 있는 값은 정하지 않은 것으로 본다.
@@ -220,10 +217,14 @@ pub fn parse_env(get: impl Fn(&str) -> Option<String>) -> Result<EnvConfig, Stri
         env.data = Some(PathBuf::from(v));
     }
     if let Some(v) = get("DONGSI_PORT") {
-        env.port = Some(parse_port("환경 변수 DONGSI_PORT", &v, true)?);
+        env.port = Some(parse_port("environment variable DONGSI_PORT", &v, true)?);
     }
     if let Some(v) = get("DONGSI_PUBLIC_PORT") {
-        env.public_port = Some(parse_port("환경 변수 DONGSI_PUBLIC_PORT", &v, false)?);
+        env.public_port = Some(parse_port(
+            "environment variable DONGSI_PUBLIC_PORT",
+            &v,
+            false,
+        )?);
     }
     if let Some(v) = get("DONGSI_NAME") {
         env.name = Some(v);
@@ -248,7 +249,10 @@ pub fn parse_env(get: impl Fn(&str) -> Option<String>) -> Result<EnvConfig, Stri
         env.discovery = Some(parse_bool("DONGSI_DISCOVERY", &v)?);
     }
     if let Some(v) = get("DONGSI_METRICS_ADDR") {
-        env.metrics_addr = Some(parse_socket_addr("환경 변수 DONGSI_METRICS_ADDR", &v)?);
+        env.metrics_addr = Some(parse_socket_addr(
+            "environment variable DONGSI_METRICS_ADDR",
+            &v,
+        )?);
     }
     Ok(env)
 }
@@ -258,7 +262,7 @@ fn parse_bool(key: &str, v: &str) -> Result<bool, String> {
         "true" | "1" => Ok(true),
         "false" | "0" => Ok(false),
         _ => Err(format!(
-            "환경 변수 {key} 값이 올바르지 않습니다: {v} (true, false, 1, 0 중 하나)"
+            "invalid environment variable {key}: {v} (one of true, false, 1, 0)"
         )),
     }
 }
@@ -267,7 +271,7 @@ fn parse_count(key: &str, v: &str) -> Result<usize, String> {
     match v.trim().parse::<usize>() {
         Ok(n) if n >= 1 => Ok(n),
         _ => Err(format!(
-            "환경 변수 {key} 값이 올바르지 않습니다: {v} (1 이상의 숫자)"
+            "invalid environment variable {key}: {v} (a number of 1 or more)"
         )),
     }
 }
@@ -312,13 +316,13 @@ impl Settings {
             .or_else(|| env.name.clone())
             .unwrap_or(file.name);
         let name = dongsi_core::proto::sanitize_display_name(&name)
-            .ok_or_else(|| "서버 이름이 비어 있습니다".to_string())?;
+            .ok_or_else(|| "server name is empty".to_string())?;
         let mut addresses = cli.addresses.clone();
         addresses.extend(env.addresses.iter().cloned());
         addresses.extend(file.addresses);
         let public_port = cli.public_port.or(env.public_port).or(file.public_port);
         if file.public_port == Some(0) {
-            return Err("public_port 값이 올바르지 않습니다: 0 (1~65535)".into());
+            return Err("invalid public_port: 0 (1-65535)".into());
         }
         let file_metrics_addr = file
             .metrics_addr
@@ -379,6 +383,7 @@ mod tests {
         assert!(c.auto_addresses);
         assert!(c.discovery);
         assert_eq!(c.metrics_addr, None);
+        assert_eq!(c.name, ServerConfig::default().name);
     }
 
     #[test]
@@ -428,7 +433,7 @@ mod tests {
         assert!(
             parse_cli(args(&["--port"]))
                 .unwrap_err()
-                .contains("값이 필요")
+                .contains("needs a value")
         );
         assert!(parse_cli(args(&["--port", "abc"])).is_err());
         assert!(parse_cli(args(&["--port", "70000"])).is_err());
@@ -627,7 +632,7 @@ mod tests {
     fn empty_name_is_error() {
         let env = env_of(&[("DONGSI_NAME", "\u{7}\u{7}")]).unwrap();
         let err = Settings::resolve(&Cli::default(), &env, FileConfig::default()).unwrap_err();
-        assert!(err.contains("이름"));
+        assert!(err.contains("name"));
     }
 
     #[test]

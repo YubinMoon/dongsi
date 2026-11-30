@@ -84,7 +84,8 @@ use std::time::{Duration, Instant};
 use client::{Client, Next, find};
 use dongsi_core::discovery::{DiscoveryResponse, PartAssembler, decode_part, encode_query};
 use dongsi_core::proto::{
-    ClientMsg, ErrorCode, MAX_SDP_BYTES, PROTOCOL_VERSION, PublishInfo, ServerMsg, ViewerInfo,
+    ClientMsg, ClosingCode, ErrorCode, MAX_SDP_BYTES, PROTOCOL_VERSION, PublishInfo, ServerMsg,
+    ViewerInfo,
 };
 use dongsi_core::{Fingerprint, InstallId};
 use dongsi_net::signal;
@@ -1116,17 +1117,18 @@ async fn server_restart() {
     // 두 연결 모두 Closing을 받고 닫힌다.
     for c in [&mut b, &mut v] {
         let seen = c.expect_closed(Duration::from_secs(20)).await;
-        let reason = seen
+        let (reason, code) = seen
             .iter()
             .find_map(|m| match m {
-                ServerMsg::Closing { reason } => Some(reason.clone()),
+                ServerMsg::Closing { reason, code } => Some((reason.clone(), *code)),
                 _ => None,
             })
             .unwrap_or_else(|| panic!("{}: Closing을 받지 못했습니다: {seen:?}", c.name));
         if t.is_external() {
             assert!(!reason.is_empty(), "Closing 이유가 비어 있습니다");
         } else {
-            assert_eq!(reason, "서버가 닫혔습니다");
+            assert_eq!(reason, "Server closed");
+            assert_eq!(code, Some(ClosingCode::Shutdown));
         }
         eprintln!("[e2e] {}: Closing \"{reason}\" 뒤 연결 닫힘", c.name);
     }

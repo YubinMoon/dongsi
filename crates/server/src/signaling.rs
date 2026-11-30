@@ -9,8 +9,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use dongsi_core::InstallId;
 use dongsi_core::discovery::DiscoveredBroadcast;
 use dongsi_core::proto::{
-    BroadcastInfo, ClientMsg, ErrorCode, MAX_PASSWORD_CHARS, MAX_SDP_BYTES, PROTOCOL_VERSION,
-    PublishInfo, ServerMsg, ViewerInfo, decode_thumbnail, sanitize_display_name,
+    BroadcastInfo, ClientMsg, ClosingCode, ErrorCode, MAX_PASSWORD_CHARS, MAX_SDP_BYTES,
+    PROTOCOL_VERSION, PublishInfo, ServerMsg, ViewerInfo, decode_thumbnail, sanitize_display_name,
 };
 use futures_util::{SinkExt, StreamExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -35,6 +35,9 @@ const MIN_THUMBNAIL_INTERVAL: Duration = Duration::from_secs(10);
 /// 접속 하나가 [`THUMBNAIL_GET_WINDOW`] 동안 받아 갈 수 있는 썸네일 수(방송이 많은 서버에 처음 접속해도 넉넉하다).
 const THUMBNAIL_GETS_PER_WINDOW: usize = 32;
 const THUMBNAIL_GET_WINDOW: Duration = Duration::from_secs(10);
+/// Hello의 표시 이름이 정리하고 나서 비면 대신 쓰는 이름(목록·시청자 목록·감지 응답에 그대로 간다).
+/// 앱은 이름을 검증해 보내므로 정상 앱에서는 쓰이지 않는다.
+const UNNAMED: &str = "Unnamed";
 
 /// 서버 상태 요약.
 #[derive(Debug, Clone, Default, serde::Serialize)]
@@ -192,7 +195,7 @@ impl Shared {
         let Some(b) = state.broadcasts.remove(&broadcaster) else {
             return;
         };
-        info!(%broadcaster, name = %b.name, "방송 종료");
+        info!(%broadcaster, name = %b.name, "broadcast ended");
         let _ = self.sfu.send(SfuCmd::Remove {
             session: b.publisher_session,
         });
@@ -280,7 +283,7 @@ pub(crate) async fn run(
                 let (stream, peer) = match accepted {
                     Ok(x) => x,
                     Err(e) => {
-                        debug!("accept 실패: {e}");
+                        debug!("accept failed: {e}");
                         continue;
                     }
                 };
@@ -293,7 +296,7 @@ pub(crate) async fn run(
                 let shutdown = shutdown.clone();
                 conn_tasks.spawn(async move {
                     if let Err(e) = handle_conn(shared, acceptor, stream, peer, shutdown).await {
-                        debug!(%peer, "접속 종료: {e}");
+                        debug!(%peer, "connection ended: {e}");
                     }
                 });
             }
@@ -306,7 +309,8 @@ pub(crate) async fn run(
         let state = shared.lock();
         for conn in state.conns.values() {
             let _ = conn.tx.send(ServerMsg::Closing {
-                reason: "서버가 닫혔습니다".into(),
+                reason: ClosingCode::Shutdown.default_reason().into(),
+                code: Some(ClosingCode::Shutdown),
             });
         }
     }
@@ -318,7 +322,7 @@ pub(crate) async fn run(
     tokio::task::spawn_blocking(move || sfu.shutdown())
         .await
         .ok();
-    info!("서버 종료");
+    info!("server stopped");
 }
 
 async fn handle_conn(
@@ -340,8 +344,8 @@ async fn handle_conn(
         .map_err(|e| fail(ConnFailure::Tls, e.to_string()))?;
     let tls = tokio::time::timeout(HANDSHAKE_TIMEOUT, acceptor.accept(stream))
         .await
-        .map_err(|_| fail(ConnFailure::Tls, "TLS 시간 초과".into()))?
-        .map_err(|e| fail(ConnFailure::Tls, format!("TLS 실패: {e}")))?;
+        .map_err(|_| fail(ConnFailure::Tls, "TLS timed out".into()))?
+        .map_err(|e| fail(ConnFailure::Tls, format!("TLS failed: {e}")))?;
     let mut ws_config = WebSocketConfig::default();
     ws_config.max_message_size = Some(256 * 1024);
     ws_config.max_frame_size = Some(256 * 1024);
@@ -350,14 +354,14 @@ async fn handle_conn(
         tokio_tungstenite::accept_async_with_config(tls, Some(ws_config)),
     )
     .await
-    .map_err(|_| fail(ConnFailure::Handshake, "WebSocket 시간 초과".into()))?
-    .map_err(|e| fail(ConnFailure::Handshake, format!("WebSocket 실패: {e}")))?;
+    .map_err(|_| fail(ConnFailure::Handshake, "WebSocket timed out".into()))?
+    .map_err(|e| fail(ConnFailure::Handshake, format!("WebSocket failed: {e}")))?;
     let (mut sink, mut stream) = ws.split();
 
     // Hello
     let hello = tokio::time::timeout(HANDSHAKE_TIMEOUT, next_msg(&mut stream, metrics))
         .await
-        .map_err(|_| fail(ConnFailure::Handshake, "Hello 시간 초과".into()))?
+        .map_err(|_| fail(ConnFailure::Handshake, "Hello timed out".into()))?
         .map_err(|e| fail(ConnFailure::Handshake, e))?;
     let ClientMsg::Hello {
         protocol,
@@ -370,7 +374,7 @@ async fn handle_conn(
     else {
         return Err(fail(
             ConnFailure::Handshake,
-            "첫 메시지가 Hello가 아닙니다".into(),
+            "first message is not Hello".into(),
         ));
     };
     if protocol != PROTOCOL_VERSION {
@@ -387,9 +391,9 @@ async fn handle_conn(
                 serde_json::to_string(&msg).unwrap_or_default(),
             ))
             .await;
-        return Err(format!("프로토콜 버전이 다릅니다: {protocol}"));
+        return Err(format!("protocol version mismatch: {protocol}"));
     }
-    let name = sanitize_display_name(&display_name).unwrap_or_else(|| "이름 없음".into());
+    let name = sanitize_display_name(&display_name).unwrap_or_else(|| UNNAMED.into());
     let can_publish = match &shared.config.host_token {
         None => true,
         Some(token) => host_token
@@ -416,7 +420,7 @@ async fn handle_conn(
         id
     };
     metrics.connection_accepted();
-    info!(%peer, conn = conn_id, %name, can_publish, %candidate, "접속");
+    info!(%peer, conn = conn_id, %name, can_publish, %candidate, "connected");
 
     let ctx = ConnCtx {
         shared: shared.clone(),
@@ -446,7 +450,7 @@ async fn handle_conn(
                     }
                 }
                 incoming = tokio::time::timeout(IDLE_TIMEOUT, next_msg(&mut stream, metrics)) => {
-                    let msg = incoming.map_err(|_| "응답 없음".to_string())??;
+                    let msg = incoming.map_err(|_| "idle timeout".to_string())??;
                     ctx.handle(msg).await;
                 }
                 changed = shutdown.changed(), if !shutting_down => {
@@ -482,7 +486,7 @@ async fn handle_conn(
         shared.remove_session(&mut state, s);
     }
     shared.update_stats(&state);
-    info!(conn = conn_id, "접속 끊김");
+    info!(conn = conn_id, "disconnected");
     result
 }
 
@@ -497,12 +501,12 @@ where
             metrics.signaling_received(msg.len());
         }
         match next {
-            None => return Err("연결 닫힘".into()),
+            None => return Err("connection closed".into()),
             Some(Err(e)) => return Err(e.to_string()),
             Some(Ok(Message::Text(text))) => {
-                return serde_json::from_str(&text).map_err(|e| format!("메시지 형식 오류: {e}"));
+                return serde_json::from_str(&text).map_err(|e| format!("malformed message: {e}"));
             }
-            Some(Ok(Message::Close(_))) => return Err("연결 닫힘".into()),
+            Some(Ok(Message::Close(_))) => return Err("connection closed".into()),
             Some(Ok(_)) => {}
         }
     }
@@ -720,7 +724,7 @@ impl ConnCtx {
                 at: Instant::now(),
             });
         }
-        debug!(broadcaster = %self.install_id, id, bytes = bytes.len(), "썸네일");
+        debug!(broadcaster = %self.install_id, id, bytes = bytes.len(), "thumbnail");
         self.shared.publish_list(&state);
     }
 
@@ -783,7 +787,7 @@ impl ConnCtx {
         let answer = match self.sfu_session(session, key, Role::Publisher, offer).await {
             Ok(a) => a,
             Err(e) => {
-                warn!("송출 세션 실패: {e}");
+                warn!("publish session failed: {e}");
                 return self.error(Some(req), ErrorCode::BadRequest);
             }
         };
@@ -817,7 +821,7 @@ impl ConnCtx {
             },
         );
         self.shared.metrics.broadcast_started();
-        info!(broadcaster = %self.install_id, name = %self.name, "방송 시작");
+        info!(broadcaster = %self.install_id, name = %self.name, "broadcast started");
         let _ = self.tx.send(ServerMsg::Published { req, answer });
         self.shared.publish_list(&state);
     }
@@ -866,7 +870,7 @@ impl ConnCtx {
         let answer = match self.sfu_session(session, key, Role::Viewer, offer).await {
             Ok(a) => a,
             Err(e) => {
-                warn!("시청 세션 실패: {e}");
+                warn!("watch session failed: {e}");
                 return self.error(Some(req), ErrorCode::BadRequest);
             }
         };
@@ -889,7 +893,7 @@ impl ConnCtx {
             },
         );
         self.shared.metrics.watch_started();
-        debug!(%broadcaster, session, viewer = %self.name, "시청 시작");
+        debug!(%broadcaster, session, viewer = %self.name, "watch started");
         let _ = self.tx.send(ServerMsg::Watching {
             req,
             session,
@@ -916,11 +920,11 @@ impl ConnCtx {
                 candidate: self.candidate,
                 reply,
             })
-            .map_err(|_| "SFU가 멈췄습니다".to_string())?;
+            .map_err(|_| "SFU stopped".to_string())?;
         tokio::time::timeout(Duration::from_secs(5), rx)
             .await
-            .map_err(|_| "SFU 응답 시간 초과".to_string())?
-            .map_err(|_| "SFU 응답 없음".to_string())?
+            .map_err(|_| "SFU reply timed out".to_string())?
+            .map_err(|_| "SFU did not reply".to_string())?
     }
 }
 

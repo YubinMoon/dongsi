@@ -163,7 +163,7 @@ impl Invite {
             n: self.name.as_deref(),
         };
         let json =
-            serde_json::to_vec(&wire).expect("문자열과 배열만 있어 직렬화는 실패하지 않는다");
+            serde_json::to_vec(&wire).expect("only strings and arrays, serialization cannot fail");
         format!("{PREFIX}{}", b64::encode(json))
     }
 

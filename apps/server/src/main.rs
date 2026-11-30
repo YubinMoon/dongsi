@@ -73,7 +73,7 @@ async fn main() -> ExitCode {
 
 /// 설정 오류: 메시지와 사용법을 보이고 종료 코드 2.
 fn usage_error(msg: &str) -> ExitCode {
-    eprintln!("설정 오류: {msg}\n");
+    eprintln!("Config error: {msg}\n");
     eprintln!("{}", config::usage());
     ExitCode::from(2)
 }
@@ -97,7 +97,7 @@ fn healthcheck(cli: &Cli, env: &EnvConfig) -> ExitCode {
     match TcpStream::connect_timeout(&addr, Duration::from_secs(2)) {
         Ok(_) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("{addr}에 접속하지 못했습니다: {e}");
+            eprintln!("Could not connect to {addr}: {e}");
             ExitCode::FAILURE
         }
     }
@@ -106,7 +106,7 @@ fn healthcheck(cli: &Cli, env: &EnvConfig) -> ExitCode {
 async fn run(cli: Cli, env: EnvConfig) -> Result<(), RunError> {
     let dir = config::data_dir(&cli, &env);
     std::fs::create_dir_all(&dir)
-        .map_err(|e| RunError::Failed(format!("{}을 만들지 못했습니다: {e}", dir.display())))?;
+        .map_err(|e| RunError::Failed(format!("could not create {}: {e}", dir.display())))?;
     let file = config::load_file(&dir, true).map_err(RunError::Config)?;
     let settings = Settings::resolve(&cli, &env, file).map_err(RunError::Config)?;
 
@@ -116,13 +116,12 @@ async fn run(cli: Cli, env: EnvConfig) -> Result<(), RunError> {
     // 리눅스(Docker)에서는 아무것도 하지 않는다.
     let _timer = dongsi_core::priority::TimerResolution::request_1ms();
     // 지표 포트는 서버보다 먼저 연다(못 열면 서버를 띄우지 않고 끝낸다).
-    let metrics_listener =
-        match settings.metrics_addr {
-            Some(addr) => Some(tokio::net::TcpListener::bind(addr).await.map_err(|e| {
-                RunError::Failed(format!("지표 주소 {addr}을 열지 못했습니다: {e}"))
-            })?),
-            None => None,
-        };
+    let metrics_listener = match settings.metrics_addr {
+        Some(addr) => Some(tokio::net::TcpListener::bind(addr).await.map_err(|e| {
+            RunError::Failed(format!("could not open metrics address {addr}: {e}"))
+        })?),
+        None => None,
+    };
     let metrics_addr = metrics_listener.as_ref().and_then(|l| l.local_addr().ok());
     let server = dongsi_server::start(
         ServerConfig {
@@ -157,18 +156,21 @@ async fn run(cli: Cli, env: EnvConfig) -> Result<(), RunError> {
         server.fingerprint(),
         Some(settings.name.clone()),
     )
-    .map_err(|e| RunError::Failed(format!("초대 코드를 만들지 못했습니다: {e}")))?;
+    .map_err(|e| RunError::Failed(format!("could not create the invite code: {e:?}")))?;
 
     println!();
     match settings.external_port() {
         Some(public) => println!(
-            "  dongsi 서버 \"{}\"  포트 {port} (TCP·UDP), 공개 포트 {public}",
+            "  dongsi server \"{}\"  port {port} (TCP/UDP), public port {public}",
             settings.name
         ),
-        None => println!("  dongsi 서버 \"{}\"  포트 {port} (TCP·UDP)", settings.name),
+        None => println!(
+            "  dongsi server \"{}\"  port {port} (TCP/UDP)",
+            settings.name
+        ),
     }
     println!(
-        "  주소: {}",
+        "  Addresses: {}",
         invite_addrs
             .addrs
             .iter()
@@ -176,23 +178,23 @@ async fn run(cli: Cli, env: EnvConfig) -> Result<(), RunError> {
             .collect::<Vec<_>>()
             .join(", ")
     );
-    println!("  지문: {}", server.fingerprint().to_base64url());
+    println!("  Fingerprint: {}", server.fingerprint().to_base64url());
     if let Some(addr) = metrics_addr {
-        println!("  지표(Prometheus): http://{addr}/metrics");
+        println!("  Metrics (Prometheus): http://{addr}/metrics");
     }
     println!();
-    println!("  초대 코드(클라이언트의 \"서버 추가\"에 붙여 넣기):");
+    println!("  Invite code (paste it into \"Add server\" in the app):");
     println!("  {}", invite.encode());
     println!();
     if settings.addresses.is_empty() {
         println!(
-            "  인터넷으로 받으려면 --address <도메인 또는 공인 IP>(또는 DONGSI_ADDRESSES)를 주고, 공유기에서 TCP·UDP {public_port} 포트를 열어 주세요."
+            "  To accept connections over the internet, pass --address <domain or public IP> (or DONGSI_ADDRESSES) and open TCP and UDP port {public_port} on your router."
         );
         println!();
     }
     if settings.addresses.is_empty() && is_container() {
         warn!(
-            "컨테이너 안에서 실행 중입니다. 브리지 네트워크라면 자동으로 찾은 주소(컨테이너 내부 주소)는 밖에서 닿지 않으니 DONGSI_ADDRESSES에 호스트 주소를 넣어 주세요. (host 네트워크면 무시해도 됩니다)"
+            "running in a container. On a bridge network the detected addresses (inside the container) are not reachable from outside, so put the host address in DONGSI_ADDRESSES (ignore this on a host network)"
         );
     }
     if let Some(addr) = metrics_addr
@@ -200,19 +202,19 @@ async fn run(cli: Cli, env: EnvConfig) -> Result<(), RunError> {
         && !is_container()
     {
         warn!(
-            "지표({addr})에는 인증이 없습니다. 믿을 수 있는 망에서만 닿도록 방화벽으로 막아 주세요(이 기계에서만 읽으면 127.0.0.1)."
+            "metrics ({addr}) have no authentication. Firewall them so only trusted networks can reach them (use 127.0.0.1 to read them only on this machine)"
         );
     }
     if invite_addrs.loopback_fallback {
         warn!(
-            "초대 코드에 넣을 주소가 없어 127.0.0.1을 넣었습니다. 같은 PC에서만 닿습니다. --address 또는 DONGSI_ADDRESSES로 주소를 주세요."
+            "no address for the invite code, so 127.0.0.1 was used. It only works on this PC. Set an address with --address or DONGSI_ADDRESSES"
         );
     }
 
     let signal = wait_for_shutdown()
         .await
-        .map_err(|e| RunError::Failed(format!("종료 신호를 기다리지 못했습니다: {e}")))?;
-    info!("{signal} 신호를 받아 종료합니다");
+        .map_err(|e| RunError::Failed(format!("could not wait for the shutdown signal: {e}")))?;
+    info!("received {signal}, shutting down");
     if let Some(task) = metrics_task {
         task.abort();
     }
@@ -248,7 +250,10 @@ fn restrict_key_permissions(dir: &Path) {
     use std::os::unix::fs::PermissionsExt;
     let key = dir.join("key.pem");
     if let Err(e) = std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)) {
-        warn!("{}의 권한을 0600으로 바꾸지 못했습니다: {e}", key.display());
+        warn!(
+            "could not set the permissions of {} to 0600: {e}",
+            key.display()
+        );
     }
 }
 
