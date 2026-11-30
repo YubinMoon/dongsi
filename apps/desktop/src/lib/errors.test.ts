@@ -213,7 +213,7 @@ describe("closedReasonDetail", () => {
   });
 
   it("다른 이유는 그 문장, 코드를 모르면 서버 글", () => {
-    expect(closedReasonDetail({ message: "Server closed", code: "serverClosed" })).toBe("서버가 닫혔습니다");
+    expect(closedReasonDetail({ message: "Server closed", code: "serverClosed" })).toBe("서버가 닫혔습니다.");
     expect(closedReasonDetail({ message: "Disconnected", code: "disconnected" })).toBe("연결을 끊었습니다");
     expect(closedReasonDetail({ message: "Maintenance" })).toBe("Maintenance");
   });

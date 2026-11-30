@@ -246,7 +246,7 @@ describe("server-closed", () => {
     expect(conn.closedReason.a).toEqual(SHUTDOWN);
     expect(isConnected("a")).toBe(false);
     // 이유는 코드로 문장을 고른다(서버가 보낸 영어 글은 쓰지 않는다).
-    expect(statusOf("a")).toEqual({ kind: "closed", reason: "서버가 닫혔습니다", retrying: false });
+    expect(statusOf("a")).toEqual({ kind: "closed", reason: "서버가 닫혔습니다.", retrying: false });
     await connect("a");
     expect(conn.closedReason.a).toBeUndefined();
     expect(statusOf("a").kind).toBe("connected");

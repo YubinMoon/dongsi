@@ -576,7 +576,7 @@ backend:
   rateLimitedDetail: Try again later
   serverFull: The server is full
   serverInternal: Internal server error
-  serverClosed: The server shut down
+  serverClosed: The server shut down.
   ioError: "I/O error: {error}"
   tlsError: "TLS error: {error}"
   tlsHandshake: "TLS error: the TLS connection failed: {error}"

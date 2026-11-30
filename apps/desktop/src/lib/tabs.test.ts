@@ -92,7 +92,7 @@ describe("serverStatus", () => {
   it("끊긴 서버: 이유가 기본(connectionLost)이면 null, 뒤의 자동 재시도 실패(offline)보다 먼저", () => {
     expect(serverStatus("a", snap({ closedReason: { a: { message: "Server closed", code: "serverClosed" } } }))).toEqual({
       kind: "closed",
-      reason: "서버가 닫혔습니다",
+      reason: "서버가 닫혔습니다.",
       retrying: false,
     });
     expect(

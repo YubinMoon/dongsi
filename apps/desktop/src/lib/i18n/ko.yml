@@ -638,7 +638,7 @@ backend:
   rateLimitedDetail: 잠시 뒤에 다시 시도해 주세요
   serverFull: 서버가 가득 찼습니다
   serverInternal: 서버 내부 오류입니다
-  serverClosed: 서버가 닫혔습니다
+  serverClosed: 서버가 닫혔습니다.
   # 접속·네트워크 오류(crates/net). error: 기술적 이유나 OS가 만든 글(번역하지 않음)
   ioError: "입출력 오류: {error}"
   tlsError: "TLS 오류: {error}"
