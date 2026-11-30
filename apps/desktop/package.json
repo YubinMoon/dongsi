@@ -7,9 +7,10 @@
     "build": "vite build",
     "preview": "vite preview",
     "prepare": "svelte-kit sync || echo ''",
-    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "check": "node src/lib/i18n/generate.mjs --check && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "test": "vitest run",
+    "i18n": "node src/lib/i18n/generate.mjs",
     "shots": "node tests/visual/shots.mjs",
     "e2e": "node e2e/run.mjs",
     "tauri": "tauri"

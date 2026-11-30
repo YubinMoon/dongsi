@@ -11,7 +11,7 @@ use crate::broadcast::Broadcaster;
 use crate::error::{CmdError, CmdResult};
 use crate::hub::{Hub, REASON_REMOVED, Target};
 use crate::sample;
-use crate::store::Store;
+use crate::store::{Language, Store};
 
 pub struct AppState(Mutex<Store>);
 
@@ -67,6 +67,8 @@ pub struct SettingsView {
     /// 홈의 처음 실행 안내가 끝났다(닫았거나 서버를 저장한 적이 있다).
     first_run_done: bool,
     install_id: String,
+    /// 화면 언어. 고른 적이 없으면 `null`(화면이 시스템 언어로 고른다).
+    language: Option<Language>,
 }
 
 #[derive(Debug, Serialize)]
@@ -176,6 +178,7 @@ fn settings_view(store: &Store) -> SettingsView {
         needs_display_name: state.needs_display_name(),
         first_run_done: state.first_run_done,
         install_id: state.install_id.to_string(),
+        language: state.language,
     }
 }
 
@@ -210,6 +213,15 @@ pub fn set_display_name(state: State<'_, AppState>, name: String) -> CmdResult<S
 pub fn dismiss_first_run(state: State<'_, AppState>) -> CmdResult<()> {
     state.lock().update(|s| {
         s.first_run_done = true;
+        Ok(())
+    })
+}
+
+/// 화면 언어를 저장한다(설정·이름 입력 화면의 KO/EN 스위치).
+#[tauri::command]
+pub fn set_language(state: State<'_, AppState>, language: Language) -> CmdResult<()> {
+    state.lock().update(|s| {
+        s.language = Some(language);
         Ok(())
     })
 }

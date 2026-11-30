@@ -9,7 +9,14 @@
  * - 끝의 공백·기호·이모지는 건너뛰고 그 앞 글자를 본다. 볼 글자가 없으면 받침 없음.
  */
 
-export type JosaKind = "이/가" | "을/를" | "은/는" | "(으)로";
+/** 고를 수 있는 조사. 문구 사전의 조사 표시({name:이/가})도 이것만 쓴다(i18n/compile.js). */
+export const JOSA_KINDS = ["이/가", "을/를", "은/는", "(으)로"] as const;
+
+export type JosaKind = (typeof JOSA_KINDS)[number];
+
+export function isJosaKind(value: string): value is JosaKind {
+  return (JOSA_KINDS as readonly string[]).includes(value);
+}
 
 /** 종성 번호(0 = 없음, 8 = ㄹ). 한글 음절의 (코드 − 0xAC00) % 28 과 같은 번호를 쓴다. */
 const JONG_NONE = 0;

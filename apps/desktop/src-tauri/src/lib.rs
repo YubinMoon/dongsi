@@ -172,6 +172,7 @@ pub fn run() {
             commands::get_settings,
             commands::set_display_name,
             commands::dismiss_first_run,
+            commands::set_language,
             commands::list_servers,
             commands::parse_server_input,
             commands::add_server,

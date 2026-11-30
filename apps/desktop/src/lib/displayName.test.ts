@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { displayNameError, initialDisplayName, normalizeDisplayName, shownDisplayNameError } from "./displayName";
+import {
+  DISPLAY_NAME_ERRORS,
+  displayNameError,
+  initialDisplayName,
+  normalizeDisplayName,
+  shownDisplayNameError,
+} from "./displayName";
+import { applyLanguage } from "./i18n/index.svelte";
+import { en, ko } from "./i18n/messages.gen";
 
 const char = (code: number) => String.fromCodePoint(code);
 
@@ -47,6 +55,15 @@ describe("사용자 이름 규칙", () => {
     expect(shownDisplayNameError("!", false)).toBe("chars");
     expect(shownDisplayNameError("가".repeat(10), false)).toBe("length");
     expect(shownDisplayNameError("하늘", true)).toBeNull();
+  });
+
+  it("오류 문구는 지금 화면 언어를 따른다", () => {
+    applyLanguage("en");
+    expect(DISPLAY_NAME_ERRORS.chars).toBe(en["displayName.chars"]);
+    expect(DISPLAY_NAME_ERRORS.length).toBe(en["displayName.length"]);
+    applyLanguage("ko");
+    expect(DISPLAY_NAME_ERRORS.chars).toBe(ko["displayName.chars"]);
+    expect(DISPLAY_NAME_ERRORS.length).toBe(ko["displayName.length"]);
   });
 
   it("기본 이름은 채워 두지 않는다", () => {

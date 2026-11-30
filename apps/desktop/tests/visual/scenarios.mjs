@@ -317,6 +317,23 @@ export function createScenarios(fx = buildFixtures()) {
   };
   const nameInput = { label: "닉네임" };
   const nameSetupReady = [{ waitFor: { css: "[data-name-setup]" } }, { waitFor: nameInput }];
+  /** 화면 언어 KO/EN 스위치(LanguageSwitch). 접근 이름은 지금 언어의 문구다. */
+  const languageSwitch = (lang) => ({ role: "switch", name: lang === "en" ? "Show in English" : "영어로 보기", exact: true });
+  /** 문서 언어(<html lang>)가 `lang`인지 확인한다. */
+  const htmlLang = (lang) =>
+    "(() => { const l = document.documentElement.lang; if (l !== " +
+    JSON.stringify(lang) +
+    ") throw new Error('html lang: ' + l); })()";
+  /** set_language를 이 순서의 값으로만 불렀는지 확인한다. */
+  const savedLanguages = (...langs) =>
+    "(() => { const got = window.__mock.calls.filter((c) => c.cmd === 'set_language').map((c) => c.args.language); if (JSON.stringify(got) !== " +
+    JSON.stringify(JSON.stringify(langs)) +
+    ") throw new Error('set_language: ' + JSON.stringify(got)); })()";
+  /** 처음 실행(영어를 저장해 둔 상태). */
+  const nameSetupEn = {
+    ...nameSetup,
+    mock: { ...nameSetup.mock, get_settings: { ...fx.newSettings, language: "en" } },
+  };
   /** 이름 입력란의 오류에는 Tip을 붙이지 않는다. */
   const noTip = "(() => { if (document.querySelector('.tip')) throw new Error('Tip이 보임'); })()";
   /** 이 명령들을 앱이 아직 부르지 않았는지 확인한다(불렀으면 그 단계가 실패). */
@@ -967,6 +984,55 @@ export function createScenarios(fx = buildFixtures()) {
         { fill: nameInput, value: "하늘" },
         { click: { role: "button", name: "확인", exact: true } },
         { waitFor: { text: "연결하는 중" } },
+        { wait: 200 },
+      ],
+    }),
+    s("b-name-setup-en", {
+      note: "처음 실행(영어를 저장해 둠): 이름 입력 화면이 처음부터 영어, 오른쪽 위 KO/EN 스위치는 EN",
+      ...nameSetupEn,
+      steps: [
+        { waitFor: { css: "[data-name-setup]" } },
+        { waitFor: { label: "Nickname" } },
+        { waitFor: { role: "heading", name: "Choose a nickname" } },
+        { waitFor: { css: '[role=switch][aria-checked="true"]' } },
+        { eval: htmlLang("en") },
+        { eval: savedLanguages() },
+        { wait: 200 },
+      ],
+    }),
+    s("b-name-setup-switch", {
+      note: "이름 입력: 스위치에 초점을 두고 Space → 다시 시작하지 않고 바로 영어(<html lang>도), 저장. 짧은 이름 오류도 영어",
+      ...nameSetup,
+      mock: { ...nameSetup.mock, set_language: null },
+      steps: [
+        ...nameSetupReady,
+        { eval: htmlLang("ko") },
+        { eval: "document.querySelector('[role=switch]').focus()" },
+        { press: "Space" },
+        { waitFor: { label: "Nickname" } },
+        { waitFor: languageSwitch("en") },
+        { eval: htmlLang("en") },
+        { eval: savedLanguages("en") },
+        { fill: { label: "Nickname" }, value: "하" },
+        { click: { role: "button", name: "Continue", exact: true } },
+        { waitFor: { text: "Names must be 2 to 9 characters long." } },
+        { eval: notCalled("set_display_name") },
+        { wait: 200 },
+      ],
+    }),
+    s("b-settings-language", {
+      note: "설정: 이 앱 > 언어 줄의 스위치를 누르면 그 줄 문구가 바로 영어(Language), 저장. 다른 문구는 아직 한국어",
+      hash: "#/settings",
+      mock: { set_language: null },
+      steps: [
+        { waitFor: { label: "닉네임" } },
+        { waitFor: { text: "언어", exact: true } },
+        { click: languageSwitch("ko") },
+        { waitFor: { text: "Language", exact: true } },
+        { waitFor: { css: '[role=switch][aria-checked="true"]' } },
+        { eval: htmlLang("en") },
+        { eval: savedLanguages("en") },
+        { hover: { css: "h1" } },
         { wait: 200 },
       ],
     }),

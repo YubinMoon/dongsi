@@ -64,6 +64,7 @@ npm run shots -- --out <출력 폴더> [--design <기준 PNG 폴더>]
 - 위쪽 바 업데이트 단추(새 버전이 있을 때만, 글자 없는 아이콘 단추): 접근 이름 "업데이트 <버전>", "업데이트 내려받는 중 <퍼센트>%", "업데이트 설치하는 중", "설치하고 다시 시작", "업데이트 실패". `scenarios.mjs`는 `topUpdateIs(이름)`으로 고른다. 내려받는 중·설치하는 중에는 단추 안의 고리 `svg.ring`이 진행률만큼 차고(`.arc`의 `stroke-dashoffset`), 설치하는 중에는 `.spin`이 붙어 돈다.
 - 버전 불일치 화면(서버가 앱보다 새 버전)의 업데이트 단추: 속성 `[data-update-action]`. 글자는 새 버전을 모르면 "릴리스 페이지 열기", 알면 "업데이트 <버전>", "내려받는 중 <퍼센트>%", "업데이트 실패" 등이다.
 - 처음 실행의 이름 입력 화면: 요소 `[data-name-setup]`, 입력란 label "닉네임", 확인 단추 "확인". 설정 화면의 이름 입력란 label도 "닉네임".
+- 화면 언어 KO/EN 스위치(이름 입력 화면 카드 오른쪽 위, 설정 "언어" 줄): role `switch`, 접근 이름 "영어로 보기"(영어 화면에서는 "Show in English"), 영어면 `aria-checked="true"`. 누르면 `set_language`를 부른다. 영어 화면의 이름 입력은 label "Nickname", 확인 단추 "Continue".
 
 ## 시나리오 더하는 법
 
@@ -91,7 +92,7 @@ s("b-server-empty", {
 | `pending()` | | 영원히 대기(연결하는 중 상태) |
 | `fn((args, ctx, data) => 값, data?)` | | 함수. `throw`하면 거절. `ctx.state`(가변), `ctx.emit(이벤트, 페이로드)`, `ctx.calls`. **함수는 소스로 직렬화되어 브라우저에서 돌므로 바깥 변수를 쓸 수 없다** — 필요한 값은 `data`로 넘긴다. |
 
-기본 `get_settings`는 이름을 정한 상태(`needsDisplayName: false`)라 시나리오가 이름 입력 화면에 막히지 않는다. 이름 입력 화면 시나리오(`b-name-setup*`)는 `fx.newSettings`를 돌려주게 덮어쓰고 `set_display_name`을 더한다. 기본값은 홈의 처음 실행 안내도 끝난 상태(`firstRunDone: true`)라, 안내가 보이는 시나리오(`b-first-run*`)는 `firstRunDone: false`와 빈 `list_servers`를 준다(닫기까지 누르면 `dismiss_first_run`도).
+기본 `get_settings`는 화면 언어가 한국어(`language: "ko"`, 없으면 브라우저 언어를 따른다)이고 이름을 정한 상태(`needsDisplayName: false`)라 시나리오가 이름 입력 화면에 막히지 않는다. 이름 입력 화면 시나리오(`b-name-setup*`)는 `fx.newSettings`를 돌려주게 덮어쓰고 `set_display_name`을 더한다. 기본값은 홈의 처음 실행 안내도 끝난 상태(`firstRunDone: true`)라, 안내가 보이는 시나리오(`b-first-run*`)는 `firstRunDone: false`와 빈 `list_servers`를 준다(닫기까지 누르면 `dismiss_first_run`도).
 
 표에 없는 명령을 앱이 부르면 콘솔 경고(`[mock] 처리하지 않은 명령`) + 거절하고, 그 시나리오는 실패로 표시된다(표에 명령을 더하라는 뜻). 기본 표(`baseTable`)에는 `get_settings`, `list_servers`, `scan_local`, `connected_servers`, `disconnect_server`, `connect_server`, `broadcast_status`, `list_capture_sources`, `capture_source_thumbnails`, `video_encoder`(`"h264_nvenc"`), `stop_watch`, `request_keyframe`, `update_status`(새 버전 없음), `check_update`(아무 일 없음)가 있고, `plugin:app|version`(0.1.0)·`watch_log`·`app_ready`·`take_discord_join`(null)은 내장이다. `add_server`·`rename_server`·`watch_broadcast` 등은 시나리오가 직접 준다.
 

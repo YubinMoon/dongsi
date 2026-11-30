@@ -3,6 +3,7 @@
 //! - 처음 실행하면 설치 ID를 만들어 바로 저장한다.
 //! - 사용자가 이름([`crate::display_name`])을 정하기 전에는 기본 이름 `사용자-<설치 ID 앞 4자>`를 둔다.
 //! - 홈의 처음 실행 안내(서버 없음 카드)는 사용자가 닫거나 서버가 하나라도 저장되면 끝나고, 다시 보이지 않는다.
+//! - 화면 언어(`language`)는 사용자가 고른 적이 있을 때만 들어간다. 없으면 화면이 시스템 언어로 고른다.
 //! - 파일을 읽을 수 없으면 `state.json.broken-<시각>`으로 옮겨 두고 새로 시작한다.
 //! - 저장은 임시 파일에 쓴 뒤 이름을 바꿔서, 중간에 꺼져도 파일이 깨지지 않게 한다.
 //!
@@ -15,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use dongsi_core::{InstallId, ServerList};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::display_name;
 use crate::error::{CmdError, CmdResult};
@@ -41,6 +42,27 @@ pub struct State {
     /// 방송 소리 증폭(%, 100 = 그대로). 방송 중 화면에서 마지막으로 정한 값을 다음 방송에도 쓴다.
     #[serde(default = "default_audio_boost")]
     pub audio_boost: u32,
+    /// 화면 언어. 고른 적이 없으면 `None`(화면이 시스템 언어로 고른다). 모르는 값도 `None`으로 읽는다.
+    #[serde(
+        default,
+        deserialize_with = "lenient_language",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub language: Option<Language>,
+}
+
+/// 화면 언어(`src/lib/types.ts`의 `Language`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    Ko,
+    En,
+}
+
+/// 모르는 언어 값(다른 버전이 쓴 값 등) 때문에 상태 파일 전체를 버리지 않도록 `None`으로 읽는다.
+fn lenient_language<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Language>, D::Error> {
+    let value = Option::<serde_json::Value>::deserialize(d)?;
+    Ok(value.and_then(|v| serde_json::from_value(v).ok()))
 }
 
 fn default_audio_boost() -> u32 {
@@ -64,6 +86,7 @@ impl State {
             servers: ServerList::new(),
             first_run_done: false,
             audio_boost: default_audio_boost(),
+            language: None,
         }
     }
 
@@ -377,6 +400,65 @@ mod tests {
             let store = Store::open(&dir.0).unwrap();
             assert_eq!(store.state().first_run_done, has_server);
             assert_eq!(store.state().servers.len(), usize::from(has_server));
+        }
+    }
+
+    /// `language`가 없던 때의 상태 파일: 고른 적이 없는 것으로 읽고, 저장할 때도 넣지 않는다.
+    #[test]
+    fn old_state_without_language_field() {
+        let dir = TempDir::new();
+        drop(Store::open(&dir.0).unwrap());
+        let path = dir.0.join(FILE_NAME);
+        let json: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert!(json.get("language").is_none(), "고르기 전에는 넣지 않는다");
+
+        let store = Store::open(&dir.0).unwrap();
+        assert_eq!(store.state().language, None);
+    }
+
+    #[test]
+    fn language_persists_across_restarts() {
+        let dir = TempDir::new();
+        let mut store = Store::open(&dir.0).unwrap();
+        store
+            .update(|s| {
+                s.language = Some(Language::En);
+                Ok(())
+            })
+            .unwrap();
+        drop(store);
+
+        let json: serde_json::Value =
+            serde_json::from_slice(&fs::read(dir.0.join(FILE_NAME)).unwrap()).unwrap();
+        assert_eq!(json["language"], "en");
+        assert_eq!(
+            Store::open(&dir.0).unwrap().state().language,
+            Some(Language::En)
+        );
+    }
+
+    /// 모르는 언어 값은 고른 적이 없는 것으로 보고, 나머지 상태는 그대로 읽는다(깨진 파일로 옮기지 않는다).
+    #[test]
+    fn unknown_language_is_ignored() {
+        for value in [
+            serde_json::json!("ja"),
+            serde_json::json!(1),
+            serde_json::Value::Null,
+        ] {
+            let dir = TempDir::new();
+            let mut store = Store::open(&dir.0).unwrap();
+            store.update(|s| s.set_display_name("하늘")).unwrap();
+            drop(store);
+
+            let path = dir.0.join(FILE_NAME);
+            let mut json: serde_json::Value =
+                serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            json["language"] = value.clone();
+            fs::write(&path, json.to_string()).unwrap();
+
+            let store = Store::open(&dir.0).unwrap();
+            assert_eq!(store.state().language, None, "{value}");
+            assert_eq!(store.state().display_name, "하늘", "{value}");
         }
     }
 

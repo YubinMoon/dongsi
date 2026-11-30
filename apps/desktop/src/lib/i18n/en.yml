@@ -1,0 +1,20 @@
+# dongsi 화면 문구(영어). 키는 ko.yml의 부분집합이고, 없는 키는 한국어 문구가 보인다.
+# 자리 표시 이름은 ko.yml과 같아야 한다(조사 표시는 쓰지 않는다). Tip("~해 보아요")은 "Try …" 같은 권유형으로 쓴다.
+
+language:
+  switchLabel: Show in English
+  saveFailed: Couldn't save the language setting.
+
+displayName:
+  chars: Only Korean, English letters, numbers, spaces, hyphens (-) and underscores (_) are allowed.
+  length: Names must be 2 to 9 characters long.
+
+nameSetup:
+  title: Choose a nickname
+  lead: Others see this name in the broadcast and viewer lists. You can change it later in Settings.
+  label: Nickname
+  hint: "2–9 characters: Korean, English letters, numbers, spaces, hyphens (-) and underscores (_)"
+  submit: Continue
+
+settings:
+  language: Language

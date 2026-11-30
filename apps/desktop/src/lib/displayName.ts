@@ -4,6 +4,7 @@
  * 한글(완성형·호환 자모)·영어·숫자·공백·-·_만 쓴다.
  */
 
+import { t } from "./i18n/index.svelte";
 import type { Settings } from "./types";
 
 export const NAME_MIN_CHARS = 2;
@@ -11,10 +12,17 @@ export const NAME_MAX_CHARS = 9;
 
 export type DisplayNameError = "chars" | "length";
 
-/** 입력란 아래에 보이는 오류 문구 */
-export const DISPLAY_NAME_ERRORS: Record<DisplayNameError, string> = {
-  chars: "한글·영어·숫자·공백·하이픈(-)·언더바(_)만 쓸 수 있습니다.",
-  length: "이름은 2자 이상 9자 이하로 적어야 합니다.",
+/**
+ * 입력란 아래에 보이는 오류 문구(ko.yml `displayName`). 읽을 때마다 지금 언어의 문구라서
+ * 화면(`$derived`)에서 읽으면 언어를 바꿀 때 바로 바뀐다.
+ */
+export const DISPLAY_NAME_ERRORS: Readonly<Record<DisplayNameError, string>> = {
+  get chars() {
+    return t("displayName.chars");
+  },
+  get length() {
+    return t("displayName.length");
+  },
 };
 
 const ALLOWED = /^[가-힣ㄱ-ㅣA-Za-z0-9 _-]*$/;

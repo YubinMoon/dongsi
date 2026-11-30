@@ -7,7 +7,12 @@ export interface Settings {
   /** 홈의 처음 실행 안내가 끝났다(닫았거나 서버를 저장한 적이 있다). */
   firstRunDone: boolean;
   installId: string;
+  /** 화면 언어(store.rs `language`). 고른 적이 없으면 null(화면이 시스템 언어로 고른다, `$lib/i18n`). */
+  language: Language | null;
 }
+
+/** 화면 언어(store.rs `Language`). */
+export type Language = "ko" | "en";
 
 export interface FingerprintView {
   short: string;

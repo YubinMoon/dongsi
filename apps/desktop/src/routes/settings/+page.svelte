@@ -5,9 +5,11 @@
   import Panel from "$lib/components/broadcast/Panel.svelte";
   import DisplayNameField from "$lib/components/DisplayNameField.svelte";
   import Icon from "$lib/components/Icon.svelte";
+  import LanguageSwitch from "$lib/components/LanguageSwitch.svelte";
   import ReportButton from "$lib/components/ReportButton.svelte";
   import { api, errorMessage } from "$lib/api";
   import { displayNameError, normalizeDisplayName } from "$lib/displayName";
+  import { t } from "$lib/i18n/index.svelte";
   import { toast } from "$lib/toast.svelte";
   import type { Settings } from "$lib/types";
 
@@ -104,6 +106,8 @@
 
     <Panel title="이 앱" size="lg">
       <dl class="about">
+        <dt class="center">{t("settings.language")}</dt>
+        <dd class="center"><div class="lang"><LanguageSwitch /></div></dd>
         <dt>설치 ID</dt>
         <dd class="stacked">
           <span class="mono install-id">{settings.installId}</span>
@@ -217,6 +221,15 @@
 
   dd {
     margin: 0;
+  }
+
+  /* 언어 줄: 글자 줄과 스위치(28px)의 가운데를 맞추고, 스위치 글자(KO)를 다른 줄의 글자 시작에 맞춘다. */
+  .center {
+    align-self: center;
+  }
+
+  .lang {
+    margin-left: -8px;
   }
 
   .stacked {

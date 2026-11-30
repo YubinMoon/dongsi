@@ -9,6 +9,7 @@
   import { hideBootScreenWhenReady } from "$lib/boot";
   import AddServerDialog from "$lib/components/AddServerDialog.svelte";
   import NameSetup from "$lib/components/NameSetup.svelte";
+  import { initLanguage } from "$lib/i18n/index.svelte";
   import ReportDialog from "$lib/components/ReportDialog.svelte";
   import TopBar from "$lib/components/shell/TopBar.svelte";
   import UpdateDialogs from "$lib/components/shell/UpdateDialogs.svelte";
@@ -34,8 +35,8 @@
 
   /** 이름을 정해야 하면 그 설정. 이름 입력 화면이 다른 화면 대신 뜬다. */
   let nameSetup = $state<Settings | null>(null);
-  /** 화면을 그려도 된다. 분리 창은 메인 창에서 열리므로 이름을 다시 묻지 않는다. */
-  let entered = $state(popout);
+  /** 화면을 그려도 된다(언어를 정한 뒤). 분리 창은 메인 창에서 열리므로 이름을 다시 묻지 않는다. */
+  let entered = $state(false);
   /** 화면에 들어간 뒤에 시작할 일(onMount가 채운다) */
   let afterEnter = () => {};
 
@@ -78,22 +79,24 @@
         void openDiscordJoin();
       });
     };
-    // 이름을 정해야 하면 이름 입력 화면부터 띄운다. 설정을 읽지 못하면 막지 않는다.
-    const nameRead = popout
-      ? undefined
-      : api.getSettings().then(
-          (settings) => {
-            applyFirstRun(settings.firstRunDone);
-            if (settings.needsDisplayName) nameSetup = settings;
-            else enter();
-          },
-          (e: unknown) => {
-            console.warn("설정을 읽지 못했습니다", e);
-            enter();
-          },
-        );
+    // 화면 언어(저장한 값, 없으면 시스템 언어)를 정한 뒤에 첫 화면을 그린다(문구가 한 번 바뀌어 보이지 않게, 분리 창도).
+    // 이름을 정해야 하면 이름 입력 화면부터 띄운다. 설정을 읽지 못하면 시스템 언어로 하고 막지 않는다.
+    const nameRead = api.getSettings().then(
+      (settings) => {
+        initLanguage(settings.language);
+        if (popout) return enter();
+        applyFirstRun(settings.firstRunDone);
+        if (settings.needsDisplayName) nameSetup = settings;
+        else enter();
+      },
+      (e: unknown) => {
+        console.warn("설정을 읽지 못했습니다", e);
+        initLanguage(null);
+        enter();
+      },
+    );
 
-    // 시작 화면(app.html의 #boot)을 걷고 메인 창을 보인다(숨겨서 만든다, splash.rs). 서버 목록, 이름을 물을지,
+    // 시작 화면(app.html의 #boot)을 걷고 메인 창을 보인다(숨겨서 만든다, splash.rs). 서버 목록, 언어·이름을 물을지,
     // 글꼴을 기다려(최대 0.8초, src/lib/boot.ts) 첫 화면이 "불러오는 중…"·대체 글꼴로 한 번 바뀌어 보이지 않게 한다.
     void hideBootScreenWhenReady([serversRead, nameRead, document.fonts?.load('15px "Pretendard Variable"')])
       .then(() => api.appReady())

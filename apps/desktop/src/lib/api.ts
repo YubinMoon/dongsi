@@ -12,6 +12,7 @@ import type {
   ServerView,
   Settings,
   WatchAnswer,
+  Language,
   BroadcastThumbnail,
   DiscordJoin,
   UpdateActivity,
@@ -31,6 +32,8 @@ export const api = {
   setDisplayName: (name: string) => invoke<Settings>("set_display_name", { name }),
   /** 홈의 처음 실행 안내를 닫는다. 다시 보이지 않는다. */
   dismissFirstRun: () => invoke<void>("dismiss_first_run"),
+  /** 화면 언어를 저장한다(KO/EN 스위치). */
+  setLanguage: (language: Language) => invoke<void>("set_language", { language }),
 
   listServers: () => invoke<ServerView[]>("list_servers"),
   parseServerInput: (text: string) => invoke<ParsedInput>("parse_server_input", { text }),

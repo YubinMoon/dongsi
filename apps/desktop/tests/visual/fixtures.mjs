@@ -39,6 +39,8 @@ export function buildFixtures(nowMs = Date.now()) {
     needsDisplayName: false,
     firstRunDone: true,
     installId: "a1b2c3d4e5f6g7h8i9j0kA",
+    // 화면 언어. 고른 적이 없으면(null) 브라우저 언어로 고르므로 시나리오는 늘 정해 둔다(영어는 b-name-setup-en 등).
+    language: "ko",
   };
   /** 처음 실행(이름을 정하기 전): 기본 이름, 홈의 처음 실행 안내도 아직 끝나지 않았다 */
   const newSettings = { ...settings, displayName: "사용자-a1b2", needsDisplayName: true, firstRunDone: false };
