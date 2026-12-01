@@ -413,6 +413,7 @@ pub fn publish_info(width: u32, height: u32, fps: u32) -> PublishInfo {
         height,
         fps,
         has_audio: true,
+        capture_paused: false,
     }
 }
 

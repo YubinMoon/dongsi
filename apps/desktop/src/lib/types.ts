@@ -91,6 +91,8 @@ export interface BroadcastView {
   passwordSaved: boolean;
   /** 내 방송 */
   mine: boolean;
+  /** 방송자가 알린 캡처 멈춤(방송 중인 창이 최소화됨). 시청 화면이 멈춘 영상 위에 문구를 겹친다. */
+  capturePaused: boolean;
 }
 
 /** 접속한 서버의 상태(connect_server). */
@@ -309,6 +311,8 @@ export interface BroadcastStatus {
   sourceMonitor: MonitorLabel | null;
   /** 캡처 대상이 닫혀 다음 창을 기다리는 중(게임 창 따라가기). */
   sourceWaiting: boolean;
+  /** 방송 중인 창이 최소화돼 캡처가 멈췄다(시청자 화면이 마지막 장면에서 멈춘다). */
+  capturePaused: boolean;
   audio: AudioMode;
   /** 소리 증폭(%, 100~300). 시청자에게 보내는 소리에 곱하는 배율. 마지막으로 정한 값을 다음 방송에도 쓴다. */
   audioBoost: number;

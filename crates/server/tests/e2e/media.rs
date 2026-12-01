@@ -74,6 +74,7 @@ pub fn info() -> PublishInfo {
         height: 1080,
         fps: 30,
         has_audio: true,
+        capture_paused: false,
     }
 }
 

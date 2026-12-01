@@ -302,6 +302,9 @@ live:
   switched: "{name:(으)로} 바꿨습니다"
   switchAudioApp: 소리는 이 앱의 소리만 보냅니다.
   switchAudioSystem: 소리는 시스템 소리(Discord 제외)로 바뀝니다.
+  # 미리 보기 아래 안내: 방송 중인 창이 최소화돼 캡처가 멈춤(Tip과 함께)
+  capturePaused: 방송 중인 창이 최소화되어 시청자 화면이 멈췄습니다.
+  capturePausedTip: 창을 다시 띄워 보아요.
 
 # 방송 중 상태 패널(broadcast/StatusPanel.svelte, broadcast.ts의 videoRows·sendRows·discordRow)
 stats:
@@ -374,6 +377,8 @@ watch:
   fullscreen: 전체 화면
   statsCopied: 진단 통계를 복사했습니다
   statsCopyFailed: 통계를 복사하지 못했습니다
+  # 멈춘 영상 위에 겹치는 문구: 방송자의 창이 최소화돼 새 장면이 오지 않음
+  capturePaused: 창이 다시 올라오기를 기다리고 있습니다.
 
 # 시청 통계(watch/WatchStatsPanel.svelte, watch.ts의 compactStatRows·detailedStatSections, watchStatsWindow.ts의 상태 판정, viewerLatency.ts)
 watchStats:

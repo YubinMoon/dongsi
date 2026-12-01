@@ -130,6 +130,7 @@ impl State {
                     .as_ref()
                     .filter(|_| b.password.is_none())
                     .map(|t| t.id),
+                capture_paused: b.info.capture_paused,
             })
             .collect()
     }

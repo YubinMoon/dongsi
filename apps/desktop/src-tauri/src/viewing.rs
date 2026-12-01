@@ -50,6 +50,8 @@ pub struct BroadcastView {
     pub password_saved: bool,
     /// 내 방송(같은 설치 ID).
     pub mine: bool,
+    /// 방송자가 알린 캡처 멈춤(방송 중인 창이 최소화됨). 시청 화면이 멈춘 영상 위에 문구를 겹친다.
+    pub capture_paused: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -87,6 +89,7 @@ pub fn broadcast_views(
             locked: b.locked,
             viewers: b.viewers,
             started_at: b.started_at,
+            capture_paused: b.capture_paused,
         })
         .collect()
 }

@@ -267,6 +267,8 @@ live:
   switched: Switched to {name}
   switchAudioApp: Only this app's sound is sent.
   switchAudioSystem: The sound changes to system audio (without Discord).
+  capturePaused: The window you're broadcasting is minimized, so viewers see a frozen picture.
+  capturePausedTip: Try bringing the window back up.
 
 stats:
   title: Status
@@ -333,6 +335,7 @@ watch:
   fullscreen: Full screen
   statsCopied: Diagnostic stats copied
   statsCopyFailed: Could not copy the stats
+  capturePaused: Waiting for the window to come back.
 
 watchStats:
   measuring: Measuring
