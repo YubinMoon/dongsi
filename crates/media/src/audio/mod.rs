@@ -122,6 +122,89 @@ const SILENCE_LAG_QPC: i64 = 600_000; // 60ms
 const POLL: Duration = Duration::from_millis(5);
 const RECHECK: Duration = Duration::from_secs(3);
 
+/// 캡처 대상 확인([`desired_target`])을 오디오 스레드 밖에서 하는 도우미 스레드.
+///
+/// Discord 프로세스 찾기(Toolhelp 스냅숏)는 프로세스 수에 따라 수 ms~수십 ms 걸린다(실측: 중앙값 8.6ms, 최대 31ms).
+/// 오디오 스레드가 직접 하면 [`RECHECK`]마다 그만큼 멈춰 10ms 패킷이 늦게 나간다(실측: 3초마다 4~10ms). 그래서 주기 확인은
+/// 여기에 맡기고, 오디오 스레드는 답이 오면 그때 캡처를 바꾼다. 처음 열 때와 대상을 바꿀 때([`AudioWorker::retarget`])는
+/// 예전처럼 오디오 스레드가 바로 확인한다(어차피 캡처를 새로 여는 동안 무음이다).
+struct TargetWatch {
+    /// 확인할 대상을 보낸다. 놓으면 스레드가 끝난다.
+    ask: Option<mpsc::Sender<AudioSource>>,
+    /// (물어본 대상, 그 대상의 캡처 대상). 물어본 뒤 대상이 바뀌었으면 받는 쪽이 버린다.
+    answer: mpsc::Receiver<(AudioSource, Result<Option<Target>, MediaError>)>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl TargetWatch {
+    /// 스레드를 만들지 못하면 `None`(오디오 스레드가 예전처럼 직접 확인한다).
+    fn spawn() -> Option<Self> {
+        let (ask, ask_rx) = mpsc::channel::<AudioSource>();
+        let (answer_tx, answer) = mpsc::channel();
+        let thread = std::thread::Builder::new()
+            .name("dongsi-audio-target".into())
+            .spawn(move || {
+                // 기본 출력 장치 확인이 COM을 쓴다.
+                let com = wasapi::initialize_mta().is_ok();
+                while let Ok(source) = ask_rx.recv() {
+                    let want = desired_target(&source);
+                    if answer_tx.send((source, want)).is_err() {
+                        break;
+                    }
+                }
+                if com {
+                    wasapi::deinitialize();
+                }
+            })
+            .map_err(|e| tracing::warn!("오디오 대상 확인 스레드를 만들지 못했습니다: {e}"))
+            .ok()?;
+        Some(TargetWatch {
+            ask: Some(ask),
+            answer,
+            thread: Some(thread),
+        })
+    }
+
+    /// `source`의 캡처 대상을 확인해 달라고 한다. 스레드가 죽었으면 `false`.
+    fn ask(&self, source: &AudioSource) -> bool {
+        self.ask
+            .as_ref()
+            .is_some_and(|tx| tx.send(source.clone()).is_ok())
+    }
+}
+
+impl Drop for TargetWatch {
+    fn drop(&mut self) {
+        // 보내는 쪽을 먼저 놓아야 스레드가 끝난다(하던 확인 하나는 마친다).
+        self.ask = None;
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+    }
+}
+
+/// `source`를 지금 캡처하려면 무엇을 열어야 하는지. 테스트 톤은 `None`(캡처가 없다).
+fn desired_target(source: &AudioSource) -> Result<Option<Target>, MediaError> {
+    Ok(match source {
+        AudioSource::TestTone => None,
+        AudioSource::ProcessTree(pid) => Some(Target::Include(*pid)),
+        AudioSource::System => Some(Target::Device(default_render_device_id()?)),
+        AudioSource::SystemExceptDiscord => {
+            let roots = find_discord_root_pids();
+            if roots.len() > 1 {
+                tracing::warn!(
+                    ?roots,
+                    "Discord가 여러 개 실행 중입니다. 첫 번째 트리만 뺍니다"
+                );
+            }
+            match roots.first() {
+                Some(&pid) => Some(Target::Exclude(pid)),
+                None => Some(Target::Device(default_render_device_id()?)),
+            }
+        }
+    })
+}
+
 impl AudioPipeline {
     /// 캡처와 Opus 인코딩을 시작한다. `on_packet`은 내부 스레드에서 10ms마다 불린다.
     /// `bitrate_kbps`는 Opus 비트레이트(보통 128, 16~510으로 맞춤).
@@ -239,6 +322,8 @@ struct AudioWorker {
     timeline: Timeline,
     capture: Option<LoopbackCapture>,
     next_check: Instant,
+    /// 주기 확인을 맡는 도우미 스레드. 테스트 톤이거나 만들지 못했으면 `None`.
+    watch: Option<TargetWatch>,
     level: f32,
     boost: Boost,
     out: Vec<Vec<u8>>,
@@ -278,6 +363,7 @@ impl AudioWorker {
             timeline: Timeline::new(base),
             capture: None,
             next_check: Instant::now(),
+            watch: None,
             level: -100.0,
             boost: Boost::new(),
             out: Vec::new(),
@@ -294,34 +380,43 @@ impl AudioWorker {
         }
         // 처음 캡처는 여기서 열어 본다. 실패해도 시작은 하고(무음), 3초마다 다시 시도한다.
         w.check_target();
+        if w.source != AudioSource::TestTone {
+            w.watch = TargetWatch::spawn();
+        }
         Ok(w)
     }
 
-    fn desired_target(&self) -> Result<Option<Target>, MediaError> {
-        Ok(match self.source {
-            AudioSource::TestTone => None,
-            AudioSource::ProcessTree(pid) => Some(Target::Include(pid)),
-            AudioSource::System => Some(Target::Device(default_render_device_id()?)),
-            AudioSource::SystemExceptDiscord => {
-                let roots = find_discord_root_pids();
-                if roots.len() > 1 {
-                    tracing::warn!(
-                        ?roots,
-                        "Discord가 여러 개 실행 중입니다. 첫 번째 트리만 뺍니다"
-                    );
-                }
-                match roots.first() {
-                    Some(&pid) => Some(Target::Exclude(pid)),
-                    None => Some(Target::Device(default_render_device_id()?)),
-                }
-            }
-        })
+    /// 캡처 대상을 지금 확인하고 달라졌으면 캡처를 다시 연다(처음 열 때, 대상을 바꿀 때, 도우미 스레드가 없을 때).
+    fn check_target(&mut self) {
+        self.next_check = Instant::now() + RECHECK;
+        let want = desired_target(&self.source);
+        self.apply_target(want);
     }
 
-    fn check_target(&mut self) {
+    /// 주기 확인: 도우미 스레드에 맡기고 기다리지 않는다([`TargetWatch`]). 답은 [`take_answers`](Self::take_answers)가 받는다.
+    fn request_check(&mut self) {
+        if self.watch.as_ref().is_some_and(|w| w.ask(&self.source)) {
+            self.next_check = Instant::now() + RECHECK;
+        } else {
+            self.watch = None;
+            self.check_target();
+        }
+    }
+
+    /// 도우미 스레드가 보낸 답을 적용한다. 물어본 뒤 대상이 바뀌었으면 그 답은 버린다.
+    fn take_answers(&mut self) {
+        while let Some((source, want)) = self.watch.as_ref().and_then(|w| w.answer.try_recv().ok())
+        {
+            if source == self.source {
+                self.apply_target(want);
+            }
+        }
+    }
+
+    /// 확인한 캡처 대상 `want`가 지금 캡처와 다르면 캡처를 다시 연다.
+    fn apply_target(&mut self, want: Result<Option<Target>, MediaError>) {
         let now = Instant::now();
-        self.next_check = now + RECHECK;
-        let want = match self.desired_target() {
+        let want = match want {
             Ok(Some(t)) => t,
             Ok(None) => return,
             Err(e) => {
@@ -366,8 +461,9 @@ impl AudioWorker {
                 self.retarget(source);
             }
             if self.source != AudioSource::TestTone && Instant::now() >= self.next_check {
-                self.check_target();
+                self.request_check();
             }
+            self.take_answers();
             let mut silence = 0u64;
             let mut dropped = 0u64;
             if let Some(c) = &mut self.capture {
