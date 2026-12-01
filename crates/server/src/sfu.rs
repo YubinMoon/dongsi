@@ -266,6 +266,7 @@ pub(crate) fn spawn(
                 anchors: HashMap::new(),
                 last_liveness_check: Instant::now(),
                 last_period_log: Instant::now(),
+                by_source: HashMap::new(),
             };
             sfu.run(pkt_rx, cmd_rx);
         })?;
@@ -908,6 +909,9 @@ struct Sfu {
     last_liveness_check: Instant,
     /// 방송·시청자별 진단 요약을 마지막으로 남긴 때(`PERIOD_LOG_INTERVAL`).
     last_period_log: Instant,
+    /// 출발지 주소 → 그 주소의 패킷을 마지막으로 받은 세션의 `sessions` 위치(`session_for`). 위치가 낡았을 수 있어 쓸 때마다
+    /// `accepts`로 확인하고, 세션을 지우면 위치가 바뀌므로 통째로 비운다.
+    by_source: HashMap<SocketAddr, usize>,
 }
 
 #[allow(clippy::large_enum_variant)] // 짧게 쓰고 버리는 목록이라 Box로 할당하지 않는다.
@@ -1105,7 +1109,7 @@ impl Sfu {
                 contents,
             },
         );
-        let Some(idx) = self.sessions.iter().position(|s| s.rtc.accepts(&probe)) else {
+        let Some(idx) = self.session_for(p.source, &probe) else {
             self.socket.metrics.udp_received(Peer::Unknown, len);
             return;
         };
@@ -1123,6 +1127,21 @@ impl Sfu {
             debug!(session = session.id, "input error: {e}");
             session.rtc.disconnect();
         }
+    }
+
+    /// 이 패킷을 받을 세션의 `sessions` 위치.
+    ///
+    /// 세션은 str0m의 `accepts`(지명된 상대 주소, STUN ufrag, 쓸 수 있는 원격 후보)로 가린다. 패킷마다 모든 세션에 물으면
+    /// 비용이 세션 수에 비례하므로, 같은 출발지의 지난 패킷을 받은 세션(`by_source`)에 먼저 묻고 아니면 처음부터 훑는다.
+    fn session_for(&mut self, source: SocketAddr, probe: &Input) -> Option<usize> {
+        if let Some(&idx) = self.by_source.get(&source)
+            && self.sessions.get(idx).is_some_and(|s| s.rtc.accepts(probe))
+        {
+            return Some(idx);
+        }
+        let idx = self.sessions.iter().position(|s| s.rtc.accepts(probe))?;
+        self.by_source.insert(source, idx);
+        Some(idx)
     }
 
     /// 할 일이 있는 세션을 구동하고(`drive_ready`) 거기서 나온 미디어·키프레임 요청을 처리한 뒤, 가장 이른 타임아웃을
@@ -1175,6 +1194,8 @@ impl Sfu {
                 continue;
             }
             let mut s = self.sessions.swap_remove(i);
+            // 위치가 바뀌었다. 다음 패킷에서 다시 찾아 채운다.
+            self.by_source.clear();
             log_period(&mut s, window);
             debug!(session = s.id, "session ended");
             if s.role == Role::Publisher {
