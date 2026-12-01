@@ -37,7 +37,7 @@ export async function run(ctx) {
       live1 = r.status;
       rec.info("방송 설정(시작 직전 화면)", r.setup);
       rec.check(`broadcast_status: 로컬 랜, 포트 ${P}, 비밀번호 없음`, live1.hosting === "lan" && live1.port === P && !live1.locked, `hosting=${live1.hosting} port=${live1.port} locked=${live1.locked}`);
-      rec.check("broadcast_status: 소스 테스트 패턴, 소리 테스트 톤", /테스트 패턴/.test(live1.sourceName) && live1.audio === "testTone", `${live1.sourceName} / ${live1.audio}`);
+      rec.check("broadcast_status: 소스 테스트 패턴, 소리 테스트 톤", /테스트 패턴|Test pattern/.test(live1.sourceName) && live1.audio === "testTone", `${live1.sourceName} / ${live1.audio}`);
       rec.info("방송 크기·화질", `${live1.width}×${live1.height} ${JSON.stringify(live1.settings)}`);
       const notice = await page.locator("p.note", { hasText: PORT_NOTICE }).count();
       rec.check(`${P}을 점유하지 않았을 때 포트 대체 안내가 없음(DONGSI_PORT≠7884 오탐 확인)`, notice === 0, notice ? "안내가 떠 있음(잘못된 안내)" : "없음", "알려진 고장: 다른 작업자가 고치는 중");
