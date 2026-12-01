@@ -180,6 +180,8 @@ pub async fn open_watch_window(
         .title(title)
         .inner_size(1280.0, 760.0)
         .min_inner_size(480.0, 300.0)
+        // 메인 창과 같은 인자(한 데이터 폴더의 창은 인자가 같아야 열린다).
+        .additional_browser_args(crate::WEBVIEW_ARGS)
         // app.css의 --bg. WebView2가 준비되는 동안 흰 화면 대신 앱 바탕색이 보인다(메인 창은 tauri.conf.json).
         .background_color(tauri::window::Color(0x0d, 0x0e, 0x11, 0xff));
     // 프로필이 있으면 메인 창과 같은 WebView2 데이터 폴더를 쓴다.
