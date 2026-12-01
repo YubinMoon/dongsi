@@ -503,6 +503,98 @@ describe("syncConnected", () => {
 
 const flushAll = () => new Promise((r) => setTimeout(r, 0));
 
+describe("server-changed(방송 목록 다시 읽기)", () => {
+  /** 부른 순서대로 쌓이는 `connect_server` 응답. 시험이 원하는 순서로 돌려준다. */
+  function deferredReads() {
+    const resolvers: ((v: ServerLive) => void)[] = [];
+    mocks.connectServer.mockImplementation(() => new Promise<ServerLive>((r) => resolvers.push(r)));
+    return resolvers;
+  }
+  const named = (key: string, serverName: string): ServerLive => ({ ...live(key), serverName });
+
+  it("잇달아 온 알림의 응답 순서가 뒤집혀도 늦게 읽은 값이 남는다", async () => {
+    mocks.connectServer.mockImplementation(async (key: string) => live(key));
+    await initConnections();
+    await connect("a");
+    const reads = deferredReads();
+    mocks.handlers["server-changed"]({ payload: { key: "a" } });
+    mocks.handlers["server-changed"]({ payload: { key: "a" } });
+    expect(reads).toHaveLength(2);
+    reads[1](named("a", "new"));
+    await flushAll();
+    expect(conn.live.a.serverName).toBe("new");
+    reads[0](named("a", "old"));
+    await flushAll();
+    expect(conn.live.a.serverName).toBe("new");
+  });
+
+  it("시청 화면의 connect와 겹쳐도 먼저 시작한 읽기가 새 값을 덮지 않는다", async () => {
+    mocks.connectServer.mockImplementation(async (key: string) => live(key));
+    await initConnections();
+    await connect("a");
+    const reads = deferredReads();
+    const connecting = connect("a", { quiet: true });
+    mocks.handlers["server-changed"]({ payload: { key: "a" } });
+    expect(reads).toHaveLength(2);
+    reads[1](named("a", "new"));
+    await flushAll();
+    reads[0](named("a", "old"));
+    // connect를 부른 쪽(시청 화면)은 제 읽기의 값을 그대로 받는다.
+    expect((await connecting)?.serverName).toBe("old");
+    expect(conn.live.a.serverName).toBe("new");
+  });
+
+  it("늦게 시작한 읽기가 실패하면 먼저 시작한 읽기의 값을 쓴다", async () => {
+    mocks.connectServer.mockImplementation(async (key: string) => live(key));
+    await initConnections();
+    await connect("a");
+    const rejecters: ((e: unknown) => void)[] = [];
+    const resolvers: ((v: ServerLive) => void)[] = [];
+    mocks.connectServer.mockImplementation(
+      () =>
+        new Promise<ServerLive>((res, rej) => {
+          resolvers.push(res);
+          rejecters.push(rej);
+        }),
+    );
+    mocks.handlers["server-changed"]({ payload: { key: "a" } });
+    mocks.handlers["server-changed"]({ payload: { key: "a" } });
+    rejecters[1]({ message: "끊김" });
+    resolvers[0](named("a", "first"));
+    await flushAll();
+    expect(conn.live.a.serverName).toBe("first");
+  });
+
+  it("분리 시청 창은 방송 목록을 읽지 않는다(연결 목록만 맞춘다)", async () => {
+    vi.stubGlobal("location", { hash: "#/watch/a/b?popout=1" });
+    await initConnections();
+    mocks.connectedServers.mockResolvedValue(["a", "b"]);
+    await syncConnected();
+    mocks.handlers["server-changed"]({ payload: { key: "a" } });
+    mocks.handlers["server-changed"]({ payload: { key: "b" } });
+    await flushAll();
+    expect(conn.connected).toEqual(["a", "b"]);
+    expect(mocks.connectServer).not.toHaveBeenCalled();
+    // 시청 화면이 부르는 connect는 그대로 읽고 값을 돌려준다.
+    mocks.connectServer.mockImplementation(async (key: string) => live(key));
+    expect((await connect("a"))?.key).toBe("a");
+    expect(mocks.connectServer).toHaveBeenCalledTimes(1);
+  });
+
+  it("메인 창은 모르던 연결과 알림마다 방송 목록을 읽는다", async () => {
+    mocks.connectServer.mockImplementation(async (key: string) => live(key));
+    await initConnections();
+    mocks.connectedServers.mockResolvedValue(["a"]);
+    await syncConnected();
+    await flushAll();
+    expect(mocks.connectServer).toHaveBeenCalledTimes(1);
+    expect(conn.live.a.key).toBe("a");
+    mocks.handlers["server-changed"]({ payload: { key: "a" } });
+    await flushAll();
+    expect(mocks.connectServer).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("servers-changed", () => {
   it("이벤트가 오면 목록을 다시 읽는다", async () => {
     await initServerEvents();
