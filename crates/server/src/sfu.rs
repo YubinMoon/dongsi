@@ -354,6 +354,10 @@ struct Session {
     keyframe_limit: ViewerKeyframeLimit,
     /// 이 세션으로 마지막 패킷이 도착한 때(읽기 스레드가 받은 시각). 만들어진 때로 시작한다.
     last_rx: Instant,
+    /// str0m이 마지막으로 알려 준 다음 타임아웃(`drive_watch`가 갱신한다). 이 시각 전에는 입력이 없으면 할 일이 없다.
+    next_timeout: Instant,
+    /// 타임아웃 전이라도 바로 구동해야 한다: 패킷을 받았거나, 미디어를 썼거나, PLI를 요청했다(`Sfu::drive_ready`).
+    dirty: bool,
     /// 시청자: 비디오 송신 스트림의 RTX SSRC. 이 SSRC로 나간 패킷을 재전송으로 센다(`drive_watch`).
     video_rtx: Option<Ssrc>,
     /// str0m 통계의 누적값을 mid마다 마지막으로 본 값(NACK, PLI, FIR). 차이만 지표에 더한다(`counter_deltas`).
@@ -939,13 +943,7 @@ impl Sfu {
                 },
                 default(wait) => {}
             }
-            let now = Instant::now();
-            for s in &mut self.sessions {
-                if s.rtc.is_alive() {
-                    let _ = s.rtc.handle_input(Input::Timeout(now));
-                }
-            }
-            self.check_publisher_liveness(now);
+            self.check_publisher_liveness(Instant::now());
         }
         for s in &mut self.sessions {
             s.rtc.disconnect();
@@ -1076,6 +1074,8 @@ impl Sfu {
             video_gate: VideoGate::default(),
             keyframe_limit: ViewerKeyframeLimit::default(),
             last_rx: Instant::now(),
+            next_timeout: Instant::now(),
+            dirty: true,
             video_rtx: None,
             stats_seen: HashMap::new(),
             pub_period: PublisherPeriod::default(),
@@ -1118,27 +1118,38 @@ impl Sfu {
         // 알 수 없으므로, 이 세션에 알려 준 후보 주소를 목적지로 넘긴다.
         receive.destination = session.local;
         session.last_rx = session.last_rx.max(p.at);
+        session.dirty = true;
         if let Err(e) = session.rtc.handle_input(Input::Receive(p.at, receive)) {
             debug!(session = session.id, "input error: {e}");
             session.rtc.disconnect();
         }
     }
 
-    /// 모든 세션의 출력을 처리하고 가장 이른 타임아웃을 돌려준다.
+    /// 할 일이 있는 세션을 구동하고(`drive_ready`) 거기서 나온 미디어·키프레임 요청을 처리한 뒤, 가장 이른 타임아웃을
+    /// 돌려준다.
     fn drive_all(&mut self) -> Instant {
         let mut fanout: VecDeque<Fanout> = VecDeque::new();
-        let mut next = Instant::now() + Duration::from_millis(100);
-        for s in &mut self.sessions {
-            let t = drive(s, &self.socket, &mut fanout);
-            next = next.min(t);
-        }
-        // `forward`가 시청자 세션을 바로 구동하면서 새 항목을 더할 수 있다.
-        while let Some(f) = fanout.pop_front() {
-            match f {
-                Fanout::Media(broadcast, data) => self.forward(broadcast, data, &mut fanout),
-                Fanout::Keyframe(broadcast) => self.request_keyframe(broadcast, false),
-                Fanout::ViewerConnected(broadcast) => self.request_keyframe(broadcast, true),
+        // 입력을 받았거나 타임아웃이 된 세션만 구동한다(`drive_ready`).
+        self.drive_ready(true, &mut fanout);
+        // 구동에서 나온 미디어·키프레임 요청을 처리하고, 그 일로 할 일이 생긴 세션(미디어를 쓴 시청자, PLI를 요청한
+        // 방송자)을 바로 이어서 구동한다: 받은 프레임이 다음 패킷을 기다리지 않고 이번에 나간다. 구동이 다시 항목을
+        // 만들 수 있어 되풀이하되 횟수를 제한한다(제한에 걸리면 항목만 처리하고, 세션은 `dirty`로 남아 기다림 없이 다음
+        // 바퀴에서 구동된다).
+        let mut rounds = 0;
+        while !fanout.is_empty() {
+            // `forward`가 시청자 세션을 바로 구동하면서 새 항목을 더할 수 있다.
+            while let Some(f) = fanout.pop_front() {
+                match f {
+                    Fanout::Media(broadcast, data) => self.forward(broadcast, data, &mut fanout),
+                    Fanout::Keyframe(broadcast) => self.request_keyframe(broadcast, false),
+                    Fanout::ViewerConnected(broadcast) => self.request_keyframe(broadcast, true),
+                }
             }
+            if rounds == FANOUT_ROUNDS {
+                break;
+            }
+            rounds += 1;
+            self.drive_ready(false, &mut fanout);
         }
         // 키프레임이 아직 필요한 방송자에게 PLI를 (다시) 보낼 때가 됐는지 본다.
         let now = Instant::now();
@@ -1180,7 +1191,33 @@ impl Sfu {
         self.socket
             .metrics
             .set_webrtc_sessions(connected(Role::Publisher), connected(Role::Viewer));
-        next
+        // 아직 구동하지 못한 세션이 남았으면(위의 PLI, 횟수 제한에 걸린 항목) 기다리지 않는다.
+        if self.sessions.iter().any(|s| s.dirty) {
+            return now;
+        }
+        self.sessions
+            .iter()
+            .map(|s| s.next_timeout)
+            .fold(now + Duration::from_millis(100), Instant::min)
+    }
+
+    /// 할 일이 있는 세션만 구동한다: 타임아웃을 주고(`Input::Timeout`) 출력을 모두 처리한다.
+    ///
+    /// 할 일이 있다는 것은 `dirty`(패킷을 받음, 미디어를 씀, PLI를 요청함)이거나, `due`가 true일 때 str0m이 알려 준
+    /// 타임아웃(`next_timeout`)이 된 것이다. str0m은 입력이 없으면 그 타임아웃까지 할 일이 없으므로 나머지 세션은 건너뛴다.
+    /// 예전에는 루프를 돌 때마다(들어온 패킷마다) 모든 세션에 타임아웃을 주고 출력을 물어서, 비용이 패킷 수 × 세션 수였다.
+    fn drive_ready(&mut self, due: bool, fanout: &mut VecDeque<Fanout>) {
+        let now = Instant::now();
+        for s in &mut self.sessions {
+            if !(s.dirty || (due && s.next_timeout <= now)) {
+                continue;
+            }
+            s.dirty = false;
+            if s.rtc.is_alive() {
+                let _ = s.rtc.handle_input(Input::Timeout(now));
+            }
+            drive(s, &self.socket, fanout);
+        }
     }
 
     fn forward(&mut self, broadcast: u64, data: MediaData, fanout: &mut VecDeque<Fanout>) {
@@ -1250,14 +1287,17 @@ impl Sfu {
                     s.rtc.direct_api().remove_stream_tx(ssrc);
                     s.pending_tx.insert(mid, (ssrc, rtx));
                 }
+                s.dirty = true;
                 continue;
             }
+            // 쓴 미디어는 다음 타임아웃에서 패킷이 된다. 이번 `drive_all`에서 바로 구동한다.
+            s.dirty = true;
             if let Some((ssrc, rtx)) = fresh {
                 // 첫 패킷이 나가기 전에 SR이 만들어지면 RTP 시각을 알 수 없어 다시 "RTP 0"이 된다. str0m은
                 // 새 스트림의 첫 타임아웃에서 종류만 정하고(SR 없음) 패킷을 내보낼 때 RTP 시계를 정하므로,
                 // 여기서 타임아웃을 한 번 주고 곧바로 내보낸다.
                 let _ = s.rtc.handle_input(Input::Timeout(Instant::now()));
-                let (_, sent) = drive_watch(s, &self.socket, fanout, Some(ssrc));
+                let sent = drive_watch(s, &self.socket, fanout, Some(ssrc));
                 if !sent {
                     // 첫 패킷이 나가지 않았다. 다음 타임아웃이 "RTP 0" SR을 만들기 전에 스트림을 지우고 다음 미디어에서
                     // 다시 한다(비디오는 키프레임부터 다시 받는다).
@@ -1341,6 +1381,10 @@ fn flush_tx_queues(s: &mut Session, socket: &MeteredSocket, fanout: &mut VecDequ
     debug!(session = s.id, "could not drain the send queue");
 }
 
+/// `drive_all`이 한 번에 "항목 처리 → 그 일로 할 일이 생긴 세션 구동"을 되풀이하는 최대 횟수. 보통 한 번(방송자 프레임 →
+/// 시청자 송신)이나 두 번(시청자의 키프레임 요청 → 방송자 PLI)에 끝난다.
+const FANOUT_ROUNDS: usize = 4;
+
 /// `flush_tx_queues`가 한 번에 내보내는 최대 패킷 수(키프레임 몇 개 분량).
 const FLUSH_LIMIT: usize = 1024;
 
@@ -1353,6 +1397,8 @@ fn send_pli(p: &mut Session, now: Instant, metrics: &Metrics) {
         .and_then(|mid| p.rtc.writer(mid))
         .is_some_and(|mut w| w.request_keyframe(None, KeyframeRequestKind::Pli).is_ok());
     if sent {
+        // RTCP는 다음 타임아웃에 나가므로 바로 구동하게 한다.
+        p.dirty = true;
         p.keyframe.sent(now);
         metrics.sfu_pli_sent();
         p.pub_period.pli_sent += 1;
@@ -1389,38 +1435,40 @@ fn offer_mids(sdp: &str) -> Vec<Mid> {
         .collect()
 }
 
-fn drive(s: &mut Session, socket: &MeteredSocket, fanout: &mut VecDeque<Fanout>) -> Instant {
-    drive_watch(s, socket, fanout, None).0
+fn drive(s: &mut Session, socket: &MeteredSocket, fanout: &mut VecDeque<Fanout>) {
+    drive_watch(s, socket, fanout, None);
 }
 
-/// `drive_watch` 한 바퀴를 마칠 때: 방송자 세션이 비디오 프레임을 하나라도 꺼냈으면 그 수를 기록한다.
-fn finish_drive(s: &mut Session, socket: &MeteredSocket, video_frames: u32) {
+/// `drive_watch` 한 바퀴를 마칠 때: 다음 타임아웃을 적어 두고(`Sfu::drive_ready`), 방송자 세션이 비디오 프레임을 하나라도
+/// 꺼냈으면 그 수를 기록한다.
+fn finish_drive(s: &mut Session, socket: &MeteredSocket, video_frames: u32, next: Instant) {
+    s.next_timeout = next;
     if s.role == Role::Publisher && video_frames > 0 {
         socket.metrics.sfu_frames_per_drive(video_frames);
         s.pub_period.burst_max = s.pub_period.burst_max.max(video_frames);
     }
 }
 
-/// `drive`와 같고, `watch` SSRC의 RTP 패킷을 내보냈는지도 돌려준다.
+/// `drive`와 같고, `watch` SSRC의 RTP 패킷을 내보냈는지를 돌려준다. 다음 타임아웃은 `Session::next_timeout`에 적는다.
 fn drive_watch(
     s: &mut Session,
     socket: &MeteredSocket,
     fanout: &mut VecDeque<Fanout>,
     watch: Option<Ssrc>,
-) -> (Instant, bool) {
+) -> bool {
     let watch = watch.map(|s| *s);
     let mut seen = false;
     // 이 호출에서 나온 방송자 비디오 프레임 수(한 번에 내보낸 프레임 수, 지표 `dongsi_sfu_frames_per_drive`).
     let mut video_frames = 0u32;
     loop {
         if !s.rtc.is_alive() {
-            finish_drive(s, socket, video_frames);
-            return (Instant::now(), seen);
+            finish_drive(s, socket, video_frames, Instant::now());
+            return seen;
         }
         match s.rtc.poll_output() {
             Ok(Output::Timeout(t)) => {
-                finish_drive(s, socket, video_frames);
-                return (t, seen);
+                finish_drive(s, socket, video_frames, t);
+                return seen;
             }
             Ok(Output::Transmit(t)) => {
                 if watch.is_some() || s.video_rtx.is_some() {
@@ -1551,8 +1599,8 @@ fn drive_watch(
             Err(e) => {
                 warn!(session = s.id, "RTC error: {e}");
                 s.rtc.disconnect();
-                finish_drive(s, socket, video_frames);
-                return (Instant::now(), seen);
+                finish_drive(s, socket, video_frames, Instant::now());
+                return seen;
             }
         }
     }
