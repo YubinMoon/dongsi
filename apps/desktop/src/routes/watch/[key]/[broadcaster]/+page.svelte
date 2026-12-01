@@ -24,6 +24,7 @@
     devLogLine,
     effectiveMuted,
     FREEZE_INITIAL,
+    freshRead,
     isPopoutWindow,
     isTypingTarget,
     passwordSubtitle,
@@ -150,9 +151,16 @@
   const detailSections = $derived(stats ? detailedStatSections(stats, statOpts) : []);
   const name = $derived(info?.broadcasterName ?? t("watch.defaultName"));
 
+  /**
+   * 서버의 방송 목록 읽기. `server-changed`마다 부르므로 겹친 읽기를 하나로 모으고, 읽는 중에 알림이 또 왔으면 끝난 뒤
+   * 한 번 더 읽는다(`freshRead`). `connect`는 같은 key의 동시 호출을 한 요청으로 합치므로, 그러지 않으면 읽는 중에 온
+   * 알림이 그 알림보다 먼저 읽은 목록으로 끝나 옛 방송 정보(예: `capturePaused`)가 다음 알림까지 남는다.
+   */
+  const readLive = freshRead(() => connect(key));
+
   /** 서버의 방송 정보를 읽는다. 방송 중이면 true. */
   async function loadInfo(): Promise<boolean> {
-    const live = await connect(key);
+    const live = await readLive();
     if (!live) {
       if (status === "connecting") {
         const failure = cardFailure(conn.card[key]);

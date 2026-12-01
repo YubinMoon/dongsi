@@ -132,16 +132,39 @@ pub fn apply_publish_info(
     current: &Mutex<PublishInfo>,
     info: PublishInfo,
 ) -> CmdResult<bool> {
-    let changed = {
-        let mut current = current.lock().unwrap_or_else(|e| e.into_inner());
-        let changed = *current != info;
-        *current = info;
-        changed
-    };
-    if changed {
-        conn.send(ClientMsg::UpdatePublish { info })?;
+    change_publish_info(conn, current, |i| *i = info)
+}
+
+/// 방송 정보를 `change`로 고치고, 달라졌으면 서버에 `UpdatePublish`를 보낸다. 달라졌는지를 돌려준다.
+/// `UpdatePublish`는 여기서만 보낸다.
+///
+/// 읽기·고치기·보내기를 `current` 잠금 하나 안에서 한다. 방송 정보는 설정 변경 명령과 감시 스레드(캡처 멈춤, 출력 크기)가
+/// 같이 고치는데, 잠금을 놓고 보내면 먼저 고친 쪽이 나중에 보내 서버에 옛 값이 마지막으로 남을 수 있다. 보내기는 채널에
+/// 넣기만 하므로([`ServerConn::send`]) 잠금을 쥔 채 해도 기다리지 않는다.
+pub fn change_publish_info(
+    conn: &ServerConn,
+    current: &Mutex<PublishInfo>,
+    change: impl FnOnce(&mut PublishInfo),
+) -> CmdResult<bool> {
+    change_and_send(current, change, |info| {
+        conn.send(ClientMsg::UpdatePublish { info })
+    })
+}
+
+/// [`change_publish_info`]의 몸통. `send`는 `current` 잠금을 쥔 채 불린다(시험은 연결 없이 이것을 부른다).
+pub(crate) fn change_and_send(
+    current: &Mutex<PublishInfo>,
+    change: impl FnOnce(&mut PublishInfo),
+    send: impl FnOnce(PublishInfo) -> CmdResult<()>,
+) -> CmdResult<bool> {
+    let mut current = current.lock().unwrap_or_else(|e| e.into_inner());
+    let before = *current;
+    change(&mut current);
+    if *current == before {
+        return Ok(false);
     }
-    Ok(changed)
+    send(*current)?;
+    Ok(true)
 }
 
 /// 방송을 끝낸다. 순서:
@@ -168,5 +191,106 @@ pub async fn stop_publishing(
     conn.clear_viewers();
     if let Some(embedded) = embedded {
         embedded.teardown(hub).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc;
+
+    use super::*;
+
+    fn info() -> PublishInfo {
+        PublishInfo {
+            width: 1920,
+            height: 1080,
+            fps: 60,
+            has_audio: true,
+            capture_paused: false,
+        }
+    }
+
+    #[test]
+    fn publish_info_is_sent_only_when_it_changes_and_under_the_lock() {
+        let current = Mutex::new(info());
+        let mut sent = Vec::new();
+        // 같은 값이면 보내지 않는다.
+        let changed = change_and_send(
+            &current,
+            |i| i.fps = 60,
+            |i| {
+                sent.push(i);
+                Ok(())
+            },
+        );
+        assert_eq!(changed.ok(), Some(false));
+        assert!(sent.is_empty());
+        // 달라지면 고친 값을 잠금을 쥔 채 보낸다(다른 스레드가 그사이 고치고 먼저 보낼 수 없다).
+        let changed = change_and_send(
+            &current,
+            |i| i.capture_paused = true,
+            |i| {
+                assert!(current.try_lock().is_err(), "보내는 동안 잠금을 쥔다");
+                sent.push(i);
+                Ok(())
+            },
+        );
+        assert_eq!(changed.ok(), Some(true));
+        assert_eq!(
+            sent,
+            vec![PublishInfo {
+                capture_paused: true,
+                ..info()
+            }]
+        );
+        assert_eq!(*current.lock().unwrap(), sent[0]);
+        // 보내지 못해도(연결이 끊김) 값은 고쳐 둔다.
+        let failed = change_and_send(
+            &current,
+            |i| i.fps = 30,
+            |_| Err(CmdError::connection_lost()),
+        );
+        assert!(failed.is_err());
+        assert_eq!(current.lock().unwrap().fps, 30);
+    }
+
+    /// 두 스레드(설정 변경 명령과 감시 스레드처럼)가 겹쳐 고쳐도 서버에 마지막으로 간 값이 남은 값과 같다.
+    #[test]
+    fn the_last_publish_info_sent_is_the_current_one() {
+        const ROUNDS: u32 = 2000;
+        let current = Mutex::new(info());
+        let (tx, rx) = mpsc::channel::<PublishInfo>();
+        std::thread::scope(|s| {
+            let pause = tx.clone();
+            let current = &current;
+            // 감시 스레드: 캡처 멈춤만 고친다.
+            s.spawn(move || {
+                for n in 0..ROUNDS {
+                    let _ = change_and_send(
+                        current,
+                        |i| i.capture_paused = n % 2 == 0,
+                        |i| {
+                            let _ = pause.send(i);
+                            Ok(())
+                        },
+                    );
+                }
+            });
+            // 설정 변경: 멈춤은 그대로 두고 fps를 고친다.
+            s.spawn(move || {
+                for n in 0..ROUNDS {
+                    let _ = change_and_send(
+                        current,
+                        |i| i.fps = if n % 2 == 0 { 30 } else { 60 },
+                        |i| {
+                            let _ = tx.send(i);
+                            Ok(())
+                        },
+                    );
+                }
+            });
+        });
+        let last = rx.try_iter().last().expect("한 번은 보냈다");
+        assert_eq!(last, *current.lock().unwrap());
     }
 }

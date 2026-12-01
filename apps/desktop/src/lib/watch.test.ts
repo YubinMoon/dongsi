@@ -13,6 +13,7 @@ import {
   endedDescription,
   FREEZE_AFTER_MS,
   FREEZE_INITIAL,
+  freshRead,
   isPopoutHash,
   isTypingTarget,
   KEYFRAME_RETRY_MS,
@@ -299,6 +300,8 @@ describe("상태 전이", () => {
     expect(showCapturePaused("connected", { capturePaused: true })).toBe(true);
     // 값이 꺼지면 바로 지운다.
     expect(showCapturePaused("connected", { capturePaused: false })).toBe(false);
+    // 연결만 되면 보인다: 판정에 프레임 수가 없다(최소화 중에 들어와 첫 프레임이 없어도 `connected`가 된다).
+    expect(statusFromConnectionState("connected")).toEqual({ status: "connected" });
     // 영상이 보이지 않는 상태(상태 화면이 덮는다)에서는 겹치지 않는다.
     for (const status of ["connecting", "password", "ended", "error", "own"] as const) {
       expect(showCapturePaused(status, { capturePaused: true })).toBe(false);
@@ -317,6 +320,79 @@ describe("상태 전이", () => {
     expect(isTypingTarget("textarea", null)).toBe(true);
     expect(isTypingTarget("button", null)).toBe(false);
     expect(isTypingTarget("div", null)).toBe(false);
+  });
+});
+
+describe("freshRead(방송 정보 읽기 모으기)", () => {
+  /** 부를 때마다 손으로 끝내는 읽기 */
+  function manualRead() {
+    const calls: ((value: string) => void)[] = [];
+    const read = () => new Promise<string>((resolve) => calls.push(resolve));
+    return { calls, read };
+  }
+
+  it("겹치지 않으면 부를 때마다 읽는다", async () => {
+    const { calls, read } = manualRead();
+    const load = freshRead(read);
+    const a = load();
+    calls[0]("v1");
+    expect(await a).toBe("v1");
+    const b = load();
+    expect(calls.length).toBe(2);
+    calls[1]("v2");
+    expect(await b).toBe("v2");
+  });
+
+  it("읽는 중에 다시 부르면 끝난 뒤 한 번 더 읽고, 모두 새 값을 받는다(옛 값이 남지 않는다)", async () => {
+    const { calls, read } = manualRead();
+    const load = freshRead(read);
+    const applied: string[] = [];
+    const first = load().then((v) => applied.push(v));
+    // 첫 읽기가 끝나기 전에 알림이 두 번 더 왔다. 읽기는 겹쳐 돌지 않는다.
+    const second = load().then((v) => applied.push(v));
+    const third = load().then((v) => applied.push(v));
+    expect(calls.length).toBe(1);
+    // 첫 읽기는 알림보다 먼저 읽은 낡은 값(capturePaused=true)으로 끝난다. 그 값은 아무에게도 가지 않는다.
+    calls[0]("paused");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(applied).toEqual([]);
+    expect(calls.length).toBe(2);
+    calls[1]("playing");
+    await Promise.all([first, second, third]);
+    expect(applied).toEqual(["playing", "playing", "playing"]);
+    // 여러 번 겹쳐도 다시 읽기는 한 번이다.
+    expect(calls.length).toBe(2);
+  });
+
+  it("다시 읽는 중에 또 부르면 한 번 더 읽는다", async () => {
+    const { calls, read } = manualRead();
+    const load = freshRead(read);
+    const a = load();
+    void load();
+    calls[0]("v1");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(calls.length).toBe(2);
+    const c = load();
+    calls[1]("v2");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(calls.length).toBe(3);
+    calls[2]("v3");
+    expect(await a).toBe("v3");
+    expect(await c).toBe("v3");
+  });
+
+  it("읽기가 실패하면 기다리던 쪽이 오류를 받고 다음에는 새로 읽는다", async () => {
+    let n = 0;
+    const load = freshRead(async () => {
+      n += 1;
+      if (n === 1) throw new Error("끊김");
+      return n;
+    });
+    await expect(load()).rejects.toThrow("끊김");
+    expect(await load()).toBe(2);
   });
 });
 

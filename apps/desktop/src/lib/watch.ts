@@ -144,6 +144,38 @@ export function statusFromConnectionState(
   return null;
 }
 
+/**
+ * 겹친 읽기를 하나로 모은다(시청 화면의 방송 정보 읽기). 읽는 중에 다시 부르면 그 읽기를 같이 기다리되, 끝난 뒤 한 번 더
+ * 읽어 그 결과를 모두에게 준다.
+ * - 돌려주는 값은 늘 마지막으로 부른 뒤에 시작한 읽기의 것이다. 읽는 중에 온 알림(`server-changed`)이 그 알림보다 먼저
+ *   읽은 낡은 값으로 끝나지 않는다.
+ * - 읽기가 겹쳐 돌지 않으므로 늦게 온 옛 응답이 새 값을 덮지 않는다.
+ *
+ * 읽기가 실패(reject)하면 같이 기다리던 쪽 모두 그 오류를 받고, 다음에 부르면 새로 읽는다.
+ */
+export function freshRead<T>(read: () => Promise<T>): () => Promise<T> {
+  let running: Promise<T> | null = null;
+  let again = false;
+  return () => {
+    if (running) {
+      again = true;
+      return running;
+    }
+    running = (async () => {
+      try {
+        for (;;) {
+          again = false;
+          const result = await read();
+          if (!again) return result;
+        }
+      } finally {
+        running = null;
+      }
+    })();
+    return running;
+  };
+}
+
 /** 끝났거나 끊긴 상태에서만 같은 방송자가 다시 방송하면 다시 접속한다. */
 export function shouldResume(status: WatchStatus): boolean {
   return status === "ended" || status === "error";
@@ -162,6 +194,8 @@ export function showInfoBar(status: WatchStatus, hasInfo: boolean): boolean {
 /**
  * 멈춘 영상 위에 "창을 기다리는 중" 문구를 겹치는가: 영상이 보이는 상태(`connected`)이고 방송자가 캡처 멈춤(방송 중인 창이
  * 최소화됨)을 알렸을 때. 값이 꺼지면 바로 지운다. 옛 서버·옛 방송자는 값을 알리지 않으므로(없으면 false) 겹치지 않는다.
+ * `connected`는 미디어 연결(ICE·DTLS)만 보고 첫 프레임을 기다리지 않으므로(`statusFromConnectionState`), 최소화된 창으로
+ * 시작한 방송이나 최소화 중에 들어온 시청자도 프레임 없이 연결되는 대로 문구를 본다.
  */
 export function showCapturePaused(
   status: WatchStatus,

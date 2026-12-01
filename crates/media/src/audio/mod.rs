@@ -129,26 +129,29 @@ const RECHECK: Duration = Duration::from_secs(3);
 /// 여기에 맡기고, 오디오 스레드는 답이 오면 그때 캡처를 바꾼다. 처음 열 때와 대상을 바꿀 때([`AudioWorker::retarget`])는
 /// 예전처럼 오디오 스레드가 바로 확인한다(어차피 캡처를 새로 여는 동안 무음이다).
 struct TargetWatch {
-    /// 확인할 대상을 보낸다. 놓으면 스레드가 끝난다.
-    ask: Option<mpsc::Sender<AudioSource>>,
-    /// (물어본 대상, 그 대상의 캡처 대상). 물어본 뒤 대상이 바뀌었으면 받는 쪽이 버린다.
-    answer: mpsc::Receiver<(AudioSource, Result<Option<Target>, MediaError>)>,
+    /// (묻는 세대, 확인할 대상)을 보낸다. 놓으면 스레드가 끝난다.
+    ask: Option<mpsc::Sender<(u64, AudioSource)>>,
+    /// (물어본 세대, 그 대상의 캡처 대상). 세대가 지금과 다르면 받는 쪽이 버린다([`take`](Self::take)).
+    answer: mpsc::Receiver<(u64, TargetCheck)>,
     thread: Option<JoinHandle<()>>,
 }
+
+/// 캡처 대상 확인([`desired_target`])의 결과.
+type TargetCheck = Result<Option<Target>, MediaError>;
 
 impl TargetWatch {
     /// 스레드를 만들지 못하면 `None`(오디오 스레드가 예전처럼 직접 확인한다).
     fn spawn() -> Option<Self> {
-        let (ask, ask_rx) = mpsc::channel::<AudioSource>();
+        let (ask, ask_rx) = mpsc::channel::<(u64, AudioSource)>();
         let (answer_tx, answer) = mpsc::channel();
         let thread = std::thread::Builder::new()
             .name("dongsi-audio-target".into())
             .spawn(move || {
                 // 기본 출력 장치 확인이 COM을 쓴다.
                 let com = wasapi::initialize_mta().is_ok();
-                while let Ok(source) = ask_rx.recv() {
+                while let Ok((generation, source)) = ask_rx.recv() {
                     let want = desired_target(&source);
-                    if answer_tx.send((source, want)).is_err() {
+                    if answer_tx.send((generation, want)).is_err() {
                         break;
                     }
                 }
@@ -165,11 +168,23 @@ impl TargetWatch {
         })
     }
 
-    /// `source`의 캡처 대상을 확인해 달라고 한다. 스레드가 죽었으면 `false`.
-    fn ask(&self, source: &AudioSource) -> bool {
+    /// `source`의 캡처 대상을 확인해 달라고 한다. 답에는 `generation`이 그대로 붙어 온다. 스레드가 죽었으면 `false`.
+    fn ask(&self, generation: u64, source: &AudioSource) -> bool {
         self.ask
             .as_ref()
-            .is_some_and(|tx| tx.send(source.clone()).is_ok())
+            .is_some_and(|tx| tx.send((generation, source.clone())).is_ok())
+    }
+
+    /// 와 있는 답 가운데 세대가 `generation`인 것을 하나 꺼낸다(없으면 `None`). 다른 세대의 답은 버린다:
+    /// 물어본 뒤 오디오 스레드가 직접 확인했으니([`AudioWorker::check_target`]) 그 답은 낡았다. 대상이 같은지로는 가릴 수
+    /// 없다(확인하는 사이 대상이 A → B → A로 돌아오면 옛 답이 더 새로운 직접 확인 결과를 덮는다).
+    fn take(&self, generation: u64) -> Option<TargetCheck> {
+        loop {
+            let (asked, want) = self.answer.try_recv().ok()?;
+            if asked == generation {
+                return Some(want);
+            }
+        }
     }
 }
 
@@ -184,7 +199,7 @@ impl Drop for TargetWatch {
 }
 
 /// `source`를 지금 캡처하려면 무엇을 열어야 하는지. 테스트 톤은 `None`(캡처가 없다).
-fn desired_target(source: &AudioSource) -> Result<Option<Target>, MediaError> {
+fn desired_target(source: &AudioSource) -> TargetCheck {
     Ok(match source {
         AudioSource::TestTone => None,
         AudioSource::ProcessTree(pid) => Some(Target::Include(*pid)),
@@ -322,6 +337,9 @@ struct AudioWorker {
     timeline: Timeline,
     capture: Option<LoopbackCapture>,
     next_check: Instant,
+    /// 캡처 대상 확인의 세대. 오디오 스레드가 직접 확인할 때마다([`check_target`](Self::check_target)) 올리고,
+    /// 도우미 스레드에 물을 때 같이 보내 그 전에 물은 답을 가려낸다([`TargetWatch::take`]).
+    generation: u64,
     /// 주기 확인을 맡는 도우미 스레드. 테스트 톤이거나 만들지 못했으면 `None`.
     watch: Option<TargetWatch>,
     level: f32,
@@ -363,6 +381,7 @@ impl AudioWorker {
             timeline: Timeline::new(base),
             capture: None,
             next_check: Instant::now(),
+            generation: 0,
             watch: None,
             level: -100.0,
             boost: Boost::new(),
@@ -387,7 +406,9 @@ impl AudioWorker {
     }
 
     /// 캡처 대상을 지금 확인하고 달라졌으면 캡처를 다시 연다(처음 열 때, 대상을 바꿀 때, 도우미 스레드가 없을 때).
+    /// 도우미 스레드에 물어 둔 답은 이 확인보다 낡았으니 세대를 올려 버리게 한다.
     fn check_target(&mut self) {
+        self.generation += 1;
         self.next_check = Instant::now() + RECHECK;
         let want = desired_target(&self.source);
         self.apply_target(want);
@@ -395,7 +416,11 @@ impl AudioWorker {
 
     /// 주기 확인: 도우미 스레드에 맡기고 기다리지 않는다([`TargetWatch`]). 답은 [`take_answers`](Self::take_answers)가 받는다.
     fn request_check(&mut self) {
-        if self.watch.as_ref().is_some_and(|w| w.ask(&self.source)) {
+        if self
+            .watch
+            .as_ref()
+            .is_some_and(|w| w.ask(self.generation, &self.source))
+        {
             self.next_check = Instant::now() + RECHECK;
         } else {
             self.watch = None;
@@ -403,18 +428,15 @@ impl AudioWorker {
         }
     }
 
-    /// 도우미 스레드가 보낸 답을 적용한다. 물어본 뒤 대상이 바뀌었으면 그 답은 버린다.
+    /// 도우미 스레드가 보낸 답을 적용한다. 물어본 뒤 직접 확인했으면(대상을 바꿈) 그 답은 버린다.
     fn take_answers(&mut self) {
-        while let Some((source, want)) = self.watch.as_ref().and_then(|w| w.answer.try_recv().ok())
-        {
-            if source == self.source {
-                self.apply_target(want);
-            }
+        while let Some(want) = self.watch.as_ref().and_then(|w| w.take(self.generation)) {
+            self.apply_target(want);
         }
     }
 
     /// 확인한 캡처 대상 `want`가 지금 캡처와 다르면 캡처를 다시 연다.
-    fn apply_target(&mut self, want: Result<Option<Target>, MediaError>) {
+    fn apply_target(&mut self, want: TargetCheck) {
         let now = Instant::now();
         let want = match want {
             Ok(Some(t)) => t,
@@ -576,5 +598,49 @@ impl AudioWorker {
         } else {
             (self.level - fall).max(db)
         };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 세대가 `generation`인 답이 올 때까지 기다린다.
+    fn wait_answer(watch: &TargetWatch, generation: u64) -> TargetCheck {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            if let Some(want) = watch.take(generation) {
+                return want;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "도우미 스레드의 답이 오지 않았다"
+            );
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    #[test]
+    fn target_watch_answers_with_the_asked_generation() {
+        let watch = TargetWatch::spawn().expect("도우미 스레드");
+        assert!(watch.ask(1, &AudioSource::ProcessTree(7)));
+        assert_eq!(wait_answer(&watch, 1), Ok(Some(Target::Include(7))));
+        // 테스트 톤은 캡처가 없다.
+        assert!(watch.ask(2, &AudioSource::TestTone));
+        assert_eq!(wait_answer(&watch, 2), Ok(None));
+        assert_eq!(watch.take(2), None);
+    }
+
+    /// 확인하는 사이 대상이 A → B → A로 돌아와도(대상은 같고 세대만 다르다) 옛 답은 적용되지 않는다.
+    #[test]
+    fn target_watch_drops_answers_of_other_generations() {
+        let watch = TargetWatch::spawn().expect("도우미 스레드");
+        // 세대 1에서 A를 물었고, 그 뒤 대상이 B를 거쳐 A로 돌아와 세대가 3이 됐다.
+        assert!(watch.ask(1, &AudioSource::ProcessTree(7)));
+        assert!(watch.ask(3, &AudioSource::ProcessTree(7)));
+        assert_eq!(wait_answer(&watch, 3), Ok(Some(Target::Include(7))));
+        // 세대 1의 답은 세대 3의 답보다 먼저 왔고, 꺼내는 동안 버려졌다.
+        assert_eq!(watch.take(1), None);
+        assert_eq!(watch.take(3), None);
     }
 }

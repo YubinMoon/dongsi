@@ -13,7 +13,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use dongsi_core::priority::{ProcessBoost, TimerResolution};
-use dongsi_core::proto::{ClientMsg, MAX_PASSWORD_CHARS, PublishInfo, ViewerInfo};
+use dongsi_core::proto::{MAX_PASSWORD_CHARS, PublishInfo, ViewerInfo};
 use dongsi_core::{DEFAULT_PORT, InstallId, Invite, VideoSettings};
 use dongsi_media::{
     AudioPipeline, AudioSource, AudioStats, DISCORD_EXE_NAMES, EncodedAudio, EncodedVideo,
@@ -38,7 +38,7 @@ use crate::follow::{CurrentSource, FollowKind, Follower, HOLD, follow_kind, lock
 use crate::hub::{HOST_KEY, Hub, ServerConn};
 use crate::native;
 use crate::paths::{AppEnv, AppPaths};
-use crate::session::{OPUS_KBPS, apply_publish_info, connect_publisher, stop_publishing};
+use crate::session::{OPUS_KBPS, change_publish_info, connect_publisher, stop_publishing};
 use crate::store::Language;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -898,9 +898,8 @@ impl Monitor {
             }
             // 따라가기가 대상을 바꿨으면 바꾼 대상으로 본다. 틱마다 보고, 바뀌는 순간 바로 알린다(묶지 않는다).
             let paused = dongsi_media::window_minimized(&lock_source(&source).id);
-            if let Some(updated) = set_capture_paused(&info, paused) {
+            if report_capture_paused(&conn, &info, paused) {
                 info!(paused, "방송 정보의 캡처 멈춤을 알림");
-                let _ = conn.send(ClientMsg::UpdatePublish { info: updated });
             }
             tick = tick.wrapping_add(1);
             if tick.is_multiple_of(Self::SIZE_CHECK_TICKS) {
@@ -955,17 +954,15 @@ fn publish_info(settings: &VideoSettings, source: (u32, u32), has_audio: bool) -
     }
 }
 
-/// 캡처 멈춤(방송 중인 창이 최소화됨, `dongsi_media::window_minimized`)이 서버에 알린 값(`info`)과 다르면 고치고,
-/// 서버에 알릴 새 방송 정보를 돌려준다(같으면 `None`). 감시 스레드가 틱마다 지금 캡처 대상으로 부르고, 바뀌는 순간
-/// 바로 `UpdatePublish`를 보낸다(모니터·테스트 패턴은 늘 `false`). 알린 값과 견주므로 화면 전환·게임 창 따라가기로
-/// 대상이 바뀌거나 다른 곳이 `info`를 새로 써도 다음 틱에 맞는다.
-fn set_capture_paused(info: &Mutex<PublishInfo>, paused: bool) -> Option<PublishInfo> {
-    let mut info = info.lock().unwrap_or_else(|e| e.into_inner());
-    if info.capture_paused == paused {
-        return None;
-    }
-    info.capture_paused = paused;
-    Some(*info)
+/// 캡처 멈춤(방송 중인 창이 최소화됨, `dongsi_media::window_minimized`)이 서버에 알린 값(`info`)과 다르면 고쳐
+/// 알린다(`UpdatePublish`). 알렸으면 `true`. 감시 스레드가 틱마다 지금 캡처 대상으로 부르고, 바뀌는 순간 바로
+/// 알린다(모니터·테스트 패턴은 늘 `false`). 알린 값과 견주므로 화면 전환·게임 창 따라가기로 대상이 바뀌거나 다른 곳이
+/// `info`를 새로 써도 다음 틱에 맞는다. 고치기와 보내기는 한 잠금 안이다([`change_publish_info`]).
+fn report_capture_paused(conn: &ServerConn, info: &Mutex<PublishInfo>, paused: bool) -> bool {
+    matches!(
+        change_publish_info(conn, info, |i| i.capture_paused = paused),
+        Ok(true)
+    )
 }
 
 /// 인코더의 실제 출력 크기가 서버에 알린 값([`publish_info`])과 다르면 고쳐 알린다.
@@ -985,20 +982,20 @@ fn sync_output_size(
     let size = (stats.width, stats.height);
     let stable = *seen == Some(size);
     *seen = Some(size);
-    let mut info = info.lock().unwrap_or_else(|e| e.into_inner());
-    if !stable || (info.width, info.height) == size {
+    if !stable {
         return;
     }
-    info.width = size.0;
-    info.height = size.1;
-    let updated = *info;
-    drop(info);
-    info!(
-        width = size.0,
-        height = size.1,
-        "방송 정보의 출력 크기를 고침"
-    );
-    let _ = conn.send(ClientMsg::UpdatePublish { info: updated });
+    let changed = change_publish_info(conn, info, |i| {
+        i.width = size.0;
+        i.height = size.1;
+    });
+    if matches!(changed, Ok(true)) {
+        info!(
+            width = size.0,
+            height = size.1,
+            "방송 정보의 출력 크기를 고침"
+        );
+    }
 }
 
 async fn find_source(id: &SourceId) -> CmdResult<SourceInfo> {
@@ -1306,13 +1303,14 @@ pub async fn update_broadcast(
         let s = lock_source(&active.source);
         (s.width, s.height)
     };
-    // 캡처 멈춤은 감시 스레드가 정한 값을 그대로 둔다(설정 변경이 덮어쓰지 않는다).
-    let current = active.info();
-    let info = PublishInfo {
-        capture_paused: current.capture_paused,
-        ..publish_info(&settings, source, current.has_audio)
-    };
-    apply_publish_info(&active.conn, &active.info, info)?;
+    // 캡처 멈춤은 감시 스레드가 정한 값을 그대로 둔다(설정 변경이 덮어쓰지 않는다). 그 값을 읽는 것도 고치기·보내기와
+    // 같은 잠금 안이라, 그사이 감시 스레드가 알린 멈춤을 옛 값으로 되돌려 보내지 않는다.
+    change_publish_info(&active.conn, &active.info, |i| {
+        *i = PublishInfo {
+            capture_paused: i.capture_paused,
+            ..publish_info(&settings, source, i.has_audio)
+        };
+    })?;
     info!(?settings, "방송 설정 변경");
     Ok(status_of(active))
 }
@@ -1474,6 +1472,22 @@ pub async fn stop_before_exit(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::session::change_and_send;
+
+    /// 연결 없이 [`report_capture_paused`]가 하는 일을 한다: 보낸 방송 정보를 돌려준다(보내지 않았으면 `None`).
+    fn set_capture_paused(info: &Mutex<PublishInfo>, paused: bool) -> Option<PublishInfo> {
+        let mut sent = None;
+        let changed = change_and_send(
+            info,
+            |i| i.capture_paused = paused,
+            |i| {
+                sent = Some(i);
+                Ok(())
+            },
+        );
+        assert_eq!(changed.ok(), Some(sent.is_some()));
+        sent
+    }
 
     #[test]
     fn capture_paused_is_reported_only_when_it_changes() {
