@@ -76,6 +76,7 @@ mod raw_publisher;
 mod recovery;
 mod target;
 mod thumbnails;
+mod udp_rx;
 mod viewer;
 
 use std::net::SocketAddr;
