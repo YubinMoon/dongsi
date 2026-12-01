@@ -8,11 +8,13 @@
   import { conn, connectSoon, isConnected } from "$lib/stores/connections.svelte";
   import { serverStore } from "$lib/stores/servers.svelte";
   import type { LocalServerView, ServerLive } from "$lib/types";
+  import { pollWhileVisible } from "$lib/visiblePoll";
 
   /**
    * 홈 "방송 중"(D-071): 내가 볼 수 있는 방송을 한 목록으로.
    * - 저장한 서버: 레이아웃이 자동으로 연결해 두고(`startAutoConnect`), 서버가 보낸 방송 목록(`conn.live`)을 쓴다.
-   * - 같은 LAN·Tailscale: 마운트 때, 그리고 5초마다 로컬 감지로 찾는다. 화면을 떠나면 멈춘다.
+   * - 같은 LAN·Tailscale: 마운트 때, 그리고 5초마다 로컬 감지로 찾는다. 화면을 떠나면 멈추고, 창이 가려진 동안에는
+   *   찾지 않는다(찾을 때마다 UDP 질의를 보내고 Tailscale 피어를 묻는다). 창이 다시 보이면 바로 찾는다.
    */
   const SCAN_INTERVAL_MS = 5000;
   /** 방송 시간("30분")을 다시 계산하는 간격 */
@@ -61,10 +63,10 @@
 
   onMount(() => {
     void scan();
-    const scanTimer = setInterval(scan, SCAN_INTERVAL_MS);
+    const stopScan = pollWhileVisible(() => void scan(), SCAN_INTERVAL_MS);
     const clockTimer = setInterval(() => (now = Date.now()), CLOCK_INTERVAL_MS);
     return () => {
-      clearInterval(scanTimer);
+      stopScan();
       clearInterval(clockTimer);
     };
   });
