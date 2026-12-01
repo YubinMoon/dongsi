@@ -1655,7 +1655,6 @@ impl Worker {
         let hw_input = enc.is_hw_input();
         let t0 = Instant::now();
         let convert_ms;
-        let mut preview_failed: Option<String> = None;
         // 프레임마다 풀에서 새 버퍼(텍스처)를 받는다. 이전 프레임은 인코더가 아직 쥐고 있을 수 있어 다시 쓰지 않는다
         // (NVENC가 매핑한 동안 텍스처에 쓰면 안 된다).
         let mut frame = if hw_input {
@@ -1677,19 +1676,6 @@ impl Worker {
             conv.convert_to_texture(&tex, slice)?;
             drop(tex);
             convert_ms = t0.elapsed().as_secs_f32() * 1000.0;
-            // 화면이 미리 보기를 보고 있으면 간격마다 한 장. 보관한 원본을 GPU에서 작게 줄인 텍스처만 읽어 온다.
-            if let Some((max_w, max_h)) = self.shared.preview.take_turn(Instant::now()) {
-                // 요청은 가로·세로 상자다. 비율을 지켜 상자에 맞춘 크기의 긴 변으로 줄인다(`preview_rgba`는 긴 변 하나를 받는다).
-                let max = conv.source_size().map_or(max_w.max(max_h), |(sw, sh)| {
-                    let (w, h) = crate::preview::fit(sw, sh, max_w, max_h);
-                    w.max(h)
-                });
-                match conv.preview_rgba(max) {
-                    Ok(Some((w, h, rgba))) => self.shared.preview.put(w, h, rgba),
-                    Ok(None) => {}
-                    Err(e) => preview_failed = Some(e.to_string()),
-                }
-            }
             frame
         } else {
             // 읽어 오는 길: VP로 인코더 크기로 줄이고 NV12만 읽어 온다. 실패하면 `GpuConvert`로 방송을 멈춘다(D-105).
@@ -1753,10 +1739,23 @@ impl Worker {
             });
         }
         self.in_hw = false;
-        if let Some(reason) = preview_failed {
-            // 이 장치가 BGRA 비디오 출력을 지원하지 않는 등(hw 경로에는 시스템 메모리 YUV 프레임이 없어 swscale 미리 보기로 갈 수
-            // 없다). 다음 프레임부터 읽어 오기 경로로 내려가 그 YUV 프레임으로 미리 보기를 만든다.
-            self.zc_fall_back(format!("GPU 미리 보기를 만들지 못했습니다: {reason}"));
+        // zero-copy 길의 미리 보기: 화면이 보고 있으면 간격마다 한 장. 보관한 원본을 GPU에서 작게 줄인 텍스처만 읽어 온다.
+        // 읽어 올 때 GPU가 끝나기를 기다리므로(Map), 인코딩한 프레임을 넘긴 뒤에 만든다(변환과 인코딩 사이에서 만들면 그
+        // 프레임이 그만큼 늦게 나간다).
+        if hw_input && let Some((max_w, max_h)) = self.shared.preview.take_turn(Instant::now()) {
+            let (_, conv) = self.source.gfx_mut();
+            // 요청은 가로·세로 상자다. 비율을 지켜 상자에 맞춘 크기의 긴 변으로 줄인다(`preview_rgba`는 긴 변 하나를 받는다).
+            let max = conv.source_size().map_or(max_w.max(max_h), |(sw, sh)| {
+                let (w, h) = crate::preview::fit(sw, sh, max_w, max_h);
+                w.max(h)
+            });
+            match conv.preview_rgba(max) {
+                Ok(Some((w, h, rgba))) => self.shared.preview.put(w, h, rgba),
+                Ok(None) => {}
+                // 이 장치가 BGRA 비디오 출력을 지원하지 않는 등(hw 경로에는 시스템 메모리 YUV 프레임이 없어 swscale 미리 보기로
+                // 갈 수 없다). 다음 프레임부터 읽어 오기 경로로 내려가 그 YUV 프레임으로 미리 보기를 만든다.
+                Err(e) => self.zc_fall_back(format!("GPU 미리 보기를 만들지 못했습니다: {e}")),
+            }
         }
         Ok(())
     }
