@@ -25,7 +25,8 @@ pub mod store;
 pub mod update;
 pub mod viewing;
 
-use std::sync::Arc;
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex};
 
 use tauri::{Manager, WebviewWindowBuilder};
 
@@ -50,6 +51,47 @@ fn create_main_window(app: &tauri::AppHandle, paths: &AppPaths) -> tauri::Result
     }
     builder.build()?;
     Ok(())
+}
+
+/// 최소화돼 있어 WebView2에 "보이지 않는다"고 알려 둔 창의 이름표([`sync_webview_visibility`]).
+#[derive(Default)]
+struct MinimizedWindows(Mutex<HashSet<String>>);
+
+impl MinimizedWindows {
+    /// 창의 최소화 여부를 적는다. 지난번과 달라졌으면 true.
+    fn set(&self, label: &str, minimized: bool) -> bool {
+        let mut set = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if minimized {
+            set.insert(label.to_owned())
+        } else {
+            set.remove(label)
+        }
+    }
+}
+
+/// 창을 최소화하면 WebView2에 보이지 않는다고 알리고, 되돌리면 다시 보인다고 알린다.
+///
+/// WebView2는 자식 창이라 부모 창이 최소화된 것을 스스로 알지 못하고, 호스트가 `IsVisible`로 알려 줘야 한다(wry는
+/// 알리지 않는다). 알리지 않으면 최소화한 창도 계속 그리고 화면의 `document.hidden`이 거짓으로 남아, 창이 가려진
+/// 동안 쉬게 해 둔 화면의 폴링(송출 미리 보기 0.1초, 캡처 대상 미리 보기 3초, 홈 로컬 감지 5초, 방송 상태 1초)이
+/// 최소화한 채로도 돈다. 최소화·되돌리기 때 오는 크기 변경과 포커스를 받을 때 지금 상태를 보고, 바뀌었을 때만 알린다.
+fn sync_webview_visibility(window: &tauri::Window) {
+    let Ok(minimized) = window.is_minimized() else {
+        return;
+    };
+    let changed = window
+        .try_state::<MinimizedWindows>()
+        .is_some_and(|w| w.set(window.label(), minimized));
+    if !changed {
+        return;
+    }
+    #[cfg(windows)]
+    if let Some(webview) = window.app_handle().get_webview_window(window.label()) {
+        let _ = webview.with_webview(move |w| {
+            // SAFETY: with_webview는 살아 있는 웹뷰의 컨트롤러를 메인 스레드에서 넘긴다.
+            let _ = unsafe { w.controller().SetIsVisible(!minimized) };
+        });
+    }
 }
 
 /// tracing을 시작한다. 개발 빌드는 stdout만. 배포 빌드는 콘솔이 없으므로 로그 파일에만 쓰고(D-088),
@@ -149,6 +191,7 @@ pub fn run() {
             app.manage(viewing::WatchSessions::default());
             app.manage(update::Updates::default());
             app.manage(report::Reports::default());
+            app.manage(MinimizedWindows::default());
             create_main_window(app.handle(), &paths)?;
             update::start(app.handle(), env.update_endpoint.clone());
             // 프런트엔드가 app_ready를 부르지 못해도(스크립트 오류 등) 메인 창은 보이게 한다.
@@ -161,13 +204,20 @@ pub fn run() {
             app.manage(env);
             Ok(())
         })
-        // 닫힌 창의 시청은 화면이 끝낼 수 없으니 여기서 지운다.
-        .on_window_event(|window, event| {
-            if let tauri::WindowEvent::Destroyed = event
-                && let Some(sessions) = window.try_state::<viewing::WatchSessions>()
-            {
-                sessions.window_closed(window.label());
+        .on_window_event(|window, event| match event {
+            // 닫힌 창의 시청은 화면이 끝낼 수 없으니 여기서 지운다.
+            tauri::WindowEvent::Destroyed => {
+                if let Some(sessions) = window.try_state::<viewing::WatchSessions>() {
+                    sessions.window_closed(window.label());
+                }
+                if let Some(minimized) = window.try_state::<MinimizedWindows>() {
+                    minimized.set(window.label(), false);
+                }
             }
+            tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Focused(true) => {
+                sync_webview_visibility(window);
+            }
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             splash::app_ready,
@@ -225,4 +275,22 @@ pub fn run() {
                 broadcast::shutdown_on_exit(app);
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn minimized_windows_report_only_changes() {
+        let windows = MinimizedWindows::default();
+        // 크기만 바뀐 창(최소화 아님)은 알릴 것이 없다.
+        assert!(!windows.set("main", false));
+        assert!(windows.set("main", true));
+        assert!(!windows.set("main", true));
+        // 창마다 따로 본다.
+        assert!(!windows.set("watch-a", false));
+        assert!(windows.set("main", false));
+        assert!(!windows.set("main", false));
+    }
 }
