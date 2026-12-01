@@ -50,6 +50,7 @@ describe("liveTiles", () => {
     startedAt: nowSec - 30 * 60,
     passwordSaved: false,
     mine: false,
+    capturePaused: false,
     ...extra,
   });
   const live = (key: string, broadcasts: BroadcastView[]): ServerLive => ({

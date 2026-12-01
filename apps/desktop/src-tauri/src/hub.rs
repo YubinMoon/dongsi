@@ -887,6 +887,7 @@ mod tests {
             viewers: 0,
             started_at: 0,
             thumbnail,
+            capture_paused: false,
         }
     }
 
@@ -954,6 +955,7 @@ mod tests {
             height: 720,
             fps: 30,
             has_audio: false,
+            capture_paused: false,
         }
     }
 

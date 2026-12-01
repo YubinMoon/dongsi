@@ -221,6 +221,8 @@ export type MessageKey =
   | "live.switched"
   | "live.switchAudioApp"
   | "live.switchAudioSystem"
+  | "live.capturePaused"
+  | "live.capturePausedTip"
   | "stats.title"
   | "stats.connected"
   | "stats.connecting"
@@ -283,6 +285,7 @@ export type MessageKey =
   | "watch.fullscreen"
   | "watch.statsCopied"
   | "watch.statsCopyFailed"
+  | "watch.capturePaused"
   | "watchStats.measuring"
   | "watchStats.summary"
   | "watchStats.detailed"
@@ -905,6 +908,8 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "live.switched": "{name:(으)로} 바꿨습니다",
   "live.switchAudioApp": "소리는 이 앱의 소리만 보냅니다.",
   "live.switchAudioSystem": "소리는 시스템 소리(Discord 제외)로 바뀝니다.",
+  "live.capturePaused": "방송 중인 창이 최소화되어 시청자 화면이 멈췄습니다.",
+  "live.capturePausedTip": "창을 다시 띄워 보아요.",
   "stats.title": "상태",
   "stats.connected": "연결됨",
   "stats.connecting": "연결 중",
@@ -967,6 +972,7 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "watch.fullscreen": "전체 화면",
   "watch.statsCopied": "진단 통계를 복사했습니다",
   "watch.statsCopyFailed": "통계를 복사하지 못했습니다",
+  "watch.capturePaused": "창이 다시 올라오기를 기다리고 있습니다.",
   "watchStats.measuring": "측정 중",
   "watchStats.summary": "요약",
   "watchStats.detailed": "상세",
@@ -1468,6 +1474,8 @@ export const en: Readonly<Partial<Record<MessageKey, string>>> = {
   "live.switched": "Switched to {name}",
   "live.switchAudioApp": "Only this app's sound is sent.",
   "live.switchAudioSystem": "The sound changes to system audio (without Discord).",
+  "live.capturePaused": "The window you're broadcasting is minimized, so viewers see a frozen picture.",
+  "live.capturePausedTip": "Try bringing the window back up.",
   "stats.title": "Status",
   "stats.connected": "Connected",
   "stats.connecting": "Connecting",
@@ -1530,6 +1538,7 @@ export const en: Readonly<Partial<Record<MessageKey, string>>> = {
   "watch.fullscreen": "Full screen",
   "watch.statsCopied": "Diagnostic stats copied",
   "watch.statsCopyFailed": "Could not copy the stats",
+  "watch.capturePaused": "Waiting for the window to come back.",
   "watchStats.measuring": "Measuring",
   "watchStats.summary": "Summary",
   "watchStats.detailed": "Details",

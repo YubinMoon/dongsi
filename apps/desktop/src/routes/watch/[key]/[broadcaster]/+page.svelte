@@ -28,6 +28,7 @@
     isTypingTarget,
     passwordSubtitle,
     shouldResume,
+    showCapturePaused,
     showInfoBar,
     showLive,
     statsIntervalMs,
@@ -766,6 +767,13 @@
 >
   <video bind:this={video} class:shown={status === "connected"} autoplay playsinline aria-label={t("watch.video")}></video>
 
+  <!-- 방송 중인 창이 최소화돼 영상이 마지막 장면에서 멈춘 동안 겹친다(방송자가 알린 값, 꺼지면 바로 지운다). -->
+  {#if showCapturePaused(status, info)}
+    <div class="capture-paused">
+      <p role="status">{t("watch.capturePaused")}</p>
+    </div>
+  {/if}
+
   {#if status !== "connected"}
     <StageBackdrop {hue} dim={status === "ended" || status === "error" || status === "own"}>
       {#if status === "password"}
@@ -866,5 +874,28 @@
 
   video.shown {
     visibility: visible;
+  }
+
+  /* 멈춘 영상을 살짝 어둡게 하고 가운데에 문구를 둔다. 누르기·더블클릭은 그대로 아래(영상)로 간다. */
+  .capture-paused {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+  }
+
+  .capture-paused p {
+    max-width: 100%;
+    padding: 10px 16px;
+    border-radius: var(--r-btn);
+    background: rgba(16, 17, 20, 0.82);
+    box-shadow: inset 0 0 0 1px var(--line);
+    font-size: 14px;
+    color: var(--text);
+    text-align: center;
+    text-wrap: pretty;
   }
 </style>

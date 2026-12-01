@@ -128,6 +128,7 @@ export function buildFixtures(nowMs = Date.now()) {
     startedAt: ago(30 * 60 + 20),
     passwordSaved: false,
     mine: false,
+    capturePaused: false,
   };
   const doyun = {
     broadcasterId: "Lw8sD3fG5hJ1kZ6xC9vBnQ",
@@ -141,6 +142,7 @@ export function buildFixtures(nowMs = Date.now()) {
     startedAt: ago(90 * 60 + 20),
     passwordSaved: true,
     mine: false,
+    capturePaused: false,
   };
   const seoyeon = {
     broadcasterId: "Pf1aE4uI7oY2tR5eW8qZmK",
@@ -154,6 +156,7 @@ export function buildFixtures(nowMs = Date.now()) {
     startedAt: ago(75),
     passwordSaved: false,
     mine: false,
+    capturePaused: false,
   };
 
   /** connect_server가 돌려주는 값(서버 id 키). */
@@ -335,6 +338,7 @@ export function buildFixtures(nowMs = Date.now()) {
     sourceKind: "window",
     sourceMonitor: null,
     sourceWaiting: false,
+    capturePaused: false,
     audio: "systemExceptDiscord",
     audioBoost: 100,
     settings: { width: 1920, height: 1080, fps: 60, bitrateKbps: 4500 },

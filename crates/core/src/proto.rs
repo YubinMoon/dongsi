@@ -219,6 +219,15 @@ pub struct PublishInfo {
     pub height: u32,
     pub fps: u32,
     pub has_audio: bool,
+    /// 캡처가 멈췄다(방송 중인 창이 최소화돼 새 프레임이 오지 않는다). 시청 화면이 멈춘 영상 위에 문구를 겹친다.
+    /// 0.2.x 패치에서 더했다: 없으면 `false`이고 `false`면 싣지 않는다(옛 서버는 모르는 필드라 버린다).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub capture_paused: bool,
+}
+
+/// `false`인 선택 값을 JSON에서 뺀다(`skip_serializing_if`).
+fn is_false(v: &bool) -> bool {
+    !*v
 }
 
 /// 방송 목록 항목.
@@ -239,6 +248,9 @@ pub struct BroadcastInfo {
     /// 그림이 없거나 비밀번호 방송이면 없다.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thumbnail: Option<u64>,
+    /// 방송자가 알린 캡처 멈춤([`PublishInfo::capture_paused`]). 없으면 `false`(옛 서버·옛 방송자)이고 `false`면 싣지 않는다.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub capture_paused: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -613,7 +625,110 @@ mod tests {
             viewers: 2,
             started_at: 1_700_000_000,
             thumbnail,
+            capture_paused: false,
         }
+    }
+
+    /// 0.2.1까지의 `PublishInfo` 모양(`capturePaused` 없음). 새 방송자가 보내는 JSON을 옛 서버가 읽는지 본다.
+    #[derive(Debug, PartialEq, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct PublishInfoV0_2_1 {
+        width: u32,
+        height: u32,
+        fps: u32,
+        has_audio: bool,
+    }
+
+    /// 0.2.1까지의 `BroadcastInfo` 모양(`capturePaused` 없음). 새 서버가 보내는 목록을 옛 앱이 읽는지 본다.
+    #[derive(Debug, PartialEq, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct BroadcastInfoV0_2_1 {
+        broadcaster: InstallId,
+        name: String,
+        width: u32,
+        height: u32,
+        fps: u32,
+        has_audio: bool,
+        locked: bool,
+        viewers: u32,
+        started_at: u64,
+        #[serde(default)]
+        thumbnail: Option<u64>,
+    }
+
+    #[test]
+    fn capture_paused_json_shape_and_v0_2_1_compat() {
+        let live = PublishInfo {
+            width: 1920,
+            height: 1080,
+            fps: 60,
+            has_audio: true,
+            capture_paused: false,
+        };
+        let paused = PublishInfo {
+            capture_paused: true,
+            ..live
+        };
+        // false면 싣지 않는다: 0.2.1의 JSON과 글자까지 같다.
+        let live_json = serde_json::to_string(&ClientMsg::UpdatePublish { info: live }).unwrap();
+        assert_eq!(
+            live_json,
+            r#"{"type":"updatePublish","info":{"width":1920,"height":1080,"fps":60,"hasAudio":true}}"#
+        );
+        // true면 camelCase로 싣는다.
+        let paused_json = serde_json::to_value(ClientMsg::UpdatePublish { info: paused }).unwrap();
+        assert_eq!(
+            paused_json,
+            serde_json::json!({
+                "type": "updatePublish",
+                "info": { "width": 1920, "height": 1080, "fps": 60, "hasAudio": true, "capturePaused": true }
+            })
+        );
+        assert_eq!(
+            serde_json::from_value::<ClientMsg>(paused_json.clone()).unwrap(),
+            ClientMsg::UpdatePublish { info: paused }
+        );
+        // 옛 방송자(필드 없음)의 JSON은 false로 읽힌다.
+        assert_eq!(
+            serde_json::from_str::<ClientMsg>(&live_json).unwrap(),
+            ClientMsg::UpdatePublish { info: live }
+        );
+        // 옛 서버는 모르는 필드를 버리고 나머지를 읽는다.
+        assert_eq!(
+            serde_json::from_value::<PublishInfoV0_2_1>(paused_json["info"].clone()).unwrap(),
+            PublishInfoV0_2_1 {
+                width: 1920,
+                height: 1080,
+                fps: 60,
+                has_audio: true,
+            }
+        );
+
+        // 방송 목록 항목도 같다.
+        let item = sample_info(Some(9));
+        let json = serde_json::to_value(&item).unwrap();
+        assert!(json.get("capturePaused").is_none());
+        let paused_item = BroadcastInfo {
+            capture_paused: true,
+            ..item.clone()
+        };
+        let paused_json = serde_json::to_value(&paused_item).unwrap();
+        assert_eq!(paused_json["capturePaused"], true);
+        assert_eq!(
+            serde_json::from_value::<BroadcastInfo>(paused_json.clone()).unwrap(),
+            paused_item
+        );
+        // 옛 서버의 목록(필드 없음)은 false로 읽힌다.
+        assert_eq!(serde_json::from_value::<BroadcastInfo>(json).unwrap(), item);
+        // 옛 앱은 새 서버의 목록에서 모르는 필드를 버린다.
+        let old: BroadcastInfoV0_2_1 = serde_json::from_value(paused_json).unwrap();
+        assert_eq!((old.name.as_str(), old.thumbnail), ("철수", Some(9)));
+        let list = ServerMsg::Broadcasts {
+            broadcasts: vec![paused_item],
+        };
+        let text = serde_json::to_string(&list).unwrap();
+        assert!(text.contains(r#""capturePaused":true"#));
+        assert_eq!(serde_json::from_str::<ServerMsg>(&text).unwrap(), list);
     }
 
     #[test]

@@ -2,6 +2,8 @@
   import { t } from "$lib/i18n/index.svelte";
   import { onMount } from "svelte";
   import Icon from "../Icon.svelte";
+  import Tip from "../Tip.svelte";
+  import Notice from "./Notice.svelte";
   import Panel from "./Panel.svelte";
   import SwitchSourceDialog from "./SwitchSourceDialog.svelte";
   import { api } from "$lib/api";
@@ -75,6 +77,11 @@
   <div class="screen">
     <canvas bind:this={canvas} class:shown aria-label={t("live.preview")}></canvas>
   </div>
+  <!-- 방송 중인 창이 최소화돼 캡처가 멈췄다: 시청자 화면도 이 마지막 장면에서 멈춰 있다. -->
+  {#if status.capturePaused}
+    <Notice tone="warn" icon="alert" boxed>{t("live.capturePaused")}</Notice>
+    <Tip>{t("live.capturePausedTip")}</Tip>
+  {/if}
 </Panel>
 
 <SwitchSourceDialog bind:open={switching} {status} />
