@@ -348,6 +348,8 @@ pub struct BroadcastStatus {
     source_monitor: Option<MonitorLabel>,
     /// 캡처 대상이 닫혀 다음 창을 기다리는 중(게임 창 따라가기).
     source_waiting: bool,
+    /// 방송 중인 창이 최소화돼 캡처가 멈췄다(시청자 화면이 마지막 장면에서 멈춘다). 서버에 알린 값 그대로다.
+    capture_paused: bool,
     audio: AudioMode,
     /// 소리 증폭(%, 100~300). 시청자에게 보내는 소리에 곱하는 배율이다.
     audio_boost: u32,
@@ -704,6 +706,7 @@ async fn start_impl(
             video: video.clone(),
             conn: conn.clone(),
             info: info.clone(),
+            source: current.clone(),
             stop: stop_flag.clone(),
             follower: follower.clone(),
             presence: broadcaster.presence.clone(),
@@ -765,6 +768,8 @@ struct Monitor {
     video: Arc<VideoPipeline>,
     conn: Arc<ServerConn>,
     info: Arc<Mutex<PublishInfo>>,
+    /// 지금 캡처 대상(화면 전환·게임 창 따라가기가 바꾼다). 창이 최소화됐는지 볼 때 쓴다.
+    source: CurrentSource,
     stop: Arc<AtomicBool>,
     /// 게임 창 따라가기(롤 창을 방송할 때만, 화면 전환이 바꾼다).
     follower: FollowerSlot,
@@ -851,6 +856,7 @@ impl Monitor {
             video,
             conn,
             info,
+            source,
             stop,
             follower,
             presence,
@@ -889,6 +895,12 @@ impl Monitor {
                 && let Some(f) = f.as_mut()
             {
                 f.tick(&video);
+            }
+            // 따라가기가 대상을 바꿨으면 바꾼 대상으로 본다. 틱마다 보고, 바뀌는 순간 바로 알린다(묶지 않는다).
+            let paused = dongsi_media::window_minimized(&lock_source(&source).id);
+            if let Some(updated) = set_capture_paused(&info, paused) {
+                info!(paused, "방송 정보의 캡처 멈춤을 알림");
+                let _ = conn.send(ClientMsg::UpdatePublish { info: updated });
             }
             tick = tick.wrapping_add(1);
             if tick.is_multiple_of(Self::SIZE_CHECK_TICKS) {
@@ -939,7 +951,21 @@ fn publish_info(settings: &VideoSettings, source: (u32, u32), has_audio: bool) -
         height,
         fps: settings.fps,
         has_audio,
+        capture_paused: false,
     }
+}
+
+/// 캡처 멈춤(방송 중인 창이 최소화됨, `dongsi_media::window_minimized`)이 서버에 알린 값(`info`)과 다르면 고치고,
+/// 서버에 알릴 새 방송 정보를 돌려준다(같으면 `None`). 감시 스레드가 틱마다 지금 캡처 대상으로 부르고, 바뀌는 순간
+/// 바로 `UpdatePublish`를 보낸다(모니터·테스트 패턴은 늘 `false`). 알린 값과 견주므로 화면 전환·게임 창 따라가기로
+/// 대상이 바뀌거나 다른 곳이 `info`를 새로 써도 다음 틱에 맞는다.
+fn set_capture_paused(info: &Mutex<PublishInfo>, paused: bool) -> Option<PublishInfo> {
+    let mut info = info.lock().unwrap_or_else(|e| e.into_inner());
+    if info.capture_paused == paused {
+        return None;
+    }
+    info.capture_paused = paused;
+    Some(*info)
 }
 
 /// 인코더의 실제 출력 크기가 서버에 알린 값([`publish_info`])과 다르면 고쳐 알린다.
@@ -1091,6 +1117,7 @@ fn status_of(a: &Active) -> BroadcastStatus {
         source_kind,
         source_monitor,
         source_waiting: a.video.is_waiting_source(),
+        capture_paused: a.info().capture_paused,
         audio: a.audio_mode,
         audio_boost: a.audio_boost,
         settings: a.video.settings(),
@@ -1279,7 +1306,12 @@ pub async fn update_broadcast(
         let s = lock_source(&active.source);
         (s.width, s.height)
     };
-    let info = publish_info(&settings, source, active.info().has_audio);
+    // 캡처 멈춤은 감시 스레드가 정한 값을 그대로 둔다(설정 변경이 덮어쓰지 않는다).
+    let current = active.info();
+    let info = PublishInfo {
+        capture_paused: current.capture_paused,
+        ..publish_info(&settings, source, current.has_audio)
+    };
     apply_publish_info(&active.conn, &active.info, info)?;
     info!(?settings, "방송 설정 변경");
     Ok(status_of(active))
@@ -1442,6 +1474,34 @@ pub async fn stop_before_exit(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn capture_paused_is_reported_only_when_it_changes() {
+        let settings = VideoSettings::DEFAULT;
+        let info = Mutex::new(publish_info(&settings, (1920, 1080), true));
+        // 방송 시작 때는 멈춤이 아니다. 같은 값이면 알리지 않는다.
+        assert!(!info.lock().unwrap().capture_paused);
+        assert_eq!(set_capture_paused(&info, false), None);
+        // 최소화되는 순간 한 번 알리고, 그대로면 다시 알리지 않는다.
+        let sent = set_capture_paused(&info, true).expect("멈춤을 알려야 한다");
+        assert!(sent.capture_paused);
+        assert_eq!(set_capture_paused(&info, true), None);
+        // 그사이 크기를 고쳐도(`sync_output_size`가 하는 일) 멈춤은 그대로다.
+        {
+            let mut i = info.lock().unwrap();
+            i.width = 1280;
+            i.height = 720;
+        }
+        assert!(info.lock().unwrap().capture_paused);
+        assert_eq!(set_capture_paused(&info, true), None);
+        // 다른 곳이 방송 정보를 새로 써서 멈춤이 지워져도 다음 틱에 다시 알린다.
+        *info.lock().unwrap() = publish_info(&settings, (1920, 1080), true);
+        assert!(set_capture_paused(&info, true).is_some());
+        // 창이 다시 올라오면 바로 푼다. 크기 같은 다른 값은 그대로 싣는다.
+        let sent = set_capture_paused(&info, false).expect("풀림을 알려야 한다");
+        assert!(!sent.capture_paused);
+        assert_eq!(sent, *info.lock().unwrap());
+    }
 
     #[test]
     fn audio_boost_is_clamped_to_100_through_300() {

@@ -20,6 +20,7 @@ import {
   passwordLabel,
   passwordSubtitle,
   shouldResume,
+  showCapturePaused,
   showInfoBar,
   showLive,
   sparklineGeometry,
@@ -293,6 +294,19 @@ describe("상태 전이", () => {
     expect(showInfoBar("ended", true)).toBe(false);
     expect(showInfoBar("password", true)).toBe(false);
     expect(showInfoBar("connected", false)).toBe(false);
+  });
+  it("캡처 멈춤 문구: 재생 중이고 방송자가 멈춤을 알렸을 때만", () => {
+    expect(showCapturePaused("connected", { capturePaused: true })).toBe(true);
+    // 값이 꺼지면 바로 지운다.
+    expect(showCapturePaused("connected", { capturePaused: false })).toBe(false);
+    // 영상이 보이지 않는 상태(상태 화면이 덮는다)에서는 겹치지 않는다.
+    for (const status of ["connecting", "password", "ended", "error", "own"] as const) {
+      expect(showCapturePaused(status, { capturePaused: true })).toBe(false);
+    }
+    // 방송 정보가 없거나, 옛 서버·옛 방송자라 값이 없으면 겹치지 않는다.
+    expect(showCapturePaused("connected", null)).toBe(false);
+    expect(showCapturePaused("connected", undefined)).toBe(false);
+    expect(showCapturePaused("connected", {} as { capturePaused: boolean })).toBe(false);
   });
   it("키 입력 가로채기 예외", () => {
     expect(isTypingTarget("INPUT", "password")).toBe(true);

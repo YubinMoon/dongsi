@@ -1,5 +1,6 @@
 import { errorCode, errorMessage, errorParts, protocolMismatch, versionMismatchCopy, type Sentence } from "./errors";
 import type { AttemptState } from "./tabs";
+import type { BroadcastView } from "./types";
 import { fmtMbps } from "./bitrate";
 import { fmt, qualityLabel } from "./format";
 import { t } from "./i18n/index.svelte";
@@ -156,6 +157,17 @@ export function showLive(status: WatchStatus, hasInfo: boolean): boolean {
 /** 오른쪽 위 시청자 수: 방송 정보가 있고, 끝남·비밀번호 상태가 아닐 때(시안) */
 export function showInfoBar(status: WatchStatus, hasInfo: boolean): boolean {
   return hasInfo && status !== "ended" && status !== "password";
+}
+
+/**
+ * 멈춘 영상 위에 "창을 기다리는 중" 문구를 겹치는가: 영상이 보이는 상태(`connected`)이고 방송자가 캡처 멈춤(방송 중인 창이
+ * 최소화됨)을 알렸을 때. 값이 꺼지면 바로 지운다. 옛 서버·옛 방송자는 값을 알리지 않으므로(없으면 false) 겹치지 않는다.
+ */
+export function showCapturePaused(
+  status: WatchStatus,
+  info: Pick<BroadcastView, "capturePaused"> | null | undefined,
+): boolean {
+  return status === "connected" && info?.capturePaused === true;
 }
 
 /** 입력 중인 요소에서는 F·M 키를 가로채지 않는다. 음량 슬라이더는 예외. */

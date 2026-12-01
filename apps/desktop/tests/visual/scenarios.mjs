@@ -1127,6 +1127,26 @@ export function createScenarios(fx = buildFixtures()) {
       mock: watchMock(watchPlaying),
       steps: [...watchPlayingReady, { waitFor: { role: "button", name: "통계" } }, { wait: 300 }],
     }),
+    s("b-watch-capture-paused", {
+      note: "하린 방송 재생 중에 방송자의 창이 최소화됨(capturePaused): 멈춘 영상 위에 '창이 다시 올라오기를 기다리고 있습니다.' 문구가 겹친다(위·아래 막대는 그대로)",
+      hash: watchHash(harin),
+      mock: {
+        ...watchMock(watchPlaying),
+        connect_server: connectPerServer(
+          {
+            ...fx.live,
+            [home.id]: {
+              ...fx.live[home.id],
+              broadcasts: fx.live[home.id].broadcasts.map((b) =>
+                b.broadcasterId === harin.broadcasterId ? { ...b, capturePaused: true } : b,
+              ),
+            },
+          },
+          {},
+        ),
+      },
+      steps: [...watchPlayingReady, { waitFor: { css: ".capture-paused [role=status]" } }, { wait: 300 }],
+    }),
     s("b-watch-playing-idle", {
       note: "b-watch-playing에서 마우스를 4초 움직이지 않음: 위·아래 막대가 사라지고 영상 위 커서도 숨김",
       hash: watchHash(harin),
@@ -1332,6 +1352,13 @@ export function createScenarios(fx = buildFixtures()) {
         { waitFor: { text: "소리는 이 앱의 소리만 보냅니다." } },
         { wait: 300 },
       ],
+    }),
+    s("b-live-capture-paused", {
+      note: "방송 중인 창이 최소화됨(capturePaused): 미리 보기 아래에 '방송 중인 창이 최소화되어 시청자 화면이 멈췄습니다.' 안내와 Tip '창을 다시 띄워 보아요.'",
+      viewport: { width: 1100, height: 900 },
+      hash: "#/broadcast",
+      mock: { broadcast_status: { ...fx.broadcastLive, capturePaused: true } },
+      steps: [{ waitFor: { text: "공유 코드 복사" } }, { waitFor: { text: "창을 다시 띄워 보아요." } }, { wait: 300 }],
     }),
     s("b-live-notices", {
       note: "방송 중: 포트 7885 대체, UPnP 이중 NAT, Discord 실행 중 아님",

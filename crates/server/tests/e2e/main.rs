@@ -1360,6 +1360,7 @@ async fn update_publish() {
         height: 1440,
         fps: 60,
         has_audio: false,
+        capture_paused: false,
     };
     b.send(ClientMsg::UpdatePublish { info: new });
     obs.wait_list("바뀐 정보가 목록에 반영됨", |l| {
@@ -1378,6 +1379,7 @@ async fn update_publish() {
         height: 360,
         fps: 15,
         has_audio: true,
+        capture_paused: false,
     };
     let mut impostor = Client::open(&t, "가짜 방송자", id, None).await;
     obs.send(ClientMsg::UpdatePublish { info: bogus });
@@ -1401,4 +1403,101 @@ async fn update_publish() {
         obs.poll_msg(Duration::from_millis(50)).await,
         Next::Timeout | Next::Msg(_)
     ));
+}
+
+/// 캡처 멈춤 알림(0.2.x 패치): 방송자가 `UpdatePublish`에 `capturePaused`를 실으면 시청자의 방송 목록에 나오고, 끄면
+/// 사라진다. 필드가 없는 옛 방송자의 JSON도 그대로 받는다. 보낸 시각부터 시청자가 `Broadcasts`를 받기까지 걸린
+/// 시간을 재서 출력한다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn capture_paused_signal() {
+    let t = Target::shared_with(1).await;
+    let mut b = Client::connect(&t, "멈춤 방송자").await;
+    let id = b.id;
+    let _p = b.publish(info(), None).await.unwrap();
+    let mut viewer = Client::connect(&t, "멈춤 시청자").await;
+    viewer
+        .wait_list("방송이 보임", |l| find(l, id).is_some())
+        .await;
+    assert!(
+        !find(&viewer.list, id).unwrap().capture_paused,
+        "알리기 전에는 멈춤이 아니어야 합니다"
+    );
+
+    // 옛 방송자(0.2.1까지)가 보내는 JSON에는 capturePaused가 없다. 새 앱도 false면 싣지 않으므로 같은 글이다.
+    let live = info();
+    let paused = PublishInfo {
+        capture_paused: true,
+        ..live
+    };
+    let old_json = serde_json::to_string(&ClientMsg::UpdatePublish { info: live }).unwrap();
+    assert!(
+        !old_json.contains("capturePaused"),
+        "false일 때 필드를 실었습니다: {old_json}"
+    );
+    assert!(
+        serde_json::to_string(&ClientMsg::UpdatePublish { info: paused })
+            .unwrap()
+            .contains(r#""capturePaused":true"#)
+    );
+
+    // 켜고 끄기를 되풀이하며 UpdatePublish를 보낸 시각부터 시청자가 바뀐 목록을 받기까지를 잰다.
+    let mut delays = Vec::new();
+    for round in 0..5 {
+        for want in [true, false] {
+            let sent = Instant::now();
+            b.send(ClientMsg::UpdatePublish {
+                info: if want { paused } else { live },
+            });
+            viewer
+                .wait_list("캡처 멈춤이 목록에 반영됨", |l| {
+                    find(l, id).is_some_and(|x| x.capture_paused == want)
+                })
+                .await;
+            let took = sent.elapsed();
+            println!(
+                "capture_paused_signal: {round}회 {} → 시청자 Broadcasts까지 {:.2} ms",
+                if want { "멈춤" } else { "풀림" },
+                took.as_secs_f64() * 1000.0
+            );
+            delays.push(took);
+        }
+    }
+    let max = delays.iter().max().unwrap();
+    let avg = delays.iter().sum::<Duration>() / delays.len() as u32;
+    println!(
+        "capture_paused_signal: 신호 지연 평균 {:.2} ms, 최대 {:.2} ms ({}번)",
+        avg.as_secs_f64() * 1000.0,
+        max.as_secs_f64() * 1000.0,
+        delays.len()
+    );
+    // 서버는 받자마자 목록을 다시 보낸다. 넉넉한 상한으로 묶여 늦어지는 것만 잡는다.
+    assert!(
+        *max < Duration::from_secs(1),
+        "캡처 멈춤 알림이 늦게 왔습니다: {max:?}"
+    );
+
+    // 멈춘 채로 늦게 들어온 시청자도 Welcome의 목록에서 바로 안다.
+    b.send(ClientMsg::UpdatePublish { info: paused });
+    viewer
+        .wait_list("캡처 멈춤이 목록에 반영됨", |l| {
+            find(l, id).is_some_and(|x| x.capture_paused)
+        })
+        .await;
+    let mut late = Client::connect(&t, "늦은 시청자").await;
+    late.wait_list("늦게 들어와도 멈춤이 보임", |l| {
+        find(l, id).is_some_and(|x| x.capture_paused)
+    })
+    .await;
+    // 크기만 바꾼 갱신(옛 방송자 모양, 필드 없음)은 멈춤을 끈다: 서버는 마지막으로 받은 방송 정보를 그대로 쓴다.
+    b.send(ClientMsg::UpdatePublish {
+        info: PublishInfo {
+            width: 1280,
+            height: 720,
+            ..live
+        },
+    });
+    late.wait_list("필드 없는 갱신이 반영됨", |l| {
+        find(l, id).is_some_and(|x| !x.capture_paused && x.width == 1280 && x.height == 720)
+    })
+    .await;
 }
