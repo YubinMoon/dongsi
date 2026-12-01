@@ -434,10 +434,12 @@ async fn keyframe_request_retried_until_keyframe() {
         waiting >= 3,
         "키프레임이 오지 않는데 PLI가 {waiting}번뿐입니다({secs:.1}초)"
     );
-    // 재시도는 500ms에 한 번(`PLI_INTERVAL`)이라 secs초 동안 최대 secs*2 + 처음 한 번.
+    // 재시도는 500ms에 한 번(`PLI_INTERVAL`)이라 secs초 동안 최대 secs*2 + 처음 한 번. 서버는 PLI를 정한 시각으로
+    // 간격을 재고 RTCP는 다음 타임아웃에 나가서, 방송자가 받은 간격은 500ms보다 조금 짧을 수 있다(WSL 서버에서 첫
+    // 간격 0.487초). 그래서 끝 무렵의 PLI 하나가 secs 안에 들어오는 만큼(0.1초) 여유를 둔다.
     assert!(
-        waiting as f64 <= secs * 2.0 + 1.0,
-        "PLI가 너무 잦습니다: {secs:.1}초에 {waiting}번"
+        waiting as f64 <= (secs + 0.1) * 2.0 + 1.0,
+        "PLI가 너무 잦습니다: {secs:.2}초에 {waiting}번"
     );
 
     // 키프레임이 오면 멈춘다(오가는 중이던 요청 하나는 허용).
