@@ -16,8 +16,8 @@ use futures_util::{SinkExt, StreamExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio_rustls::TlsAcceptor;
-use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
+use tokio_tungstenite::tungstenite::{Message, Utf8Bytes};
 use tracing::{debug, info, warn};
 
 use crate::ServerConfig;
@@ -49,7 +49,28 @@ pub struct ServerStats {
 }
 
 struct Conn {
-    tx: mpsc::UnboundedSender<ServerMsg>,
+    tx: ConnTx,
+}
+
+/// 접속의 쓰기 쪽(`handle_conn`)으로 보내는 것.
+enum Out {
+    Msg(ServerMsg),
+    /// 이미 JSON으로 만든 메시지. 여러 접속에 같은 내용을 보낼 때 한 번만 만들어 나눠 쓴다(`Shared::publish_list`).
+    Json(Utf8Bytes),
+}
+
+/// 접속 하나에 메시지를 보내는 손잡이.
+#[derive(Clone)]
+struct ConnTx(mpsc::UnboundedSender<Out>);
+
+impl ConnTx {
+    fn send(&self, msg: ServerMsg) -> Result<(), mpsc::error::SendError<Out>> {
+        self.0.send(Out::Msg(msg))
+    }
+
+    fn send_json(&self, json: Utf8Bytes) -> Result<(), mpsc::error::SendError<Out>> {
+        self.0.send(Out::Json(json))
+    }
 }
 
 struct Broadcast {
@@ -155,11 +176,17 @@ impl Shared {
     /// 방송 목록이 바뀌었을 때: 모든 접속자에게 알리고, 감지 응답과 통계를 갱신한다.
     fn publish_list(&self, state: &State) {
         let list = state.broadcast_list();
-        for conn in state.conns.values() {
-            let _ = conn.tx.send(ServerMsg::Broadcasts {
-                broadcasts: list.clone(),
-            });
+        // 모든 접속에 같은 목록이 간다. 접속마다 목록을 복제해 따로 JSON으로 만들지 않고, 한 번 만든 글을 나눠 쓴다.
+        let msg = ServerMsg::Broadcasts { broadcasts: list };
+        if let Ok(json) = serde_json::to_string(&msg) {
+            let json = Utf8Bytes::from(json);
+            for conn in state.conns.values() {
+                let _ = conn.tx.send_json(json.clone());
+            }
         }
+        let ServerMsg::Broadcasts { broadcasts: list } = msg else {
+            return;
+        };
         for b in state.broadcasts.values() {
             if let Some(conn) = state.conns.get(&b.conn) {
                 let _ = conn.tx.send(ServerMsg::Viewers {
@@ -404,7 +431,8 @@ async fn handle_conn(
     let candidate_ip = candidate_ip(connected_ip, local, peer);
     let candidate = SocketAddr::new(candidate_ip, media_port(&shared, candidate_ip, peer.ip()));
 
-    let (tx, mut rx) = mpsc::unbounded_channel::<ServerMsg>();
+    let (tx, mut rx) = mpsc::unbounded_channel::<Out>();
+    let tx = ConnTx(tx);
     let conn_id = {
         let mut state = shared.lock();
         let id = state.next_id();
@@ -440,11 +468,16 @@ async fn handle_conn(
         loop {
             tokio::select! {
                 out = rx.recv() => {
-                    let Some(msg) = out else { break };
-                    let closing = matches!(msg, ServerMsg::Closing { .. });
-                    let text = serde_json::to_string(&msg).map_err(|e| e.to_string())?;
+                    let Some(out) = out else { break };
+                    let (text, closing) = match out {
+                        Out::Msg(msg) => (
+                            Utf8Bytes::from(serde_json::to_string(&msg).map_err(|e| e.to_string())?),
+                            matches!(msg, ServerMsg::Closing { .. }),
+                        ),
+                        Out::Json(text) => (text, false),
+                    };
                     let len = text.len();
-                    sink.send(Message::text(text)).await.map_err(|e| e.to_string())?;
+                    sink.send(Message::Text(text)).await.map_err(|e| e.to_string())?;
                     metrics.signaling_sent(len);
                     if closing {
                         break;
@@ -606,7 +639,7 @@ struct ConnCtx {
     can_publish: bool,
     peer_ip: IpAddr,
     candidate: SocketAddr,
-    tx: mpsc::UnboundedSender<ServerMsg>,
+    tx: ConnTx,
     /// 최근 [`THUMBNAIL_GET_WINDOW`] 안에 내준 썸네일 시각.
     thumbnail_gets: Mutex<VecDeque<Instant>>,
 }
