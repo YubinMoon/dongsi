@@ -32,6 +32,15 @@ use tauri::{Manager, WebviewWindowBuilder};
 
 use paths::{AppEnv, AppPaths};
 
+/// WebView2에 주는 추가 인자. 메인 창과 분리 시청 창이 같이 쓴다(한 데이터 폴더를 쓰는 창은 인자가 같아야 한다).
+///
+/// 인자를 직접 주면 wry가 넣던 기본값이 빠지므로 그대로 적는다(wry `webview2/mod.rs`: `--disable-features=…`와 자동
+/// 재생). 더하는 것은 `--disable-background-timer-throttling` 하나다. 최소화한 창을 WebView2에 숨김으로 알리면
+/// ([`sync_webview_visibility`]) 숨은 화면의 타이머 제한(1초 단위, 5분 뒤에는 1분 단위)도 같이 걸리는데, 화면의 타이머
+/// (저장한 서버 자동 재연결 2초, 시청자 알림음)는 최소화한 동안에도 전처럼 제때 돌아야 한다.
+pub const WEBVIEW_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+     --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling";
+
 /// 메인 창을 만든다. `tauri.conf.json`의 `main` 창 설정을 쓰고, 프로필이 있으면
 /// 제목에 이름을 붙이고 WebView2 데이터 폴더를 따로 쓴다(두 인스턴스가 같이 뜨게).
 fn create_main_window(app: &tauri::AppHandle, paths: &AppPaths) -> tauri::Result<()> {
@@ -43,7 +52,8 @@ fn create_main_window(app: &tauri::AppHandle, paths: &AppPaths) -> tauri::Result
         .find(|w| w.label == "main")
         .cloned()
         .ok_or_else(|| tauri::Error::WindowNotFound)?;
-    let mut builder = WebviewWindowBuilder::from_config(app, &config)?;
+    let mut builder =
+        WebviewWindowBuilder::from_config(app, &config)?.additional_browser_args(WEBVIEW_ARGS);
     if let Some(dir) = &paths.webview_dir {
         builder = builder
             .title(paths.window_title(&config.title))
@@ -58,6 +68,14 @@ fn create_main_window(app: &tauri::AppHandle, paths: &AppPaths) -> tauri::Result
 struct MinimizedWindows(Mutex<HashSet<String>>);
 
 impl MinimizedWindows {
+    /// 이 창을 숨겼다고 적어 두었는가.
+    fn contains(&self, label: &str) -> bool {
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(label)
+    }
+
     /// 창의 최소화 여부를 적는다. 지난번과 달라졌으면 true.
     fn set(&self, label: &str, minimized: bool) -> bool {
         let mut set = self.0.lock().unwrap_or_else(|e| e.into_inner());
@@ -75,21 +93,33 @@ impl MinimizedWindows {
 /// 알리지 않는다). 알리지 않으면 최소화한 창도 계속 그리고 화면의 `document.hidden`이 거짓으로 남아, 창이 가려진
 /// 동안 쉬게 해 둔 화면의 폴링(송출 미리 보기 0.1초, 캡처 대상 미리 보기 3초, 홈 로컬 감지 5초, 방송 상태 1초)이
 /// 최소화한 채로도 돈다. 최소화·되돌리기 때 오는 크기 변경과 포커스를 받을 때 지금 상태를 보고, 바뀌었을 때만 알린다.
+///
+/// 알린 것이 성공했을 때만 적어 둔다([`MinimizedWindows`]). 실패하면 적은 것이 그대로라 다음 크기 변경·포커스 때 다시
+/// 알린다(되돌린 창이 숨김으로 남지 않게). 최소화 여부를 읽지 못하면 보이는 것으로 본다.
 fn sync_webview_visibility(window: &tauri::Window) {
-    let Ok(minimized) = window.is_minimized() else {
+    let minimized = window.is_minimized().unwrap_or(false);
+    let label = window.label();
+    let Some(noted) = window.try_state::<MinimizedWindows>() else {
         return;
     };
-    let changed = window
-        .try_state::<MinimizedWindows>()
-        .is_some_and(|w| w.set(window.label(), minimized));
-    if !changed {
+    if noted.contains(label) == minimized {
         return;
     }
     #[cfg(windows)]
-    if let Some(webview) = window.app_handle().get_webview_window(window.label()) {
+    if let Some(webview) = window.app_handle().get_webview_window(label) {
+        let (app, label) = (window.app_handle().clone(), label.to_owned());
         let _ = webview.with_webview(move |w| {
             // SAFETY: with_webview는 살아 있는 웹뷰의 컨트롤러를 메인 스레드에서 넘긴다.
-            let _ = unsafe { w.controller().SetIsVisible(!minimized) };
+            match unsafe { w.controller().SetIsVisible(!minimized) } {
+                Ok(()) => {
+                    if let Some(noted) = app.try_state::<MinimizedWindows>() {
+                        noted.set(&label, minimized);
+                    }
+                }
+                Err(e) => {
+                    tracing::warn!("WebView2에 창 `{label}`의 보임 여부를 알리지 못했습니다: {e}")
+                }
+            }
         });
     }
 }
@@ -292,5 +322,29 @@ mod tests {
         assert!(!windows.set("watch-a", false));
         assert!(windows.set("main", false));
         assert!(!windows.set("main", false));
+    }
+
+    #[test]
+    fn minimized_windows_remember_hidden_windows() {
+        let windows = MinimizedWindows::default();
+        assert!(!windows.contains("main"));
+        windows.set("main", true);
+        assert!(windows.contains("main"));
+        assert!(!windows.contains("watch-a"));
+        windows.set("main", false);
+        assert!(!windows.contains("main"));
+    }
+
+    #[test]
+    fn webview_args_keep_wry_defaults() {
+        // 인자를 직접 주면 wry 기본값이 빠진다. 기본값(wry 0.57 `webview2/mod.rs`)과 자동 재생을 그대로 둔다.
+        for arg in [
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection",
+            "--autoplay-policy=no-user-gesture-required",
+            "--disable-background-timer-throttling",
+        ] {
+            assert!(WEBVIEW_ARGS.split_whitespace().any(|a| a == arg), "{arg}");
+        }
+        assert_eq!(WEBVIEW_ARGS.split_whitespace().count(), 3);
     }
 }

@@ -3,6 +3,7 @@ import { api } from "$lib/api";
 import { errorCode, errorMessage, fingerprintMismatch, protocolMismatch } from "$lib/errors";
 import { addConnected, mergeBackend, removeKey, serverStatus, type AttemptState, type ServerStatus } from "$lib/tabs";
 import { toast } from "$lib/toast.svelte";
+import { isPopoutWindow } from "$lib/watch";
 import type { CmdError, KeyEvent, ServerClosedEvent, ServerLive } from "$lib/types";
 import { refreshServers, serverById, serverStore } from "./servers.svelte";
 
@@ -163,11 +164,30 @@ export async function syncConnected(): Promise<void> {
   }
 }
 
+/** `connect_server`를 부른 순서. 서버 상태(`conn.live`)는 더 늦게 부른 읽기의 값만 덮는다(`putLive`). */
+let liveReads = 0;
+/** 서버 key → `conn.live`에 지금 들어 있는 값을 읽은 순번 */
+const liveRead = new Map<string, number>();
+
+/**
+ * 읽은 서버 상태를 넣는다. `read`는 그 읽기를 시작할 때 받은 순번(`++liveReads`)이다. 같은 서버를 겹쳐 읽다가
+ * (`server-changed`가 잇달아 오거나 시청 화면의 `connect`와 겹침) 응답 순서가 뒤집히면, 먼저 시작한 읽기의 옛 값
+ * (예: `capturePaused`)이 새 값을 덮지 않게 버린다.
+ */
+function putLive(key: string, read: number, live: ServerLive) {
+  if ((liveRead.get(key) ?? 0) > read) return;
+  liveRead.set(key, read);
+  conn.live[key] = live;
+}
+
 async function refreshLive(key: string): Promise<void> {
-  if (!isConnected(key)) return;
+  // 분리 시청 창은 서버의 방송 목록(홈·서버 화면·방송 시작 화면)을 보이지 않고, 시청 화면은 제 방송 정보를 따로
+  // 읽는다(`connect`). 이 창에서는 읽지 않는다.
+  if (isPopoutWindow() || !isConnected(key)) return;
+  const read = ++liveReads;
   try {
     const live = await api.connectServer(key);
-    if (isConnected(key)) conn.live[key] = live;
+    if (isConnected(key)) putLive(key, read, live);
   } catch {
     // 연결이 끊긴 것이면 곧 server-closed가 온다.
   }
@@ -199,6 +219,7 @@ export async function initConnections(): Promise<void> {
 
 async function doConnect(key: string): Promise<ServerLive | null> {
   const firstTime = serverById(key)?.fingerprint === null;
+  const read = ++liveReads;
   try {
     const live = await api.connectServer(key);
     // 기다리는 동안 사용자가 끊었으면(연결 끊기·삭제와 겹침) 결과를 버리고 늦게 열린 연결도 닫는다.
@@ -210,7 +231,7 @@ async function doConnect(key: string): Promise<ServerLive | null> {
     delete conn.card[key];
     delete conn.closedReason[key];
     setConnected(addConnected(conn.connected, key));
-    conn.live[key] = live;
+    putLive(key, read, live);
     // 첫 접속이면 이때 인증서 지문이 저장됐으니 목록을 다시 읽는다.
     if (firstTime) await refreshServers();
     return live;
