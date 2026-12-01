@@ -34,6 +34,7 @@ use str0m::{Candidate, Event, Input, Output, Rtc};
 
 use crate::impair::{Fate, Impair};
 use crate::media::{delta_frame, payload, video_frame};
+use crate::udp_rx::UdpRx;
 use crate::viewer::route_local_ip;
 
 /// rid 둘(`h`·`l`)로 simulcast를 제안하는 방송자 offer(보내기 전용 비디오 + 오디오). 서버는 이런 offer를 받지 않는다
@@ -233,7 +234,8 @@ impl PendingRawPublisher {
             let mut tick = 0u32;
             // 인코더 흉내: 첫 프레임과 서버가 요청한 뒤 첫 프레임이 키프레임이다.
             let mut want_key = true;
-            let mut buf = vec![0u8; 2048];
+            // 받기는 전용 스레드가 한다(udp_rx.rs: 짧은 소켓 시간 초과로 기다리면 Windows에서 데이터그램을 잃는다).
+            let udp = UdpRx::spawn(&socket);
             while !stop.load(Ordering::Relaxed) {
                 if !rtc.is_alive() {
                     dead.store(true, Ordering::Relaxed);
@@ -318,12 +320,11 @@ impl PendingRawPublisher {
                         .saturating_duration_since(Instant::now());
                     wait = wait.min(due.max(Duration::from_millis(1)));
                 }
-                let _ = socket.set_read_timeout(Some(wait));
-                match socket.recv_from(&mut buf) {
-                    Ok((n, source)) => {
+                match udp.recv_timeout(wait) {
+                    Some((source, data)) => {
                         if blackout.load(Ordering::Relaxed) {
                             dropped_in.fetch_add(1, Ordering::Relaxed);
-                        } else if let Ok(contents) = buf[..n].try_into() {
+                        } else if let Ok(contents) = data.as_slice().try_into() {
                             let _ = rtc.handle_input(Input::Receive(
                                 Instant::now(),
                                 Receive {
@@ -335,7 +336,7 @@ impl PendingRawPublisher {
                             ));
                         }
                     }
-                    Err(_) => {
+                    None => {
                         let _ = rtc.handle_input(Input::Timeout(Instant::now()));
                     }
                 }

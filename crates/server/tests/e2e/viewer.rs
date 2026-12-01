@@ -26,6 +26,7 @@ use str0m::{Candidate, Event, Input, Output, Rtc};
 
 use crate::impair::{Fate, Impair};
 use crate::media::find_marker;
+use crate::udp_rx::UdpRx;
 
 #[derive(Debug, Clone)]
 pub struct Received {
@@ -262,7 +263,8 @@ impl PendingViewer {
         let pli_wanted = Arc::new(AtomicU32::new(0));
         let thread_pli = pli_wanted.clone();
         let thread = thread::spawn(move || {
-            let mut buf = vec![0u8; 2048];
+            // 받기는 전용 스레드가 한다(udp_rx.rs: 짧은 소켓 시간 초과로 기다리면 Windows에서 데이터그램을 잃는다).
+            let udp = UdpRx::spawn(&socket);
             let mut video_mid = None;
             let mut per_mid: std::collections::HashMap<str0m::media::Mid, Ingress> =
                 Default::default();
@@ -378,11 +380,10 @@ impl PendingViewer {
                 let wait = next
                     .saturating_duration_since(Instant::now())
                     .clamp(Duration::from_millis(1), Duration::from_millis(20));
-                let _ = socket.set_read_timeout(Some(wait));
-                match socket.recv_from(&mut buf) {
-                    Ok((n, source)) => {
-                        if thread_impair.judge(source, &buf[..n]) == Fate::Pass
-                            && let Ok(contents) = buf[..n].try_into()
+                match udp.recv_timeout(wait) {
+                    Some((source, data)) => {
+                        if thread_impair.judge(source, &data) == Fate::Pass
+                            && let Ok(contents) = data.as_slice().try_into()
                         {
                             let _ = rtc.handle_input(Input::Receive(
                                 Instant::now(),
@@ -395,7 +396,7 @@ impl PendingViewer {
                             ));
                         }
                     }
-                    Err(_) => {
+                    None => {
                         let _ = rtc.handle_input(Input::Timeout(Instant::now()));
                     }
                 }
