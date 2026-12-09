@@ -1,0 +1,30 @@
+[package]
+name = "tauri-plugin-dongsi-update"
+description = "dongsi 모바일 앱 자체 업데이트: GitHub 릴리스의 latest.json 확인, APK 내려받기·서명 검증·설치(Android)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+# Tauri 플러그인 빌드(tauri-plugin)가 요구한다. 값은 `tauri-plugin-<플러그인 이름>`이어야 한다.
+links = "tauri-plugin-dongsi-update"
+
+[dependencies]
+# 업데이트 서명(`.sig`)과 공개 키는 Tauri 업데이터와 같은 base64 감싼 minisign 형식이다.
+base64 = "0.23.1"
+# 데스크톱 업데이터(tauri-plugin-updater)가 쓰는 것과 같은 검증 라이브러리(MIT).
+minisign-verify = "0.3.0"
+semver = "1.0.28"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["sync"] }
+tracing = "0.1.44"
+url = "2.5.8"
+
+[build-dependencies]
+tauri-plugin = { version = "2.7.1", features = ["build"] }
+
+[dev-dependencies]
+# 시험마다 버리는 키를 만들어 서명한다(Tauri CLI와 같은 minisign). 데스크톱 업데이트 시험과 같은 버전.
+minisign = "0.10"

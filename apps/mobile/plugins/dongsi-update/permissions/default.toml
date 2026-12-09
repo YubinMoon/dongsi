@@ -1,0 +1,13 @@
+"$schema" = "schemas/schema.json"
+
+[default]
+description = "새 버전 확인, 내려받기·취소, 설치 허용 확인·설정 열기, 설치, 릴리스 페이지 열기를 모두 허용한다."
+permissions = [
+  "allow-check",
+  "allow-download",
+  "allow-cancel-download",
+  "allow-can-install",
+  "allow-open-install-settings",
+  "allow-install",
+  "allow-open-release-page",
+]

@@ -1,0 +1,17 @@
+{
+  "name": "tauri-plugin-dongsi-update-api",
+  "version": "0.2.2",
+  "private": true,
+  "description": "dongsi 모바일 앱 업데이트 플러그인의 화면 쪽 바인딩(TypeScript 원본을 그대로 번들러가 읽는다)",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./guest-js/index.ts",
+      "default": "./guest-js/index.ts"
+    }
+  },
+  "peerDependencies": {
+    "@tauri-apps/api": "^2.0.0"
+  }
+}
