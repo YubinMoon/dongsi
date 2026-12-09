@@ -13,7 +13,8 @@
     "tauri": "tauri",
     "android:init": "tauri android init --ci",
     "apk:arm64": "tauri android build --apk --debug --target aarch64 --ci",
-    "apk:x64": "tauri android build --apk --debug --target x86_64 --ci"
+    "apk:x64": "tauri android build --apk --debug --target x86_64 --ci",
+    "apk:release": "tauri android build --apk --target aarch64 --ci"
   },
   "license": "MIT",
   "dependencies": {

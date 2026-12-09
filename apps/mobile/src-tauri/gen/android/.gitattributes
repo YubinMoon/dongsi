@@ -1,0 +1,4 @@
+# tauri android build는 gradlew를 LF로 다시 쓴다. 윈도우 체크아웃(core.autocrlf=true)이 CRLF로 꺼내면 빌드할 때마다
+# 작업 트리가 바뀌므로 LF로 꺼낸다(셸 스크립트라 LF가 맞다). gradlew.bat은 CRLF.
+gradlew text eol=lf
+gradlew.bat text eol=crlf

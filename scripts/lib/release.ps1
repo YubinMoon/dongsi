@@ -1,4 +1,4 @@
-﻿# scripts/package-portable.ps1과 scripts/package-installer.ps1이 같이 쓰는 함수. Windows PowerShell 5.1 이상.
+﻿# scripts/package-portable.ps1, scripts/package-installer.ps1, scripts/package-apk.ps1이 같이 쓰는 함수. Windows PowerShell 5.1 이상.
 # 점 소싱해서 쓴다:  . (Join-Path $PSScriptRoot 'lib\release.ps1')
 # 라이선스 의무와 릴리스 절차는 docs/licensing.md를 본다.
 
@@ -153,20 +153,202 @@ function Get-UpdaterSignature([string]$Setup, [string]$Pubkey, [string]$Version)
   $signature
 }
 
-# 설치한 앱이 읽는 latest.json(UTF-8, BOM 없음). 주소는 GitHub 릴리스 v<버전>의 첨부 파일이다.
+# 설치한 앱이 읽는 latest.json에 데스크톱 항목(windows-x86_64)을 넣는다. 주소는 GitHub 릴리스 v<버전>의 첨부 파일이다.
+# 같은 버전의 latest.json에 있던 다른 플랫폼 항목(package-apk.ps1의 android-aarch64)은 그대로 둔다.
 function Write-UpdaterManifest([string]$Path, [string]$Version, [string]$Signature, [string]$SetupName) {
-  $date = [System.DateTime]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", [System.Globalization.CultureInfo]::InvariantCulture)
-  $manifest = [ordered]@{
-    version = $Version
-    pub_date = $date
-    platforms = [ordered]@{
-      'windows-x86_64' = [ordered]@{
-        signature = $Signature
-        url = "https://github.com/YubinMoon/dongsi/releases/download/v$Version/$SetupName"
-      }
+  Merge-UpdaterManifest $Path $Version 'windows-x86_64' ([ordered]@{
+    signature = $Signature
+    url = "https://github.com/YubinMoon/dongsi/releases/download/v$Version/$SetupName"
+  })
+}
+
+# latest.json(UTF-8, BOM 없음)의 platforms 항목 하나를 넣거나 바꾼다. 같은 버전의 파일이 이미 있으면 다른 플랫폼 항목과
+# notes는 그대로 두고, 버전이 다르면(지난 릴리스의 파일) 새로 만든다. pub_date는 지금 시각으로 바꾼다.
+# 데스크톱 업데이터(tauri-plugin-updater)는 platforms의 모든 항목을 { url, signature }로 읽어서 한 항목이라도 모양이
+# 다르면 파일 전체를 읽지 못한다. 쓰기 전에 Test-UpdaterManifest로 확인한다.
+function Merge-UpdaterManifest([string]$Path, [string]$Version, [string]$Platform, $Entry) {
+  $platforms = [ordered]@{}
+  $notes = $null
+  if (Test-Path -LiteralPath $Path) {
+    $old = Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ([string]$old.version -eq $Version) {
+      if ($old.notes) { $notes = [string]$old.notes }
+      if ($old.platforms) { foreach ($p in $old.platforms.PSObject.Properties) { $platforms[$p.Name] = $p.Value } }
+    } else {
+      Write-Host "경고: $Path 의 버전($($old.version))이 $Version 과 달라 새로 만듭니다." -ForegroundColor Yellow
     }
   }
-  [System.IO.File]::WriteAllText($Path, ($manifest | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
+  $platforms[$Platform] = $Entry
+  $manifest = [ordered]@{ version = $Version }
+  if ($notes) { $manifest['notes'] = $notes }
+  $manifest['pub_date'] = [System.DateTime]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", [System.Globalization.CultureInfo]::InvariantCulture)
+  $manifest['platforms'] = $platforms
+  $json = $manifest | ConvertTo-Json -Depth 6
+  Test-UpdaterManifest ($json | ConvertFrom-Json)
+  [System.IO.File]::WriteAllText($Path, $json, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+# latest.json의 모양 확인: version, 그리고 platforms의 모든 항목에 url(http·https 주소)과 signature(글), size가 있으면 정수.
+function Test-UpdaterManifest($Manifest) {
+  if (-not $Manifest.version) { Fail 'latest.json에 version이 없습니다.' }
+  if (-not $Manifest.platforms) { Fail 'latest.json에 platforms가 없습니다.' }
+  foreach ($p in $Manifest.platforms.PSObject.Properties) {
+    $e = $p.Value
+    $u = $null
+    if (-not ($e.url -is [string]) -or -not [System.Uri]::TryCreate($e.url, [System.UriKind]::Absolute, [ref]$u) -or ($u.Scheme -ne 'https' -and $u.Scheme -ne 'http')) {
+      Fail "latest.json의 $($p.Name) 항목 url이 올바른 주소가 아닙니다. 데스크톱 업데이터가 파일 전체를 읽지 못합니다."
+    }
+    if (-not ($e.signature -is [string]) -or -not $e.signature.Trim()) { Fail "latest.json의 $($p.Name) 항목에 signature가 없습니다." }
+    if ($null -ne $e.size -and -not ($e.size -is [int] -or $e.size -is [long])) { Fail "latest.json의 $($p.Name) 항목 size가 정수가 아닙니다." }
+  }
+}
+
+# latest.json의 platforms 키 목록
+function Get-UpdaterPlatforms([string]$Path) {
+  $m = Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json
+  @($m.platforms.PSObject.Properties | ForEach-Object { $_.Name })
+}
+
+# 파일 SHA-256(소문자 16진수). Get-FileHash는 PSModulePath가 다른 셸에서 띄우면 없을 수 있어 .NET으로 계산한다.
+function Get-Sha256([string]$Path) {
+  $sha = [System.Security.Cryptography.SHA256]::Create()
+  $fs = [System.IO.File]::OpenRead($Path)
+  try { -join ($sha.ComputeHash($fs) | ForEach-Object { $_.ToString('x2') }) } finally { $fs.Dispose(); $sha.Dispose() }
+}
+
+# 업데이트 서명(minisign, 파일 옆에 .sig): tauri signer sign --app-version <버전>. 서명에 버전이 들어가 앱이 확인한다.
+# $SigningKey는 Get-UpdaterSigningKey의 결과(파일 경로 또는 키 내용). 키 내용과 암호는 출력하지 않는다.
+function Invoke-UpdaterSign([string]$CliDir, [string]$File, [string]$SigningKey, [string]$Version) {
+  $signArgs = @('tauri', 'signer', 'sign', '--app-version', $Version)
+  $keyEnv = $env:TAURI_SIGNING_PRIVATE_KEY
+  $ciEnv = $env:CI
+  if (Test-Path -LiteralPath $SigningKey -PathType Leaf) {
+    $signArgs += @('--private-key-path', $SigningKey)
+    Remove-Item Env:TAURI_SIGNING_PRIVATE_KEY -ErrorAction SilentlyContinue
+  } else {
+    $env:TAURI_SIGNING_PRIVATE_KEY = $SigningKey
+  }
+  $signArgs += $File
+  # CI: 암호(TAURI_SIGNING_PRIVATE_KEY_PASSWORD)가 없으면 묻지 않고 빈 암호로 서명한다(dongsi의 키에는 암호가 없다).
+  $env:CI = 'true'
+  Write-Host "[서명] npx tauri signer sign --app-version $Version $(Split-Path -Leaf $File)" -ForegroundColor Cyan
+  Push-Location $CliDir
+  try {
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    # 서명 결과(공개 서명)는 .sig 파일로 읽으므로 화면에는 내보내지 않는다.
+    & npx.cmd @signArgs 2>&1 | Out-Null
+    $code = $LASTEXITCODE
+    $ErrorActionPreference = $prev
+  } finally {
+    Pop-Location
+    if ($null -eq $keyEnv) { Remove-Item Env:TAURI_SIGNING_PRIVATE_KEY -ErrorAction SilentlyContinue } else { $env:TAURI_SIGNING_PRIVATE_KEY = $keyEnv }
+    if ($null -eq $ciEnv) { Remove-Item Env:CI -ErrorAction SilentlyContinue } else { $env:CI = $ciEnv }
+  }
+  if ($code -ne 0) { Fail "업데이트 서명에 실패했습니다(종료 코드 $code). 키에 암호가 있으면 TAURI_SIGNING_PRIVATE_KEY_PASSWORD로 주세요." }
+}
+
+# ---------- 안드로이드(scripts/package-apk.ps1) ----------
+
+# Android SDK 폴더(ANDROID_HOME, 없으면 ANDROID_SDK_ROOT)
+function Get-AndroidSdk {
+  $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { $env:ANDROID_SDK_ROOT }
+  if (-not $sdk -or -not (Test-Path -LiteralPath $sdk -PathType Container)) {
+    Fail 'Android SDK를 찾지 못했습니다. 환경 변수 ANDROID_HOME에 SDK 폴더를 주세요(AGENTS.md "모바일 앱").'
+  }
+  (Resolve-Path -LiteralPath $sdk).Path
+}
+
+# SDK build-tools 중 apksigner·aapt2가 있는 가장 높은 버전 폴더
+function Get-AndroidBuildTools([string]$Sdk) {
+  $dirs = @(Get-ChildItem -LiteralPath (Join-Path $Sdk 'build-tools') -Directory -ErrorAction SilentlyContinue |
+    Where-Object { (Test-Path -LiteralPath (Join-Path $_.FullName 'apksigner.bat')) -and (Test-Path -LiteralPath (Join-Path $_.FullName 'aapt2.exe')) } |
+    Sort-Object { try { [version]($_.Name -replace '-.*$', '') } catch { [version]'0.0' } } -Descending)
+  if ($dirs.Count -eq 0) { Fail "SDK build-tools에 apksigner·aapt2가 없습니다: $Sdk\build-tools (sdkmanager로 build-tools를 설치하세요)" }
+  $dirs[0].FullName
+}
+
+# JDK 도구(keytool 등): JAVA_HOME\bin, 없으면 PATH
+function Get-JavaTool([string]$Name) {
+  if ($env:JAVA_HOME) {
+    $p = Join-Path $env:JAVA_HOME "bin\$Name.exe"
+    if (Test-Path -LiteralPath $p) { return $p }
+  }
+  $cmd = Get-Command "$Name.exe" -ErrorAction SilentlyContinue
+  if ($cmd) { return $cmd.Source }
+  Fail "$Name 을(를) 찾지 못했습니다. 환경 변수 JAVA_HOME에 JDK 21 폴더를 주세요."
+}
+
+# 안드로이드 릴리스 서명 키 properties 파일(storeFile, storePassword, keyAlias, keyPassword)을 읽는다.
+# 순서: 인자 > DONGSI_ANDROID_KEYSTORE > %USERPROFILE%\.tauri\dongsi-android.properties. storeFile이 상대 경로면 그 파일 기준.
+# 저장소 안의 키는 거절한다. 비밀번호는 출력하지 않는다.
+function Get-AndroidReleaseKey([string]$Path, [string]$Repo) {
+  if (-not $Path) { $Path = $env:DONGSI_ANDROID_KEYSTORE }
+  if (-not $Path) { $Path = Join-Path $env:USERPROFILE '.tauri\dongsi-android.properties' }
+  if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+    Fail "안드로이드 서명 키 설정 파일이 없습니다: $Path (-AndroidKeystore 또는 DONGSI_ANDROID_KEYSTORE로 주거나 그 위치에 두세요. AGENTS.md `"안드로이드 서명 키`")"
+  }
+  $Path = (Resolve-Path -LiteralPath $Path).Path
+  $props = @{}
+  foreach ($line in [System.IO.File]::ReadAllLines($Path)) {
+    if ($line -match '^\s*([^#!=:\s][^=:\s]*)\s*[=:]\s*(.*)$') {
+      $props[$Matches[1]] = ($Matches[2].TrimEnd() -replace '\\(.)', '$1')
+    }
+  }
+  foreach ($k in 'storeFile', 'storePassword', 'keyAlias', 'keyPassword') {
+    if (-not $props[$k]) { Fail "안드로이드 서명 키 설정 파일에 $k 이(가) 없습니다: $Path" }
+  }
+  $store = $props['storeFile']
+  if (-not [System.IO.Path]::IsPathRooted($store)) { $store = Join-Path (Split-Path -Parent $Path) $store }
+  if (-not (Test-Path -LiteralPath $store -PathType Leaf)) { Fail "안드로이드 서명 키 파일이 없습니다: $store ($Path 의 storeFile)" }
+  $store = (Resolve-Path -LiteralPath $store).Path
+  $root = (Resolve-Path -LiteralPath $Repo).Path.TrimEnd('\') + '\'
+  foreach ($f in $Path, $store) {
+    if ($f.StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase)) { Fail "서명 키를 저장소 안에 두지 마세요: $f" }
+  }
+  [pscustomobject]@{ PropertiesPath = $Path; StoreFile = $store; StorePassword = $props['storePassword']; KeyAlias = $props['keyAlias']; KeyPassword = $props['keyPassword'] }
+}
+
+# 키 저장소에 든 서명 인증서의 SHA-256(소문자 16진수, 콜론 없음). 비밀번호는 환경 변수로 넘긴다(명령줄에 남지 않게).
+function Get-AndroidKeyCertSha256([string]$Keytool, $Key) {
+  $env:DONGSI_KS_PASS = $Key.StorePassword
+  try {
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    $out = @(& $Keytool -list -v -keystore $Key.StoreFile -alias $Key.KeyAlias -storepass:env DONGSI_KS_PASS 2>&1 | ForEach-Object { [string]$_ })
+    $code = $LASTEXITCODE
+    $ErrorActionPreference = $prev
+  } finally { Remove-Item Env:DONGSI_KS_PASS -ErrorAction SilentlyContinue }
+  if ($code -ne 0) { Fail "안드로이드 서명 키를 열지 못했습니다(별칭 $($Key.KeyAlias), 비밀번호 또는 파일을 확인하세요): $($Key.StoreFile)" }
+  $line = $out | Where-Object { $_ -match '^\s*SHA256:\s*([0-9A-Fa-f:]+)\s*$' } | Select-Object -First 1
+  if (-not $line) { Fail '안드로이드 서명 키의 인증서 지문(SHA256)을 읽지 못했습니다.' }
+  ($line -replace '^\s*SHA256:\s*', '' -replace ':', '').Trim().ToLowerInvariant()
+}
+
+# APK 확인: apksigner verify(v2 이상 서명, 서명자 하나, 인증서가 안드로이드 서명 키와 같음), aapt2로 패키지 이름·versionName.
+function Test-AndroidApk([string]$BuildTools, [string]$Apk, [string]$ExpectedCert, [string]$Package, [string]$Version) {
+  $apksigner = Join-Path $BuildTools 'apksigner.bat'
+  $aapt2 = Join-Path $BuildTools 'aapt2.exe'
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  $verify = @(& $apksigner verify --verbose --print-certs $Apk 2>&1 | ForEach-Object { [string]$_ })
+  $vcode = $LASTEXITCODE
+  $badging = @(& $aapt2 dump badging $Apk 2>&1 | ForEach-Object { [string]$_ })
+  $bcode = $LASTEXITCODE
+  $ErrorActionPreference = $prev
+  if ($vcode -ne 0) { Fail ("apksigner verify가 실패했습니다: " + (($verify | Select-Object -First 5) -join ' / ')) }
+  if (-not ($verify | Where-Object { $_ -match 'Verified using v(2|3|3\.1) scheme.*: true' })) { Fail 'APK가 v2 이상 서명(APK Signature Scheme v2/v3)으로 확인되지 않았습니다.' }
+  # --verbose 출력은 서명 방식별로 "V2 Signer: certificate SHA-256 digest: <16진수>"처럼 적는다(v2·v3이 같이 있으면 같은 인증서가 두 번 나온다).
+  $signers = $verify | Where-Object { $_ -match '^Number of signers:\s*(\d+)' } | ForEach-Object { [int]($_ -replace '^.*:\s*', '') } | Select-Object -First 1
+  $certs = @($verify | Where-Object { $_ -match 'Signer( #\d+)?:? certificate SHA-256 digest:\s*[0-9a-f]+' } | ForEach-Object { ($_ -replace '^.*digest:\s*', '').Trim() } | Sort-Object -Unique)
+  if ($signers -ne 1 -or $certs.Count -ne 1) { Fail "APK 서명자가 하나가 아닙니다(서명자 $signers, 인증서 $($certs.Count))." }
+  if ($certs[0] -ne $ExpectedCert) { Fail "APK 서명 인증서가 안드로이드 서명 키와 다릅니다(APK $($certs[0]), 키 $ExpectedCert). 이 APK로는 설치한 앱을 업데이트할 수 없습니다." }
+  if ($bcode -ne 0) { Fail 'aapt2 dump badging이 실패했습니다.' }
+  $pkgLine = $badging | Where-Object { $_ -like 'package:*' } | Select-Object -First 1
+  if ($pkgLine -notmatch "\sname='([^']+)'.*?\sversionCode='(\d+)'.*?\sversionName='([^']+)'") { Fail "APK 패키지 정보를 읽지 못했습니다: $pkgLine" }
+  if ($Matches[1] -ne $Package) { Fail "APK 패키지 이름이 $Package 이 아닙니다: $($Matches[1])" }
+  if ($Matches[3] -ne $Version) { Fail "APK versionName($($Matches[3]))이 앱 버전($Version)과 다릅니다." }
+  Write-Host "[점검] $Package $Version (versionCode $($Matches[2])), v2 이상 서명, 서명 인증서 SHA-256 $($certs[0])" -ForegroundColor Green
 }
 
 # 지울 폴더가 Parent 바로 아래이고 링크(정션 등)가 없을 때만 지운다(정션을 따라가 다른 곳을 지우지 않게).

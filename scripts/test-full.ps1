@@ -11,6 +11,10 @@
     check    apps/desktop: npm run check (svelte-check)
     vitest   apps/desktop: npm test
     e2e-lib  apps/desktop: node --test e2e/lib/*.test.mjs (CDP 하네스의 순수 함수)
+    mobile-check   apps/mobile: npm run check (문구 사전 최신 확인 + svelte-check)
+    mobile-vitest  apps/mobile: npm test
+    mobile-guest   apps/mobile: 업데이트 플러그인 화면 쪽 바인딩 타입 검사
+                   (tsc -p plugins/dongsi-update/tsconfig.json)
     build    apps/desktop: npm run build
     shots    apps/desktop: npm run shots (화면 비교 하네스 34개, 헤드리스 Edge)
   -App을 주면 실제 앱 두 개를 띄우는 CDP 하네스(cargo build -p dongsi-desktop, npm run e2e -- --scenario all)도
@@ -28,7 +32,8 @@
 .PARAMETER All
   -App -Linux와 같다.
 .PARAMETER Skip
-  건너뛸 단계 이름(쉼표로 구분): fmt, clippy, cargo, check, vitest, e2e-lib, build, shots, app, linux.
+  건너뛸 단계 이름(쉼표로 구분): fmt, clippy, cargo, check, vitest, e2e-lib, mobile-check, mobile-vitest,
+  mobile-guest, build, shots, app, linux.
 
 .EXAMPLE
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\test-full.ps1
@@ -50,13 +55,14 @@ try { $OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 if ($All) { $App = $true; $Linux = $true }
 $SkipSet = @{}
 foreach ($i in $Skip) { foreach ($p in ($i -split '[,\s]+')) { if ($p) { $SkipSet[$p.ToLowerInvariant()] = $true } } }
-$Known = @('fmt', 'clippy', 'cargo', 'check', 'vitest', 'e2e-lib', 'build', 'shots', 'app', 'linux')
+$Known = @('fmt', 'clippy', 'cargo', 'check', 'vitest', 'e2e-lib', 'mobile-check', 'mobile-vitest', 'mobile-guest', 'build', 'shots', 'app', 'linux')
 foreach ($k in $SkipSet.Keys) {
     if ($Known -notcontains $k) { Write-Host "[test-full] 모르는 단계 이름: $k (가능: $($Known -join ', '))"; exit 2 }
 }
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $Desktop = Join-Path $RepoRoot 'apps\desktop'
+$Mobile = Join-Path $RepoRoot 'apps\mobile'
 $Stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $RunDir = Join-Path $RepoRoot ('target\test-full\' + $Stamp)
 New-Item -ItemType Directory -Force -Path $RunDir | Out-Null
@@ -142,6 +148,14 @@ Invoke-Step 'check' $Desktop $Npm @('run', 'check')
 Invoke-Step 'vitest' $Desktop $Npm @('test')
 $e2eLib = @(Get-ChildItem -LiteralPath (Join-Path $Desktop 'e2e\lib') -Filter '*.test.mjs' | Sort-Object Name | ForEach-Object { 'e2e/lib/' + $_.Name })
 Invoke-Step 'e2e-lib' $Desktop 'node' (@('--test') + $e2eLib)
+
+# 안드로이드 시청 앱(apps/mobile)의 화면 코드. APK 빌드는 Android SDK·NDK가 있어야 해서 넣지 않는다.
+if (-not (Test-Path -LiteralPath (Join-Path $Mobile 'node_modules'))) {
+    Say "경고: $Mobile\node_modules가 없습니다. apps/mobile에서 npm ci를 먼저 하세요."
+}
+Invoke-Step 'mobile-check' $Mobile $Npm @('run', 'check')
+Invoke-Step 'mobile-vitest' $Mobile $Npm @('test')
+Invoke-Step 'mobile-guest' $Mobile 'node' @('node_modules/typescript/bin/tsc', '-p', 'plugins/dongsi-update/tsconfig.json')
 Invoke-Step 'build' $Desktop $Npm @('run', 'build')
 Invoke-Step 'shots' $Desktop $Npm @('run', 'shots', '--', '--out', (Join-Path $RunDir 'shots'))
 

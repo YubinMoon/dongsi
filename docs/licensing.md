@@ -87,9 +87,19 @@ Rust 빌드는 이 폴더를 `FFMPEG_DIR`(또는 `third_party/ffmpeg` 정션, AG
 - 키를 잃었거나 새어 나갔을 때만 새로 만든다(`apps/desktop`에서, PowerShell): `npx tauri signer generate --ci -w "$env:USERPROFILE\.tauri\dongsi.key"`(`--ci`: 암호 없음. 남아 있는 파일을 덮어쓰려면 `-f`). 새 `dongsi.key.pub`의 내용(한 줄)을 `pubkey`에 넣어 커밋하고 백업한다.
 - 포터블 폴더(와 `pubkey`가 비어 있는 빌드)는 업데이트 단추가 릴리스 페이지를 열기만 한다.
 - 자동 업데이트가 없는 버전(0.1.x)을 쓰는 사람은 새 설치 파일을 한 번 직접 받아 설치해야 한다.
+- 안드로이드 앱(`apps/mobile`)도 같은 `latest.json`과 같은 공개 키(`apps/mobile/src-tauri/tauri.conf.json`의 `plugins.dongsi-update.pubkey`)로 새 버전을 확인하고, `platforms["android-aarch64"]`(`{ url, signature, size }`)의 APK를 내려받아 서명을 확인한 뒤 시스템 설치 창으로 설치한다(`apps/mobile/plugins/dongsi-update`). APK의 서명에는 버전이 들어 있어야 한다(`tauri signer sign --app-version`, 아래 5-1이 한다).
+
+### 안드로이드 서명 키
+
+APK는 업데이트 서명(위 minisign 키)과 별도로 안드로이드 서명 키로 서명한다. 안드로이드는 설치한 앱과 같은 키로 서명한 APK만 업데이트로 받는다.
+
+- **키 위치**: `%USERPROFILE%\.tauri\dongsi-android.jks`(PKCS12, RSA 4096, 별칭 `dongsi`, 유효 기간 10000일)와 `dongsi-android.properties`(`storeFile`·`storePassword`·`keyAlias`·`keyPassword`. `storeFile`이 상대 경로면 이 파일 기준). 다른 위치에 두면 환경 변수 `DONGSI_ANDROID_KEYSTORE`로 properties 파일 경로를 준다. `apps/mobile/src-tauri/gen/android/app/build.gradle.kts`가 이 파일로 릴리스 빌드를 서명하고, 없으면 릴리스 빌드가 멈춘다.
+- 비밀번호는 무작위 값이고 properties 파일에만 있다. 두 파일을 저장소·메신저·로그에 넣지 않는다.
+- **백업은 릴리스하는 사람의 몫이다.** 두 파일을 이 PC 밖의 안전한 곳에 보관한다. 잃으면 설치한 앱을 업데이트할 수 없어 사용자가 앱을 지우고(설정·서버 목록도 지워진다) 새 APK를 다시 설치해야 한다.
+- 키는 없을 때 한 번만 만든다(JDK의 `keytool -genkeypair -keystore dongsi-android.jks -storetype PKCS12 -alias dongsi -keyalg RSA -keysize 4096 -validity 10000`, 비밀번호는 `-storepass:env`로 넘긴다).
 
 1. **FFmpeg 빌드**: `bash scripts/ffmpeg/build.sh …`로 결과 폴더(`<FFmpeg 폴더>`)를 만든다. `licenses/components.json`과 `source/`의 소스 묶음·`.sha256`이 있는지 본다.
-2. **버전 올리기**: 워크스페이스 `Cargo.toml`의 `[workspace.package] version`, `apps/desktop/src-tauri/tauri.conf.json`의 `version`, `apps/desktop/package.json`의 `version`을 같이 올린다(`Cargo.lock`도 바뀐다).
+2. **버전 올리기**: 워크스페이스 `Cargo.toml`의 `[workspace.package] version`, `apps/desktop/src-tauri/tauri.conf.json`의 `version`, `apps/desktop/package.json`의 `version`, `apps/mobile/src-tauri/tauri.conf.json`·`apps/mobile/package.json`·`apps/mobile/plugins/dongsi-update/package.json`의 `version`을 같이 올린다(`Cargo.lock`도 바뀐다). `latest.json`은 버전을 하나만 담으므로 데스크톱과 모바일은 같은 버전으로 낸다.
 3. **시험**: `FFMPEG_DIR=<FFmpeg 폴더>`로 전체 시험 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test-full.ps1`(`cargo fmt --all --check`, `cargo clippy --workspace --all-targets --features full-tests`, `cargo test-full`, `apps/desktop`의 `npm run check`, `npm test`, `npm run build`, `npm run shots`. AGENTS.md "시험"). 서버 이미지는 4번의 E2E로 시험한다.
 4. **고지 다시 생성**: `node scripts/licenses/generate.mjs --ffmpeg <FFmpeg 폴더>` → `THIRD_PARTY_NOTICES.md`를 커밋한다(`--check`로 최신인지 본다). 이미지와 설치 파일이 이 파일을 담으므로 둘을 만들기 전에 한다.
 5. **설치 파일**: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package-installer.ps1 -FfmpegDir <FFmpeg 폴더>` → `dist\dongsi-<버전>-windows-x64-setup.exe`와 `.sha256`, `dist\latest.json`. `LIBCLANG_PATH`에 LLVM bin을 주면 exe·DLL의 DLL 요구도 점검한다.
@@ -97,6 +107,10 @@ Rust 빌드는 이 폴더를 `FFMPEG_DIR`(또는 `third_party/ffmpeg` 정션, AG
    - `tauri.conf.json`은 `bundle.active = false`라서 `npm run tauri build`만으로는 설치 파일이 만들어지지 않는다(FFmpeg DLL이 빠진 설치 파일을 막는다). 스크립트가 `--config`로 `bundle.resources`(DLL·라이선스 파일)와 `active = true`를 덧붙인다.
    - 설치는 사용자별(`installMode: currentUser`, 관리자 권한 없음, 기본 `%LOCALAPPDATA%\dongsi`)이다. 코드 서명이 없어 SmartScreen 경고가 뜬다.
    - 시작 메뉴 바로 가기 이름은 `동시`다(윈도우 검색에 "동시"로 나오게). Tauri는 `dongsi.lnk`를 만들므로 설치 프로그램 hook(`apps/desktop/src-tauri/windows/installer-hooks.nsh`, UTF-8 BOM)이 설치 뒤 이름을 바꾸고 제거 때 지운다. 바탕 화면 바로 가기는 `dongsi.lnk` 그대로다.
+   5-1. **안드로이드 APK**: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package-apk.ps1`(같은 `-OutDir`) → `dist\dongsi-<버전>-android-arm64.apk`와 `.sha256`, `dist\latest.json`에 `android-aarch64` 항목을 합친다(같은 버전의 `windows-x86_64` 항목과 `notes`는 그대로 둔다. 5번과 순서는 상관없다). 준비물은 AGENTS.md "모바일 앱"(`ANDROID_HOME`·`NDK_HOME`·`JAVA_HOME`, `apps/mobile`의 `npm ci`)과 위의 두 키다.
+   - 릴리스 빌드(`npm run apk:release`, R8)를 안드로이드 서명 키로 서명하고, `apksigner verify`로 v2 이상 서명과 서명 인증서가 키와 같은지, `aapt2`로 패키지 이름·`versionName`을 확인한다.
+   - 업데이트 서명은 5번과 같은 개인 키(`-SigningKey`, `TAURI_SIGNING_PRIVATE_KEY`, `%USERPROFILE%\.tauri\dongsi.key` 순서)로 `tauri signer sign --app-version <버전>`이 하고, 스크립트가 공개 키와 짝인지·버전이 들었는지 확인한다. `latest.json`의 모든 항목이 데스크톱 업데이터가 읽는 `{ url, signature }` 모양인지도 확인한다.
+   - 시험할 때는 버리는 키(`npx tauri signer generate --ci -w <scratch>\test.key`)와 `-SigningKey`·`-Pubkey`·`-OutDir`(scratch), 필요하면 `-BaseUrl`(시험 서버 주소)을 준다. 실제 개인 키로 시험 서명하지 않는다.
 6. **설치 파일 확인**: 설치 파일을 `/S /D=<빈 폴더>`로 조용히 설치하고, 설치 폴더에 `dongsi.exe`·DLL 3개·라이선스 파일이 있는지, 시작 메뉴(`%APPDATA%\Microsoft\Windows\Start Menu\Programs`)에 `동시.lnk`가 있고 `dongsi.lnk`는 없는지, FFmpeg가 PATH에 없는 상태에서 `dongsi.exe`가 뜨는지 본다(시험용 `DONGSI_PROFILE`을 준다). FFmpeg DLL은 exe가 시작할 때 불러오므로 떠 있으면 설치 폴더의 DLL을 쓴 것이다. 인코더 탐색은 방송 화면을 열 때 해서, 로그의 "인코더 탐색 완료"는 그때 나온다. 끝나면 설치 폴더의 `uninstall.exe /S`로 지우고, `reg delete HKCU\Software\YubinMoon\dongsi /f`로 설치 위치 기록도 지운다. 조용한 제거는 이 키(기본값 = 설치 폴더)를 남기고, 다음 설치 프로그램이 그 폴더를 기본 위치로 다시 띄운다. 앱을 실제로 설치해 쓰는 PC라면 시험 설치가 그 설치 기록을 덮으므로, 시험 뒤 설치 파일을 다시 실행해 원래 위치(`%LOCALAPPDATA%\dongsi`)에 설치한다.
 7. **서버 이미지**: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/e2e-linux-server.ps1 -Modes bridge,host -ImageTag ghcr.io/yubinmoon/dongsi-server:<버전>`로 커밋한 상태(HEAD)에서 이미지를 만들고 E2E로 시험한다(준비물·인자는 스크립트 머리 도움말). 통과하면 WSL에서 `latest` 태그를 더하고 push한다. push에는 `write:packages` 권한이 있는 토큰이 필요하다(`gh auth refresh -h github.com -s write:packages` 뒤 `gh auth token | docker login ghcr.io -u <사용자> --password-stdin`).
    ```sh
@@ -123,18 +137,20 @@ Rust 빌드는 이 폴더를 `FFMPEG_DIR`(또는 `third_party/ffmpeg` 정션, AG
    gh api users/<사용자>/packages/container/dongsi-server --jq .visibility      # public
    DOCKER_CONFIG=$(mktemp -d) docker pull ghcr.io/yubinmoon/dongsi-server:<버전>   # 로그인 정보 없이 받아진다
    ```
-8. **GitHub 릴리스**(`gh`): 태그를 만들고 릴리스에 다음을 첨부한다 — 설치 파일과 `.sha256`, **`latest.json`**(같은 실행에서 만든 것), **FFmpeg 소스 묶음**(`<FFmpeg 폴더>\source\dongsi-ffmpeg-lgpl-<버전>-<빌드 id>-src.tar`)과 그 `.sha256`. 예:
+8. **GitHub 릴리스**(`gh`): 태그를 만들고 릴리스에 다음을 첨부한다 — 설치 파일과 `.sha256`, APK(`dongsi-<버전>-android-arm64.apk`)와 `.sha256`, **`latest.json`**(5번·5-1이 같은 폴더에 만든 것 하나), **FFmpeg 소스 묶음**(`<FFmpeg 폴더>\source\dongsi-ffmpeg-lgpl-<버전>-<빌드 id>-src.tar`)과 그 `.sha256`. 예:
    ```text
    gh release create v<버전> --title "dongsi <버전>" --notes-file <릴리스 노트> ^
      dist\dongsi-<버전>-windows-x64-setup.exe ^
      dist\dongsi-<버전>-windows-x64-setup.exe.sha256 ^
+     dist\dongsi-<버전>-android-arm64.apk ^
+     dist\dongsi-<버전>-android-arm64.apk.sha256 ^
      dist\latest.json ^
      <FFmpeg 폴더>\source\dongsi-ffmpeg-lgpl-<버전>-<빌드 id>-src.tar ^
      <FFmpeg 폴더>\source\dongsi-ffmpeg-lgpl-<버전>-<빌드 id>-src.tar.sha256
    ```
    소스 묶음 파일 이름과 SHA-256은 `THIRD_PARTY_NOTICES.md`, `README.txt`, `components.json`에 적힌 것과 같아야 한다(같은 빌드 결과로 만든 것).
    - 앱은 GitHub의 **Latest** 릴리스에 있는 `latest.json`만 본다. draft·pre-release는 Latest가 아니라서 알리지 않는다. 태그는 `v<버전>`이어야 한다(`latest.json`의 내려받기 주소). 이전 줄의 패치 릴리스(더 높은 버전이 이미 있을 때)는 `--latest=false`를 준다. Latest 릴리스에 `latest.json`이 없으면 앱은 새 버전을 알 수 없다.
-9. 릴리스 페이지에서 첨부 파일이 모두 내려받아지는지, 해시가 맞는지, `curl -L https://github.com/YubinMoon/dongsi/releases/latest/download/latest.json`의 `version`이 새 버전인지, 이전 버전 앱의 업데이트 단추가 새 버전을 설치하고 다시 시작하는지, 로그인하지 않은 상태(다른 PC나 빈 `DOCKER_CONFIG`)에서 `docker pull`이 되는지 확인한다.
+9. 릴리스 페이지에서 첨부 파일이 모두 내려받아지는지, 해시가 맞는지, `curl -L https://github.com/YubinMoon/dongsi/releases/latest/download/latest.json`의 `version`이 새 버전인지, 이전 버전 앱의 업데이트 단추가 새 버전을 설치하고 다시 시작하는지, 이전 버전 안드로이드 앱이 새 버전 팝업을 띄우고 설치하는지, 로그인하지 않은 상태(다른 PC나 빈 `DOCKER_CONFIG`)에서 `docker pull`이 되는지 확인한다.
 
 포터블 폴더가 필요하면 `scripts\package-portable.ps1 -FfmpegDir <FFmpeg 폴더>` → `dist\dongsi-<버전>-windows-x64-portable\`와 `.zip`(테스트 패턴 방송 확인용 `-Debug`는 배포하지 않는다). 올린다면 같은 빌드의 소스 묶음과 같은 릴리스에 둔다.
 
@@ -146,6 +162,10 @@ Rust 빌드는 이 폴더를 `FFMPEG_DIR`(또는 `third_party/ffmpeg` 정션, AG
 ### 클라이언트(Windows 11 x64)
 dongsi-<버전>-windows-x64-setup.exe를 실행해 설치합니다(사용자별 설치, 관리자 권한 필요 없음).
 코드 서명이 없어 "Windows의 PC 보호" 창이 뜨면 "추가 정보 → 실행"을 누릅니다.
+
+### 안드로이드(arm64, 시청 전용)
+dongsi-<버전>-android-arm64.apk를 휴대폰에서 받아 설치합니다(처음 한 번 "출처를 알 수 없는 앱 설치"를 허용합니다).
+설치한 뒤에는 앱이 새 버전을 알려 주고 직접 업데이트합니다.
 
 ### 서버(Linux x64, Docker)
 docker pull ghcr.io/yubinmoon/dongsi-server:<버전>

@@ -12,10 +12,10 @@ dongsi는 Rust + Tauri 2로 만드는 Windows 11 화면 공유 앱이다. 한 �
 | `crates/server` | 전용·내장 공통 서버 코어: 시그널링, 방송 목록, 비밀번호, SFU(`str0m`, 방송당 단일 비디오 트랙 전달), 로컬 감지 응답, 썸네일, 지표. `tests/e2e/`가 서버 E2E |
 | `apps/server` | 전용 서버 실행 파일 `dongsi-server` (설정 우선순위: CLI > `DONGSI_*` > `dongsi-server.toml` > 기본값, `--metrics-addr` 기본 꺼짐) |
 | `apps/desktop` | Tauri 2 앱. `src/`는 SvelteKit(Svelte 5 + TypeScript, adapter-static, 해시 라우터), `src-tauri/`는 Rust 백엔드(`hub.rs`, `live.rs`, `viewing.rs`, `broadcast.rs`, `embedded.rs`, `store.rs`, 자동 업데이트 `update.rs`(`tauri-plugin-updater`), 문제 제보 `report.rs`, Discord Rich Presence `discord.rs`). `tests/visual/` 화면 비교 하네스, `e2e/` 실제 앱 CDP 하네스 |
-| `apps/mobile` | 안드로이드 시청 전용 Tauri 2 앱(`com.dongsi.mobile`, 송출 없음). `src/`는 SvelteKit(데스크톱과 같은 구성, 문구 사전 `src/lib/i18n/`, 시청 흐름 `watchSession.svelte.ts`), `src-tauri/`는 Rust 백엔드(크레이트 `dongsi-mobile`: `hub.rs`, `commands.rs`, `store.rs`, 화면 제어 `screen.rs`. `dongsi-core`·`dongsi-net`만 쓰고 FFmpeg 없음). 영상·소리는 WebView의 RTCPeerConnection이 SFU에서 받는다. `src-tauri/gen/android`는 Gradle 프로젝트(화면 제어 Kotlin 플러그인 `ScreenPlugin.kt` 포함)로 커밋한다 |
+| `apps/mobile` | 안드로이드 시청 전용 Tauri 2 앱(`com.dongsi.mobile`, 송출 없음). `src/`는 SvelteKit(데스크톱과 같은 구성, 문구 사전 `src/lib/i18n/`, 시청 흐름 `watchSession.svelte.ts`), `src-tauri/`는 Rust 백엔드(크레이트 `dongsi-mobile`: `hub.rs`, `commands.rs`, `store.rs`, 화면 제어 `screen.rs`. `dongsi-core`·`dongsi-net`만 쓰고 FFmpeg 없음). 영상·소리는 WebView의 RTCPeerConnection이 SFU에서 받는다. `src-tauri/gen/android`는 Gradle 프로젝트(화면 제어 Kotlin 플러그인 `ScreenPlugin.kt` 포함)로 커밋한다. 자체 업데이트는 `plugins/dongsi-update`(크레이트 `tauri-plugin-dongsi-update`, 화면 쪽 바인딩 `guest-js`는 `svelte.config.js`의 alias로 읽는다)와 `src/lib/update.svelte.ts`·`components/UpdateSheet.svelte`(시안 30~35) |
 | `Dockerfile`, `deploy/` | 리눅스 x64 전용 서버 이미지와 compose (`deploy/README.md`) |
 | `deploy/report-relay` | 문제 제보 중계(Cloudflare Worker, TypeScript): 앱(`apps/desktop/src-tauri/src/report.rs`) → Worker → Discord 웹후크. 웹후크 주소는 Worker 비밀 값으로만 둔다(`deploy/report-relay/README.md`) |
-| `scripts/` | `test-full.ps1` 전체 시험, `e2e-linux-server.ps1` 리눅스 서버 E2E, `ffmpeg/` LGPL FFmpeg 빌드, `licenses/` 제3자 고지 생성기, `package-installer.ps1`·`package-portable.ps1` 배포물(`lib/release.ps1`) |
+| `scripts/` | `test-full.ps1` 전체 시험, `e2e-linux-server.ps1` 리눅스 서버 E2E, `ffmpeg/` LGPL FFmpeg 빌드, `licenses/` 제3자 고지 생성기, `package-installer.ps1`·`package-portable.ps1`·`package-apk.ps1`(안드로이드) 배포물(`lib/release.ps1`) |
 | `LICENSE`, `THIRD_PARTY_NOTICES.md`, `docs/licensing.md` | 라이선스와 릴리스 절차 (`docs/licensing.md` 5절) |
 
 - 프런트엔드 타입(`apps/desktop/src/lib/types.ts`)은 Rust DTO(`commands.rs`, `live.rs`, `viewing.rs`, `broadcast.rs`, `error.rs`)와 수동으로 맞춘다. 모바일 앱도 같다(`apps/mobile/src/lib/types.ts` ↔ `apps/mobile/src-tauri/src/commands.rs`, `error.rs`).
@@ -39,7 +39,8 @@ dongsi는 Rust + Tauri 2로 만드는 Windows 11 화면 공유 앱이다. 한 �
 - Rust stable, cargo workspace(edition 2024).
 - 라이선스: 우리 코드는 MIT, FFmpeg는 LGPL 빌드(`--enable-gpl`·`--enable-nonfree` 없음, DLL 링크). GPL·AGPL 의존성과 GPL 전용 FFmpeg 부품(`libx264` 등)은 넣지 않는다.
 - `Cargo.lock`, `apps/desktop/package-lock.json`, `apps/mobile/package-lock.json`, 화면에 쓰는 npm 패키지, FFmpeg 빌드가 바뀌면 `node scripts/licenses/generate.mjs --ffmpeg <FFmpeg 폴더>`로 `THIRD_PARTY_NOTICES.md`를 갱신해 같이 커밋한다(`--check`로 검증).
-- 업데이트 서명 키: 개인 키 `%USERPROFILE%\.tauri\dongsi.key`는 저장소·로그·출력에 넣지 않는다. 공개 키는 `apps/desktop/src-tauri/tauri.conf.json`의 `plugins.updater.pubkey`이고, 릴리스에 `latest.json`을 함께 올리는 절차는 `docs/licensing.md` 5절을 따른다.
+- 업데이트 서명 키: 개인 키 `%USERPROFILE%\.tauri\dongsi.key`는 저장소·로그·출력에 넣지 않는다. 공개 키는 `apps/desktop/src-tauri/tauri.conf.json`의 `plugins.updater.pubkey`(모바일 `apps/mobile/src-tauri/tauri.conf.json`의 `plugins.dongsi-update.pubkey`도 같은 값)이고, 릴리스에 `latest.json`을 함께 올리는 절차는 `docs/licensing.md` 5절을 따른다.
+- 안드로이드 서명 키: 키 저장소 `%USERPROFILE%\.tauri\dongsi-android.jks`(별칭 `dongsi`)와 비밀번호를 담은 `dongsi-android.properties`(`storeFile`·`storePassword`·`keyAlias`·`keyPassword`, 다른 위치면 환경 변수 `DONGSI_ANDROID_KEYSTORE`)를 저장소·로그·출력에 넣지 않는다. 모든 APK를 이 키로 서명해야 설치한 앱이 업데이트된다. **잃어버리면 기존 사용자는 업데이트할 수 없고 앱을 지운 뒤 다시 설치해야 하므로** 두 파일을 이 PC 밖(비밀번호 관리자 등)에 백업한다. 릴리스 빌드(`gen/android/app/build.gradle.kts`)는 이 파일이 없으면 멈춘다.
 - 커밋은 작업 브랜치에 의미 단위로 한다. `push`는 사용자가 요청할 때만 한다.
 
 ## 화면 문구 (앱의 모토)
@@ -65,7 +66,9 @@ New-Item -ItemType Junction -Path third_party\libclang -Target <LLVM의 bin 폴�
 ### 모바일 앱 (안드로이드)
 
 - 필요한 것: Android SDK, NDK(28.x), JDK 21, `rustup target add aarch64-linux-android x86_64-linux-android`. 환경 변수 `ANDROID_HOME`(SDK), `NDK_HOME`(NDK 폴더), `JAVA_HOME`(JDK)을 준다. FFmpeg·libclang은 필요 없다.
-- `apps/mobile`에서 `npm ci` 뒤 `npm run apk:arm64`(실기기) 또는 `npm run apk:x64`(에뮬레이터). 결과는 `apps/mobile/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk`(디버그 서명)이고 `adb install -r <apk>`로 깐다.
+- `apps/mobile`에서 `npm ci` 뒤 `npm run apk:arm64`(실기기) 또는 `npm run apk:x64`(에뮬레이터). 결과는 `apps/mobile/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk`(디버그 서명)이고 `adb install -r <apk>`로 깐다. 디버그 서명 앱과 릴리스 서명 앱은 서로 덮어 설치되지 않는다(먼저 `adb uninstall com.dongsi.mobile`).
+- 배포 APK는 `scripts/package-apk.ps1`로 만든다(릴리스 빌드·R8, 안드로이드 서명 키로 서명하고 `apksigner verify`로 확인, `dist\dongsi-<버전>-android-arm64.apk`, `tauri signer sign --app-version`으로 업데이트 서명, `dist\latest.json`에 `android-aarch64` 항목을 합친다. `docs/licensing.md` 5절). `npm run apk:release`만으로는 업데이트 서명과 `latest.json`이 없다.
+- 업데이트 흐름을 시험할 때는 `latest.json` 주소·공개 키만 바꾼 빌드(`tauri android build --config`)와 버리는 키(`tauri signer generate`)를 쓴다. 배포 빌드의 앱은 `https` 주소만 받고, `http`(로컬 시험 서버)는 디버그 빌드(`--debug`)에서만 된다.
 - `src-tauri/gen/android`는 커밋한 Gradle 프로젝트다(`ScreenPlugin.kt`, 아이콘 등을 고쳐 두었다). `npm run android:init`(`tauri android init`)으로 다시 만들지 않는다.
 - `@tauri-apps/api`·`@tauri-apps/cli`는 `tauri` 크레이트와 같은 `2.x` 마이너 버전을 쓴다(다르면 `tauri android build`가 버전 검사에서 실패한다).
 
@@ -82,6 +85,7 @@ New-Item -ItemType Junction -Path third_party\libclang -Target <LLVM의 bin 폴�
 | `cargo test --workspace` / `cargo test -p <crate> --lib` | 루트 |
 | `cargo fmt --all` / `cargo clippy --workspace --all-targets` | 루트 |
 | `npm test` (vitest) / `npm run check` (svelte-check) | `apps/desktop`, `apps/mobile` |
+| `node node_modules/typescript/bin/tsc -p plugins/dongsi-update/tsconfig.json` (업데이트 플러그인 guest-js) | `apps/mobile` |
 
 ### 대상 시험 (`--features full-tests`)
 
@@ -99,13 +103,14 @@ New-Item -ItemType Junction -Path third_party\libclang -Target <LLVM의 bin 폴�
 ### 전체 시험
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test-full.ps1        # fmt·clippy·cargo test-full·화면
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test-full.ps1        # fmt·clippy·cargo test-full·화면·모바일 화면 코드
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test-full.ps1 -App   # + 실제 앱 CDP 하네스 (창 뜸, 사전 알림)
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test-full.ps1 -All   # + CDP 하네스 + 리눅스 서버 E2E
 ```
 
 - `cargo test-full`은 `cargo test --workspace --features full-tests --no-fail-fast` alias다(`.cargo/config.toml`).
 - 결과 요약은 `target/test-full/<시각>/summary.md`에 남는다. `-Skip shots,build`로 단계를 뺄 수 있다.
+- 모바일 단계(`mobile-check`·`mobile-vitest`·`mobile-guest`: `apps/mobile`의 `npm run check`, `npm test`, 업데이트 플러그인 guest-js `tsc`)는 `apps/mobile`에서 `npm ci`를 해 두어야 돈다. APK 빌드는 전체 시험에 넣지 않는다(Android SDK·NDK 필요).
 
 ## 실행과 환경 변수
 
