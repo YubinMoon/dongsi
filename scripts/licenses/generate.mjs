@@ -7,13 +7,13 @@
 //              <폴더>/licenses/components.json이 없거나 configure에 --enable-gpl·--enable-nonfree가 있으면 오류로 끝난다.
 // - --out      결과 파일. 기본은 저장소 루트의 THIRD_PARTY_NOTICES.md.
 // - --check    파일을 쓰지 않고, 지금 만들어지는 내용이 --out 파일과 같은지만 본다(다르면 종료 코드 1).
-// - --npm-report <파일>   (디버깅) 프런트엔드를 다시 빌드하지 않고 이 패키지 목록을 쓴다.
+// - --npm-report <파일>   (디버깅) 프런트엔드를 다시 빌드하지 않고 이 패키지 목록을 쓴다(여러 번 주면 합친다).
 // - --cargo-json <파일>   (디버깅) cargo-about를 다시 돌리지 않고 이 JSON을 쓴다.
 //
 // 구성(자세한 설명은 docs/licensing.md):
 //   1. FFmpeg와 그 안에 넣은 라이브러리: <FFmpeg 폴더>/licenses/components.json과 라이선스 파일
 //   2. Pretendard 글꼴: apps/desktop/static/licenses/Pretendard-OFL-1.1.txt
-//   3. npm 패키지: apps/desktop을 vite로 빌드하면서 번들에 실제로 들어간 패키지(apps/desktop/vite-bundle-report.js)
+//   3. npm 패키지: apps/desktop과 apps/mobile을 vite로 빌드하면서 번들에 실제로 들어간 패키지(각 앱의 vite-bundle-report.js)
 //   4. Rust 크레이트: cargo-about(scripts/licenses/about.toml)가 센 것. 우리 워크스페이스 크레이트는 뺀다.
 // 결과는 실행할 때마다 같다(정렬, 날짜·절대 경로 없음). 네트워크를 쓰지 않는다(cargo-about --offline).
 
@@ -27,6 +27,12 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..", "..");
 const desktop = path.join(root, "apps", "desktop");
+const mobile = path.join(root, "apps", "mobile");
+/** 화면 코드(npm 패키지)를 번들로 만드는 앱들 */
+const frontends = [
+  { name: "apps/desktop", dir: desktop },
+  { name: "apps/mobile", dir: mobile },
+];
 
 const RELEASES_URL = "https://github.com/YubinMoon/dongsi/releases";
 const REPO_URL = "https://github.com/YubinMoon/dongsi";
@@ -34,7 +40,7 @@ const REPO_URL = "https://github.com/YubinMoon/dongsi";
 // ---------- 인자 ----------
 
 function parseArgs(argv) {
-  const a = { ffmpeg: process.env.FFMPEG_DIR ?? "", out: path.join(root, "THIRD_PARTY_NOTICES.md"), check: false };
+  const a = { ffmpeg: process.env.FFMPEG_DIR ?? "", out: path.join(root, "THIRD_PARTY_NOTICES.md"), check: false, npmReports: [] };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     const v = () => {
@@ -44,7 +50,7 @@ function parseArgs(argv) {
     if (k === "--ffmpeg") a.ffmpeg = v();
     else if (k === "--out") a.out = path.resolve(v());
     else if (k === "--check") a.check = true;
-    else if (k === "--npm-report") a.npmReport = path.resolve(v());
+    else if (k === "--npm-report") a.npmReports.push(path.resolve(v()));
     else if (k === "--cargo-json") a.cargoJson = path.resolve(v());
     else if (k === "-h" || k === "--help") {
       const head = fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(1, 19);
@@ -237,28 +243,44 @@ function licenseOfPackageJson(pkg) {
   return "?";
 }
 
-function collectNpm(args) {
-  let reportFile = args.npmReport;
-  let tmp = null;
-  if (!reportFile) {
-    tmp = fs.mkdtempSync(path.join(os.tmpdir(), "dongsi-notices-"));
-    reportFile = path.join(tmp, "bundle-report.json");
-    console.error("[npm] 프런트엔드를 빌드하면서 번들에 든 패키지를 모읍니다…");
-    if (!fs.existsSync(path.join(desktop, "node_modules"))) fail("apps/desktop/node_modules가 없습니다. apps/desktop에서 npm ci를 먼저 실행하세요.");
-    const r = spawnSync("npm run build", {
-      cwd: desktop,
-      shell: true,
-      encoding: "utf8",
-      env: { ...process.env, DONGSI_BUNDLE_REPORT: reportFile },
-      maxBuffer: 64 * 1024 * 1024,
-    });
-    if (r.status !== 0) fail("프런트엔드 빌드에 실패했습니다.\n" + (r.stdout ?? "") + (r.stderr ?? ""));
-  }
+/** 앱 하나의 화면 코드를 빌드하면서 번들에 든 패키지 목록 파일을 만든다. */
+function buildBundleReport(app, reportFile) {
+  console.error("[npm] " + app.name + " 화면 코드를 빌드하면서 번들에 든 패키지를 모읍니다…");
+  if (!fs.existsSync(path.join(app.dir, "node_modules"))) fail(app.name + "/node_modules가 없습니다. " + app.name + "에서 npm ci를 먼저 실행하세요.");
+  const r = spawnSync("npm run build", {
+    cwd: app.dir,
+    shell: true,
+    encoding: "utf8",
+    env: { ...process.env, DONGSI_BUNDLE_REPORT: reportFile },
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (r.status !== 0) fail(app.name + " 화면 코드 빌드에 실패했습니다.\n" + (r.stdout ?? "") + (r.stderr ?? ""));
   if (!fs.existsSync(reportFile)) fail("번들 보고 파일이 만들어지지 않았습니다: " + reportFile);
-  const report = JSON.parse(fs.readFileSync(reportFile, "utf8"));
+}
+
+function collectNpm(args) {
+  let reportFiles = args.npmReports;
+  let tmp = null;
+  if (reportFiles.length === 0) {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), "dongsi-notices-"));
+    reportFiles = frontends.map((app, i) => {
+      const file = path.join(tmp, "bundle-report-" + i + ".json");
+      buildBundleReport(app, file);
+      return file;
+    });
+  }
+  // 두 앱에 같이 든 패키지(같은 이름·버전)는 한 번만 싣는다.
+  const report = new Map();
+  for (const file of reportFiles) {
+    if (!fs.existsSync(file)) fail("번들 보고 파일이 없습니다: " + file);
+    for (const p of JSON.parse(fs.readFileSync(file, "utf8"))) {
+      const key = p.name + "@" + p.version;
+      if (!report.has(key)) report.set(key, p);
+    }
+  }
   if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
   const pkgs = [];
-  for (const p of report) {
+  for (const p of report.values()) {
     if (p.name === "pretendard") continue; // 2절에서 따로 싣는다
     const manifest = JSON.parse(fs.readFileSync(path.join(p.dir, "package.json"), "utf8"));
     const files = findLicenseFiles(p.dir);
@@ -277,7 +299,8 @@ function collectNpm(args) {
 function renderNpm(pkgs) {
   const out = ["## 3. npm 패키지 (화면 코드에 들어가는 것)", ""];
   out.push(
-    "앱 화면(SvelteKit)의 빌드 결과(" + code("apps/desktop/build/") + ")에 실제로 들어간 패키지만 적습니다. " +
+    "앱 화면(SvelteKit)의 빌드 결과(데스크톱 앱 " + code("apps/desktop/build/") + ", 모바일 앱 " + code("apps/mobile/build/") + ")에 실제로 들어간 패키지만 적습니다. " +
+      "두 앱에 같이 든 패키지는 한 번만 적습니다. " +
       "빌드 도구(vite, typescript 등)는 배포물에 들어가지 않아 뺍니다.",
     "",
     "| 패키지 | 버전 | 라이선스 |",
@@ -352,7 +375,7 @@ function collectRust(args) {
 function renderRust(r) {
   const out = ["## 4. Rust 크레이트", ""];
   out.push(
-    "데스크톱 앱(" + code("dongsi.exe") + ", Windows x64)과 전용 서버(" + code("dongsi-server") + ", Windows x64·Linux x64)에 들어가는 크레이트입니다. " +
+    "데스크톱 앱(" + code("dongsi.exe") + ", Windows x64), 모바일 앱(Android arm64·x86_64), 전용 서버(" + code("dongsi-server") + ", Windows x64·Linux x64)에 들어가는 크레이트입니다. " +
       "빌드 스크립트·시험에만 쓰는 크레이트와 dongsi 자체 크레이트는 뺐습니다. " +
       "소스는 https://crates.io/crates/<이름>/<버전> 에서 받을 수 있습니다(MPL-2.0 크레이트도 같습니다. dongsi는 이 크레이트들을 수정하지 않았습니다).",
     "",
@@ -387,7 +410,8 @@ function header() {
   return [
     "# 제3자 고지 (THIRD_PARTY_NOTICES)",
     "",
-    "dongsi는 MIT 라이선스(저장소 루트의 " + code("LICENSE") + ")로 공개하는 프로그램이고, 아래 제3자 소프트웨어를 사용합니다. 이 문서는 그 라이선스 고지입니다.",
+    "dongsi는 MIT 라이선스(저장소 루트의 " + code("LICENSE") + ")로 공개하는 프로그램이고, 아래 제3자 소프트웨어를 사용합니다. 이 문서는 그 라이선스 고지입니다. " +
+      "안드로이드 시청 앱(" + code("apps/mobile") + ")에는 FFmpeg가 들어가지 않고 2~4절의 해당 항목만 들어갑니다.",
     "",
     "- 1. FFmpeg와 그 안에 넣은 라이브러리 (LGPL 2.1 이상 + 구성 요소별 라이선스)",
     "- 2. Pretendard (글꼴, OFL-1.1)",
@@ -396,7 +420,7 @@ function header() {
     "",
     "이 파일은 생성물입니다. 직접 고치지 말고 " + code("node scripts/licenses/generate.mjs --ffmpeg <FFmpeg 폴더>") +
       "로 다시 만드세요(FFmpeg 폴더는 환경 변수 " + code("FFMPEG_DIR") + "로도 줄 수 있습니다). 필요한 것: Node.js, " + code("apps/desktop") +
-      "의 " + code("npm ci") + ", cargo-about(" + code("cargo install cargo-about --locked") + "). 의존성이나 FFmpeg 빌드가 바뀌면 다시 만듭니다.",
+      "·" + code("apps/mobile") + "의 " + code("npm ci") + ", cargo-about(" + code("cargo install cargo-about --locked") + "). 의존성이나 FFmpeg 빌드가 바뀌면 다시 만듭니다.",
     "",
   ];
 }

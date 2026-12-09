@@ -1,13 +1,13 @@
 # 제3자 고지 (THIRD_PARTY_NOTICES)
 
-dongsi는 MIT 라이선스(저장소 루트의 `LICENSE`)로 공개하는 프로그램이고, 아래 제3자 소프트웨어를 사용합니다. 이 문서는 그 라이선스 고지입니다.
+dongsi는 MIT 라이선스(저장소 루트의 `LICENSE`)로 공개하는 프로그램이고, 아래 제3자 소프트웨어를 사용합니다. 이 문서는 그 라이선스 고지입니다. 안드로이드 시청 앱(`apps/mobile`)에는 FFmpeg가 들어가지 않고 2~4절의 해당 항목만 들어갑니다.
 
 - 1. FFmpeg와 그 안에 넣은 라이브러리 (LGPL 2.1 이상 + 구성 요소별 라이선스)
 - 2. Pretendard (글꼴, OFL-1.1)
 - 3. npm 패키지 (화면 코드에 들어가는 것)
 - 4. Rust 크레이트
 
-이 파일은 생성물입니다. 직접 고치지 말고 `node scripts/licenses/generate.mjs --ffmpeg <FFmpeg 폴더>`로 다시 만드세요(FFmpeg 폴더는 환경 변수 `FFMPEG_DIR`로도 줄 수 있습니다). 필요한 것: Node.js, `apps/desktop`의 `npm ci`, cargo-about(`cargo install cargo-about --locked`). 의존성이나 FFmpeg 빌드가 바뀌면 다시 만듭니다.
+이 파일은 생성물입니다. 직접 고치지 말고 `node scripts/licenses/generate.mjs --ffmpeg <FFmpeg 폴더>`로 다시 만드세요(FFmpeg 폴더는 환경 변수 `FFMPEG_DIR`로도 줄 수 있습니다). 필요한 것: Node.js, `apps/desktop`·`apps/mobile`의 `npm ci`, cargo-about(`cargo install cargo-about --locked`). 의존성이나 FFmpeg 빌드가 바뀌면 다시 만듭니다.
 
 ## 1. FFmpeg와 그 안에 넣은 라이브러리
 
@@ -4389,7 +4389,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ## 3. npm 패키지 (화면 코드에 들어가는 것)
 
-앱 화면(SvelteKit)의 빌드 결과(`apps/desktop/build/`)에 실제로 들어간 패키지만 적습니다. 빌드 도구(vite, typescript 등)는 배포물에 들어가지 않아 뺍니다.
+앱 화면(SvelteKit)의 빌드 결과(데스크톱 앱 `apps/desktop/build/`, 모바일 앱 `apps/mobile/build/`)에 실제로 들어간 패키지만 적습니다. 두 앱에 같이 든 패키지는 한 번만 적습니다. 빌드 도구(vite, typescript 등)는 배포물에 들어가지 않아 뺍니다.
 
 | 패키지 | 버전 | 라이선스 |
 |---|---|---|
@@ -4397,6 +4397,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 | @tauri-apps/api | 2.12.5 | Apache-2.0 OR MIT |
 | clsx | 2.1.1 | MIT |
 | svelte | 5.58.0 | MIT |
+| svelte | 5.60.2 | MIT |
 
 ### @sveltejs/kit 2.70.4
 
@@ -4641,11 +4642,23 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
+### svelte 5.60.2
+
+```text
+Copyright (c) 2016-2026 [Svelte Contributors](https://github.com/sveltejs/svelte/graphs/contributors)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
 ## 4. Rust 크레이트
 
-데스크톱 앱(`dongsi.exe`, Windows x64)과 전용 서버(`dongsi-server`, Windows x64·Linux x64)에 들어가는 크레이트입니다. 빌드 스크립트·시험에만 쓰는 크레이트와 dongsi 자체 크레이트는 뺐습니다. 소스는 https://crates.io/crates/<이름>/<버전> 에서 받을 수 있습니다(MPL-2.0 크레이트도 같습니다. dongsi는 이 크레이트들을 수정하지 않았습니다).
+데스크톱 앱(`dongsi.exe`, Windows x64), 모바일 앱(Android arm64·x86_64), 전용 서버(`dongsi-server`, Windows x64·Linux x64)에 들어가는 크레이트입니다. 빌드 스크립트·시험에만 쓰는 크레이트와 dongsi 자체 크레이트는 뺐습니다. 소스는 https://crates.io/crates/<이름>/<버전> 에서 받을 수 있습니다(MPL-2.0 크레이트도 같습니다. dongsi는 이 크레이트들을 수정하지 않았습니다).
 
-크레이트 373개.
+크레이트 416개.
 
 | 크레이트 | 버전 | 라이선스 |
 |---|---|---|
@@ -4667,13 +4680,17 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 | base64 | 0.22.1 | MIT OR Apache-2.0 |
 | base64 | 0.23.1 | MIT OR Apache-2.0 |
 | base64ct | 1.8.3 | Apache-2.0 OR MIT |
+| bit-set | 0.11.1 | Apache-2.0 OR MIT |
 | bit-set | 0.8.0 | Apache-2.0 OR MIT |
+| bit-vec | 0.10.2 | Apache-2.0 OR MIT |
 | bit-vec | 0.8.0 | Apache-2.0 OR MIT |
 | bitflags | 1.3.2 | MIT OR Apache-2.0 |
 | bitflags | 2.13.2 | MIT OR Apache-2.0 |
+| block-buffer | 0.10.4 | MIT OR Apache-2.0 |
 | block-buffer | 0.12.1 | MIT OR Apache-2.0 |
 | brotli | 9.1.3 | BSD-3-Clause AND MIT |
 | brotli-decompressor | 6.3.2 | BSD-3-Clause OR MIT |
+| bytemuck | 1.25.2 | Zlib OR Apache-2.0 OR MIT |
 | byteorder | 1.5.0 | Unlicense OR MIT |
 | bytes | 1.12.2 | MIT |
 | cairo-rs | 0.18.5 | MIT |
@@ -4682,6 +4699,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 | cargo-platform | 0.1.9 | MIT OR Apache-2.0 |
 | cargo_metadata | 0.19.2 | MIT |
 | ccm | 0.6.1 | Apache-2.0 OR MIT |
+| cesu8 | 1.1.0 | Apache-2.0 OR MIT |
 | cfb | 0.14.0 | MIT |
 | cfg-if | 1.0.5 | MIT OR Apache-2.0 |
 | chacha20 | 0.10.2 | MIT OR Apache-2.0 |
@@ -4691,14 +4709,17 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 | const-oid | 0.10.3 | Apache-2.0 OR MIT |
 | cookie | 0.18.2 | MIT OR Apache-2.0 |
 | cpubits | 0.1.1 | MIT OR Apache-2.0 |
+| cpufeatures | 0.2.17 | MIT OR Apache-2.0 |
 | cpufeatures | 0.3.1 | MIT OR Apache-2.0 |
 | crc | 3.4.0 | MIT OR Apache-2.0 |
 | crc-catalog | 2.5.0 | MIT OR Apache-2.0 |
 | crc32fast | 1.5.5 | MIT OR Apache-2.0 |
 | crossbeam-channel | 0.5.17 | MIT OR Apache-2.0 |
 | crossbeam-utils | 0.8.23 | MIT OR Apache-2.0 |
+| crypto-common | 0.1.7 | MIT OR Apache-2.0 |
 | crypto-common | 0.2.2 | MIT OR Apache-2.0 |
 | cssparser | 0.37.0 | MPL-2.0 |
+| cssparser | 0.38.0 | MPL-2.0 |
 | cssparser-macros | 0.7.1 | MPL-2.0 |
 | ctor | 1.0.14 | Apache-2.0 OR MIT |
 | ctr | 0.10.1 | MIT OR Apache-2.0 |
@@ -4713,6 +4734,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 | deranged | 0.5.9 | MIT OR Apache-2.0 |
 | derive_more | 2.1.1 | MIT |
 | derive_more-impl | 2.1.1 | MIT |
+| digest | 0.10.7 | MIT OR Apache-2.0 |
 | digest | 0.11.3 | MIT OR Apache-2.0 |
 | dimpl | 0.9.0 | MIT OR Apache-2.0 |
 | dirs | 7.0.0 | MIT OR Apache-2.0 |
@@ -4721,6 +4743,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 | dlopen2 | 0.8.2 | MIT |
 | dlopen2_derive | 0.4.3 | MIT |
 | dom_query | 0.28.0 | MIT |
+| dom_query | 0.29.0 | MIT |
 | dpi | 0.1.2 | Apache-2.0 AND MIT |
 | dtoa | 1.0.11 | MIT OR Apache-2.0 |
 | dtoa-short | 0.3.5 | MPL-2.0 |
@@ -4754,6 +4777,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 | gdkwayland-sys | 0.18.2 | MIT |
 | gdkx11 | 0.18.2 | MIT |
 | gdkx11-sys | 0.18.2 | MIT |
+| generic-array | 0.14.7 | MIT |
 | getrandom | 0.2.17 | MIT OR Apache-2.0 |
 | getrandom | 0.3.4 | MIT OR Apache-2.0 |
 | getrandom | 0.4.3 | MIT OR Apache-2.0 |
@@ -4772,6 +4796,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 | heck | 0.4.1 | MIT OR Apache-2.0 |
 | heck | 0.5.0 | MIT OR Apache-2.0 |
 | html5ever | 0.39.0 | MIT OR Apache-2.0 |
+| html5ever | 0.40.1 | MIT OR Apache-2.0 |
 | http | 1.5.0 | MIT OR Apache-2.0 |
 | http-body | 1.1.0 | MIT |
 | http-body-util | 0.1.5 | MIT |
@@ -4801,6 +4826,12 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 | itoa | 1.0.19 | MIT OR Apache-2.0 |
 | javascriptcore-rs | 1.1.2 | MIT |
 | javascriptcore-rs-sys | 1.1.1 | MIT |
+| jni | 0.21.1 | MIT OR Apache-2.0 |
+| jni | 0.22.4 | MIT OR Apache-2.0 |
+| jni-macros | 0.22.4 | MIT OR Apache-2.0 |
+| jni-sys | 0.3.1 | MIT OR Apache-2.0 |
+| jni-sys | 0.4.1 | MIT OR Apache-2.0 |
+| jni-sys-macros | 0.4.1 | MIT OR Apache-2.0 |
 | json-patch | 4.2.0 | MIT OR Apache-2.0 |
 | jsonptr | 0.7.1 | MIT OR Apache-2.0 |
 | keyboard-types | 0.8.3 | MIT OR Apache-2.0 |
@@ -4812,6 +4843,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 | lock_api | 0.4.14 | MIT OR Apache-2.0 |
 | log | 0.4.35 | MIT OR Apache-2.0 |
 | markup5ever | 0.39.0 | MIT OR Apache-2.0 |
+| markup5ever | 0.40.0 | MIT OR Apache-2.0 |
 | matchers | 0.2.0 | MIT |
 | memchr | 2.8.3 | Unlicense OR MIT |
 | memoffset | 0.9.1 | MIT |
@@ -4821,12 +4853,17 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 | miniz_oxide | 0.9.1 | MIT OR Zlib OR Apache-2.0 |
 | mio | 1.2.5 | MIT |
 | muda | 0.20.0 | Apache-2.0 OR MIT |
+| ndk | 0.9.0 | MIT OR Apache-2.0 |
+| ndk-context | 0.1.1 | MIT OR Apache-2.0 |
+| ndk-sys | 0.6.0+11769913 | MIT OR Apache-2.0 |
 | new_debug_unreachable | 1.0.6 | MIT |
 | nom | 8.0.0 | MIT |
 | nu-ansi-term | 0.50.3 | MIT |
 | num-conv | 0.2.2 | MIT OR Apache-2.0 |
 | num-integer | 0.1.47 | MIT OR Apache-2.0 |
 | num-traits | 0.2.19 | MIT OR Apache-2.0 |
+| num_enum | 0.7.6 | BSD-3-Clause OR MIT OR Apache-2.0 |
+| num_enum_derive | 0.7.6 | BSD-3-Clause OR MIT OR Apache-2.0 |
 | once_cell | 1.21.4 | MIT OR Apache-2.0 |
 | openssl-probe | 0.2.2 | MIT OR Apache-2.0 |
 | option-ext | 0.2.0 | MPL-2.0 |
@@ -4838,9 +4875,13 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 | pem-rfc7468 | 1.0.0 | Apache-2.0 OR MIT |
 | percent-encoding | 2.3.2 | MIT OR Apache-2.0 |
 | phf | 0.13.1 | MIT |
+| phf | 0.14.0 | MIT |
 | phf_generator | 0.13.1 | MIT |
+| phf_generator | 0.14.0 | MIT |
 | phf_macros | 0.13.1 | MIT |
+| phf_macros | 0.14.0 | MIT |
 | phf_shared | 0.13.1 | MIT |
+| phf_shared | 0.14.0 | MIT |
 | pin-project-lite | 0.2.17 | Apache-2.0 OR MIT |
 | pkcs8 | 0.11.0 | Apache-2.0 OR MIT |
 | plist | 1.10.4 | MIT |
@@ -4851,6 +4892,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 | precomputed-hash | 0.1.1 | MIT |
 | proc-macro-crate | 1.3.1 | MIT OR Apache-2.0 |
 | proc-macro-crate | 2.0.2 | MIT OR Apache-2.0 |
+| proc-macro-crate | 3.5.0 | MIT OR Apache-2.0 |
 | proc-macro-error | 1.0.4 | MIT OR Apache-2.0 |
 | proc-macro-error-attr | 1.0.4 | MIT OR Apache-2.0 |
 | proc-macro2 | 1.0.107 | MIT OR Apache-2.0 |
@@ -4874,7 +4916,9 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 | rustls-native-certs | 0.8.5 | Apache-2.0 OR ISC OR MIT |
 | rustls-pki-types | 1.16.0 | MIT OR Apache-2.0 |
 | rustls-platform-verifier | 0.7.1 | MIT OR Apache-2.0 |
+| rustls-platform-verifier-android | 0.2.0 | MIT OR Apache-2.0 |
 | rustls-webpki | 0.103.17 | ISC |
+| rustversion | 1.0.23 | MIT OR Apache-2.0 |
 | same-file | 1.0.6 | Unlicense OR MIT |
 | schannel | 0.1.30 | MIT |
 | schemars | 0.8.22 | MIT |
@@ -4883,6 +4927,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 | sctp-proto | 0.10.8 | MIT OR Apache-2.0 |
 | sec1 | 0.8.1 | Apache-2.0 OR MIT |
 | selectors | 0.38.0 | MPL-2.0 |
+| selectors | 0.41.0 | MPL-2.0 |
 | semver | 1.0.28 | MIT OR Apache-2.0 |
 | serde | 1.0.229 | MIT OR Apache-2.0 |
 | serde-untagged | 0.1.9 | MIT OR Apache-2.0 |
@@ -4897,12 +4942,16 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 | serialize-to-javascript | 0.1.2 | MIT OR Apache-2.0 |
 | serialize-to-javascript-impl | 0.1.2 | MIT OR Apache-2.0 |
 | servo_arc | 0.4.3 | MIT OR Apache-2.0 |
+| servo_arc | 0.5.0 | MIT OR Apache-2.0 |
 | sha1 | 0.11.0 | MIT OR Apache-2.0 |
+| sha2 | 0.10.9 | MIT OR Apache-2.0 |
 | sha2 | 0.11.1 | MIT OR Apache-2.0 |
 | sharded-slab | 0.1.7 | MIT |
 | signal-hook-registry | 1.4.8 | MIT OR Apache-2.0 |
 | signature | 3.0.0 | Apache-2.0 OR MIT |
 | simd-adler32 | 0.3.10 | MIT |
+| simd_cesu8 | 1.2.0 | Apache-2.0 OR MIT |
+| simdutf8 | 0.1.5 | MIT OR Apache-2.0 |
 | siphasher | 1.0.4 | MIT OR Apache-2.0 |
 | slab | 0.4.12 | MIT |
 | smallvec | 1.16.6 | MIT OR Apache-2.0 |
@@ -4915,6 +4964,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 | str0m | 0.25.0 | MIT OR Apache-2.0 |
 | str0m-aws-lc-rs | 0.7.0 | MIT OR Apache-2.0 |
 | str0m-proto | 0.8.0 | MIT OR Apache-2.0 |
+| string_cache | 0.11.0 | MIT OR Apache-2.0 |
 | string_cache | 0.9.0 | MIT OR Apache-2.0 |
 | strsim | 0.11.1 | MIT |
 | subtle | 2.6.1 | BSD-3-Clause |
@@ -4924,6 +4974,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 | sync_wrapper | 1.0.2 | Apache-2.0 |
 | synstructure | 0.14.0 | MIT |
 | tao | 0.37.2 | Apache-2.0 |
+| tao-macros | 0.1.4 | MIT OR Apache-2.0 |
 | tauri | 2.12.7 | Apache-2.0 OR MIT |
 | tauri-codegen | 2.7.6 | Apache-2.0 OR MIT |
 | tauri-macros | 2.7.6 | Apache-2.0 OR MIT |
@@ -4952,6 +5003,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 | toml_datetime | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 |
 | toml_edit | 0.19.15 | MIT OR Apache-2.0 |
 | toml_edit | 0.20.2 | MIT OR Apache-2.0 |
+| toml_edit | 0.25.19+spec-1.1.0 | MIT OR Apache-2.0 |
 | toml_parser | 1.1.5+spec-1.1.0 | MIT OR Apache-2.0 |
 | toml_writer | 1.2.0+spec-1.1.0 | MIT OR Apache-2.0 |
 | tower | 0.5.3 | MIT |
@@ -4980,6 +5032,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 | wasapi | 0.27.0 | MIT |
 | web-time | 1.1.0 | MIT OR Apache-2.0 |
 | web_atoms | 0.2.6 | MIT OR Apache-2.0 |
+| web_atoms | 0.3.0 | MIT OR Apache-2.0 |
 | webkit2gtk | 2.0.2 | MIT |
 | webkit2gtk-sys | 2.0.2 | MIT |
 | webview2-com | 0.39.1 | MIT |
@@ -4999,9 +5052,12 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 | windows-registry | 0.6.1 | MIT OR Apache-2.0 |
 | windows-result | 0.4.1 | MIT OR Apache-2.0 |
 | windows-strings | 0.5.1 | MIT OR Apache-2.0 |
+| windows-sys | 0.45.0 | MIT OR Apache-2.0 |
 | windows-sys | 0.61.2 | MIT OR Apache-2.0 |
+| windows-targets | 0.42.2 | MIT OR Apache-2.0 |
 | windows-threading | 0.2.1 | MIT OR Apache-2.0 |
 | windows-version | 0.1.7 | MIT OR Apache-2.0 |
+| windows_x86_64_msvc | 0.42.2 | MIT OR Apache-2.0 |
 | winnow | 0.5.40 | MIT |
 | winnow | 1.0.5 | MIT |
 | writeable | 0.6.4 | Unicode-3.0 |
@@ -5048,7 +5104,7 @@ OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 #### Apache License 2.0 (Apache-2.0)
 
-사용하는 크레이트: aead 0.6.1, aes 0.9.4, anyhow 1.0.104, arrayvec 0.7.8, atomic-waker 1.1.2, aws-lc-sys 0.47.0, base16ct 1.0.0, base64 0.22.1, base64 0.23.1, base64ct 1.8.3, bit-set 0.8.0, bit-vec 0.8.0, bitflags 1.3.2, bitflags 2.13.2, block-buffer 0.12.1, camino 1.2.6, ccm 0.6.1, cfg-if 1.0.5, chacha20 0.10.2, cipher 0.5.2, cmov 0.5.4, const-oid 0.10.3, cpubits 0.1.1, cpufeatures 0.3.1, crossbeam-channel 0.5.17, crossbeam-utils 0.8.23, crypto-common 0.2.2, ctr 0.10.1, ctutils 0.4.8, der 0.8.3, der_derive 0.8.0, digest 0.11.3, dimpl 0.9.0, dirs 7.0.0, dirs-sys 0.5.0, displaydoc 0.2.7, dtoa 1.0.11, dunce 1.0.5, dyn-clone 1.0.20, equivalent 1.0.3, erased-serde 0.4.11, errno 0.3.15, fastrand 2.5.0, fdeflate 0.3.7, field-offset 0.3.6, flagset 0.4.7, flate2 1.1.11, fnv 1.0.7, form_urlencoded 1.2.2, glob 0.3.4, hashbrown 0.17.1, heck 0.4.1, heck 0.5.0, html5ever 0.39.0, httparse 1.10.1, hybrid-array 0.4.15, hyper-rustls 0.27.10, ident_case 1.0.1, idna 1.1.0, idna_adapter 1.2.2, indexmap 2.14.2, inout 0.2.6, is 0.12.0, itoa 1.0.19, keyboard-types 0.8.3, lazy_static 1.5.1, libc 0.2.191, linux-raw-sys 0.12.1, lock_api 0.4.14, log 0.4.35, markup5ever 0.39.0, mime 0.3.18, miniz_oxide 0.8.9, miniz_oxide 0.9.1, muda 0.20.0, num-conv 0.2.2, num-integer 0.1.47, num-traits 0.2.19, once_cell 1.21.4, openssl-probe 0.2.2, parking_lot 0.12.5, parking_lot_core 0.9.12, pem-rfc7468 1.0.0, percent-encoding 2.3.2, pin-project-lite 0.2.17, pkcs8 0.11.0, png 0.18.1, proc-macro2 1.0.107, quote 1.0.47, rand 0.10.4, rand 0.9.5, rand_chacha 0.9.0, raw-window-handle 0.6.2, rcgen 0.14.10, regex 1.13.2, regex-automata 0.4.19, regex-syntax 0.8.12, ring 0.17.14, rustc-hash 2.1.3, rustix 1.1.6, rustls 0.23.46, rustls-native-certs 0.8.5, rustls-platform-verifier 0.7.1, scopeguard 1.2.0, sec1 0.8.1, semver 1.0.28, serde 1.0.229, serde-untagged 0.1.9, serde_core 1.0.229, serde_derive 1.0.229, serde_derive_internals 0.29.1, serde_json 1.0.154, serde_repr 0.1.21, serde_with 3.24.0, serde_with_macros 3.24.0, serialize-to-javascript 0.1.2, serialize-to-javascript-impl 0.1.2, servo_arc 0.4.3, sha1 0.11.0, sha2 0.11.1, signal-hook-registry 1.4.8, signature 3.0.0, siphasher 1.0.4, smallvec 1.16.6, socket2 0.6.5, spki 0.8.1, stable_deref_trait 1.2.1, str0m 0.25.0, str0m-aws-lc-rs 0.7.0, str0m-proto 0.8.0, string_cache 0.9.0, syn 1.0.109, syn 2.0.119, syn 3.0.10, sync_wrapper 1.0.2, tauri 2.12.7, tauri-codegen 2.7.6, tauri-macros 2.7.6, tauri-plugin-updater 2.14.1, tauri-runtime 2.12.4, tauri-runtime-wry 2.12.5, tauri-utils 2.10.4, tempfile 3.27.0, tendril 0.5.1, thiserror 1.0.69, thiserror 2.0.21, thiserror-impl 1.0.69, thiserror-impl 2.0.21, thread_local 1.1.10, time 0.3.55, time-core 0.1.9, time-macros 0.2.32, toml_datetime 0.6.3, tungstenite 0.30.0, typeid 1.0.3, unicode-ident 1.0.27, unicode-segmentation 1.13.3, url 2.5.8, utf8_iter 1.1.0, utf_types 1.0.0, uuid 1.29.3, web_atoms 0.2.6, window-vibrancy 0.8.1, wry 0.57.2, x509-cert 0.3.0, yasna 0.6.0, zeroize 1.9.2
+사용하는 크레이트: aead 0.6.1, aes 0.9.4, anyhow 1.0.104, arrayvec 0.7.8, atomic-waker 1.1.2, aws-lc-sys 0.47.0, base16ct 1.0.0, base64 0.22.1, base64 0.23.1, base64ct 1.8.3, bit-set 0.11.1, bit-set 0.8.0, bit-vec 0.10.2, bit-vec 0.8.0, bitflags 1.3.2, bitflags 2.13.2, block-buffer 0.10.4, block-buffer 0.12.1, bytemuck 1.25.2, camino 1.2.6, ccm 0.6.1, cesu8 1.1.0, cfg-if 1.0.5, chacha20 0.10.2, cipher 0.5.2, cmov 0.5.4, const-oid 0.10.3, cpubits 0.1.1, cpufeatures 0.2.17, cpufeatures 0.3.1, crossbeam-channel 0.5.17, crossbeam-utils 0.8.23, crypto-common 0.1.7, crypto-common 0.2.2, ctr 0.10.1, ctutils 0.4.8, der 0.8.3, der_derive 0.8.0, digest 0.10.7, digest 0.11.3, dimpl 0.9.0, dirs 7.0.0, dirs-sys 0.5.0, displaydoc 0.2.7, dtoa 1.0.11, dunce 1.0.5, dyn-clone 1.0.20, equivalent 1.0.3, erased-serde 0.4.11, errno 0.3.15, fastrand 2.5.0, fdeflate 0.3.7, field-offset 0.3.6, flagset 0.4.7, flate2 1.1.11, fnv 1.0.7, form_urlencoded 1.2.2, glob 0.3.4, hashbrown 0.17.1, heck 0.4.1, heck 0.5.0, html5ever 0.39.0, html5ever 0.40.1, httparse 1.10.1, hybrid-array 0.4.15, hyper-rustls 0.27.10, ident_case 1.0.1, idna 1.1.0, idna_adapter 1.2.2, indexmap 2.14.2, inout 0.2.6, is 0.12.0, itoa 1.0.19, jni 0.21.1, jni 0.22.4, jni-macros 0.22.4, jni-sys-macros 0.4.1, keyboard-types 0.8.3, lazy_static 1.5.1, libc 0.2.191, linux-raw-sys 0.12.1, lock_api 0.4.14, log 0.4.35, markup5ever 0.39.0, markup5ever 0.40.0, mime 0.3.18, miniz_oxide 0.8.9, miniz_oxide 0.9.1, muda 0.20.0, ndk 0.9.0, ndk-context 0.1.1, ndk-sys 0.6.0+11769913, num-conv 0.2.2, num-integer 0.1.47, num-traits 0.2.19, num_enum 0.7.6, num_enum_derive 0.7.6, once_cell 1.21.4, openssl-probe 0.2.2, parking_lot 0.12.5, parking_lot_core 0.9.12, pem-rfc7468 1.0.0, percent-encoding 2.3.2, pin-project-lite 0.2.17, pkcs8 0.11.0, png 0.18.1, proc-macro2 1.0.107, quote 1.0.47, rand 0.10.4, rand 0.9.5, rand_chacha 0.9.0, raw-window-handle 0.6.2, rcgen 0.14.10, regex 1.13.2, regex-automata 0.4.19, regex-syntax 0.8.12, ring 0.17.14, rustc-hash 2.1.3, rustix 1.1.6, rustls 0.23.46, rustls-native-certs 0.8.5, rustls-platform-verifier 0.7.1, rustls-platform-verifier-android 0.2.0, rustversion 1.0.23, scopeguard 1.2.0, sec1 0.8.1, semver 1.0.28, serde 1.0.229, serde-untagged 0.1.9, serde_core 1.0.229, serde_derive 1.0.229, serde_derive_internals 0.29.1, serde_json 1.0.154, serde_repr 0.1.21, serde_with 3.24.0, serde_with_macros 3.24.0, serialize-to-javascript 0.1.2, serialize-to-javascript-impl 0.1.2, servo_arc 0.4.3, servo_arc 0.5.0, sha1 0.11.0, sha2 0.10.9, sha2 0.11.1, signal-hook-registry 1.4.8, signature 3.0.0, simd_cesu8 1.2.0, simdutf8 0.1.5, siphasher 1.0.4, smallvec 1.16.6, socket2 0.6.5, spki 0.8.1, stable_deref_trait 1.2.1, str0m 0.25.0, str0m-aws-lc-rs 0.7.0, str0m-proto 0.8.0, string_cache 0.11.0, string_cache 0.9.0, syn 1.0.109, syn 2.0.119, syn 3.0.10, sync_wrapper 1.0.2, tao-macros 0.1.4, tauri 2.12.7, tauri-codegen 2.7.6, tauri-macros 2.7.6, tauri-plugin-updater 2.14.1, tauri-runtime 2.12.4, tauri-runtime-wry 2.12.5, tauri-utils 2.10.4, tempfile 3.27.0, tendril 0.5.1, thiserror 1.0.69, thiserror 2.0.21, thiserror-impl 1.0.69, thiserror-impl 2.0.21, thread_local 1.1.10, time 0.3.55, time-core 0.1.9, time-macros 0.2.32, toml_datetime 0.6.3, tungstenite 0.30.0, typeid 1.0.3, unicode-ident 1.0.27, unicode-segmentation 1.13.3, url 2.5.8, utf8_iter 1.1.0, utf_types 1.0.0, uuid 1.29.3, web_atoms 0.2.6, web_atoms 0.3.0, window-vibrancy 0.8.1, wry 0.57.2, x509-cert 0.3.0, yasna 0.6.0, zeroize 1.9.2
 
 ```text
                                  Apache License
@@ -5256,7 +5312,7 @@ OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 #### Apache License 2.0 (Apache-2.0)
 
-사용하는 크레이트: cargo-platform 0.1.9, proc-macro-crate 1.3.1, proc-macro-crate 2.0.2
+사용하는 크레이트: cargo-platform 0.1.9, proc-macro-crate 1.3.1, proc-macro-crate 2.0.2, proc-macro-crate 3.5.0
 
 ```text
                               Apache License
@@ -6089,7 +6145,7 @@ limitations under the License.
 
 #### Apache License 2.0 (Apache-2.0)
 
-사용하는 크레이트: crc32fast 1.5.5, ctor 1.0.14, dpi 0.1.2, json-patch 4.2.0, tao 0.37.2, toml_edit 0.19.15, toml_edit 0.20.2, winapi 0.3.9
+사용하는 크레이트: crc32fast 1.5.5, ctor 1.0.14, dpi 0.1.2, jni-sys 0.3.1, jni-sys 0.4.1, json-patch 4.2.0, tao 0.37.2, toml_edit 0.19.15, toml_edit 0.20.2, winapi 0.3.9
 
 ```text
                                  Apache License
@@ -9697,7 +9753,7 @@ limitations under the License.
 
 #### Apache License 2.0 (Apache-2.0)
 
-사용하는 크레이트: serde_spanned 1.1.3, toml 1.2.1+spec-1.1.0, toml_datetime 1.1.3+spec-1.1.0, toml_parser 1.1.5+spec-1.1.0, toml_writer 1.2.0+spec-1.1.0
+사용하는 크레이트: serde_spanned 1.1.3, toml 1.2.1+spec-1.1.0, toml_datetime 1.1.3+spec-1.1.0, toml_edit 0.25.19+spec-1.1.0, toml_parser 1.1.5+spec-1.1.0, toml_writer 1.2.0+spec-1.1.0
 
 ```text
                                  Apache License
@@ -10737,7 +10793,7 @@ limitations under the License.
 
 #### Apache License 2.0 (Apache-2.0)
 
-사용하는 크레이트: windows 0.62.2, windows-collections 0.3.2, windows-core 0.62.2, windows-future 0.3.2, windows-implement 0.60.2, windows-interface 0.59.3, windows-link 0.2.1, windows-numerics 0.3.1, windows-registry 0.6.1, windows-result 0.4.1, windows-strings 0.5.1, windows-sys 0.61.2, windows-threading 0.2.1, windows-version 0.1.7
+사용하는 크레이트: windows 0.62.2, windows-collections 0.3.2, windows-core 0.62.2, windows-future 0.3.2, windows-implement 0.60.2, windows-interface 0.59.3, windows-link 0.2.1, windows-numerics 0.3.1, windows-registry 0.6.1, windows-result 0.4.1, windows-strings 0.5.1, windows-sys 0.45.0, windows-sys 0.61.2, windows-targets 0.42.2, windows-threading 0.2.1, windows-version 0.1.7, windows_x86_64_msvc 0.42.2
 
 ```text
                                  Apache License
@@ -12309,7 +12365,7 @@ USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 #### MIT License (MIT)
 
-사용하는 크레이트: dom_query 0.28.0
+사용하는 크레이트: dom_query 0.28.0, dom_query 0.29.0
 
 ```text
 MIT License
@@ -12339,6 +12395,34 @@ SOFTWARE.
 This project contains portions of code and architectural concepts originally
 derived from the "nipper" project (https://github.com/importcjj/nipper),
 developed by Chen Jiaju, licensed under the MIT License and the Apache License 2.0 (dual licensed).
+```
+
+#### MIT License (MIT)
+
+사용하는 크레이트: generic-array 0.14.7
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2015 Bartłomiej Kamiński
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 #### MIT License (MIT)
@@ -12794,7 +12878,7 @@ SOFTWARE.
 
 #### MIT License (MIT)
 
-사용하는 크레이트: phf 0.13.1, phf_generator 0.13.1, phf_macros 0.13.1, phf_shared 0.13.1
+사용하는 크레이트: phf 0.13.1, phf 0.14.0, phf_generator 0.13.1, phf_generator 0.14.0, phf_macros 0.13.1, phf_macros 0.14.0, phf_shared 0.13.1, phf_shared 0.14.0
 
 ```text
 The MIT License (MIT)
@@ -13547,7 +13631,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 #### Mozilla Public License 2.0 (MPL-2.0)
 
-사용하는 크레이트: attohttpc 0.30.1, cssparser 0.37.0, cssparser-macros 0.7.1, dtoa-short 0.3.5
+사용하는 크레이트: attohttpc 0.30.1, cssparser 0.37.0, cssparser 0.38.0, cssparser-macros 0.7.1, dtoa-short 0.3.5
 
 ```text
 Mozilla Public License Version 2.0
@@ -13927,7 +14011,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 
 #### Mozilla Public License 2.0 (MPL-2.0)
 
-사용하는 크레이트: option-ext 0.2.0, selectors 0.38.0
+사용하는 크레이트: option-ext 0.2.0, selectors 0.38.0, selectors 0.41.0
 
 ```text
 Mozilla Public License Version 2.0

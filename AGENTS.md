@@ -12,12 +12,13 @@ dongsi는 Rust + Tauri 2로 만드는 Windows 11 화면 공유 앱이다. 한 �
 | `crates/server` | 전용·내장 공통 서버 코어: 시그널링, 방송 목록, 비밀번호, SFU(`str0m`, 방송당 단일 비디오 트랙 전달), 로컬 감지 응답, 썸네일, 지표. `tests/e2e/`가 서버 E2E |
 | `apps/server` | 전용 서버 실행 파일 `dongsi-server` (설정 우선순위: CLI > `DONGSI_*` > `dongsi-server.toml` > 기본값, `--metrics-addr` 기본 꺼짐) |
 | `apps/desktop` | Tauri 2 앱. `src/`는 SvelteKit(Svelte 5 + TypeScript, adapter-static, 해시 라우터), `src-tauri/`는 Rust 백엔드(`hub.rs`, `live.rs`, `viewing.rs`, `broadcast.rs`, `embedded.rs`, `store.rs`, 자동 업데이트 `update.rs`(`tauri-plugin-updater`), 문제 제보 `report.rs`, Discord Rich Presence `discord.rs`). `tests/visual/` 화면 비교 하네스, `e2e/` 실제 앱 CDP 하네스 |
+| `apps/mobile` | 안드로이드 시청 전용 Tauri 2 앱(`com.dongsi.mobile`, 송출 없음). `src/`는 SvelteKit(데스크톱과 같은 구성, 문구 사전 `src/lib/i18n/`, 시청 흐름 `watchSession.svelte.ts`), `src-tauri/`는 Rust 백엔드(크레이트 `dongsi-mobile`: `hub.rs`, `commands.rs`, `store.rs`, 화면 제어 `screen.rs`. `dongsi-core`·`dongsi-net`만 쓰고 FFmpeg 없음). 영상·소리는 WebView의 RTCPeerConnection이 SFU에서 받는다. `src-tauri/gen/android`는 Gradle 프로젝트(화면 제어 Kotlin 플러그인 `ScreenPlugin.kt` 포함)로 커밋한다 |
 | `Dockerfile`, `deploy/` | 리눅스 x64 전용 서버 이미지와 compose (`deploy/README.md`) |
 | `deploy/report-relay` | 문제 제보 중계(Cloudflare Worker, TypeScript): 앱(`apps/desktop/src-tauri/src/report.rs`) → Worker → Discord 웹후크. 웹후크 주소는 Worker 비밀 값으로만 둔다(`deploy/report-relay/README.md`) |
 | `scripts/` | `test-full.ps1` 전체 시험, `e2e-linux-server.ps1` 리눅스 서버 E2E, `ffmpeg/` LGPL FFmpeg 빌드, `licenses/` 제3자 고지 생성기, `package-installer.ps1`·`package-portable.ps1` 배포물(`lib/release.ps1`) |
 | `LICENSE`, `THIRD_PARTY_NOTICES.md`, `docs/licensing.md` | 라이선스와 릴리스 절차 (`docs/licensing.md` 5절) |
 
-- 프런트엔드 타입(`apps/desktop/src/lib/types.ts`)은 Rust DTO(`commands.rs`, `live.rs`, `viewing.rs`, `broadcast.rs`, `error.rs`)와 수동으로 맞춘다.
+- 프런트엔드 타입(`apps/desktop/src/lib/types.ts`)은 Rust DTO(`commands.rs`, `live.rs`, `viewing.rs`, `broadcast.rs`, `error.rs`)와 수동으로 맞춘다. 모바일 앱도 같다(`apps/mobile/src/lib/types.ts` ↔ `apps/mobile/src-tauri/src/commands.rs`, `error.rs`).
 - 해시 라우터이므로 SvelteKit 페이지에 `ssr` 같은 옵션을 쓰면 빌드가 실패한다.
 
 ## 작업 규칙
@@ -37,7 +38,7 @@ dongsi는 Rust + Tauri 2로 만드는 Windows 11 화면 공유 앱이다. 한 �
   - **`a.b` 변경**: 아직 정식 릴리스(1.0) 전이므로 `a.b`가 바뀔 때는 이전 `a.b`와의 호환이나 마이그레이션은 신경 쓰지 않는다. 호환되지 않는 변경은 `a.b`를 올릴 때만 하고 `PROTOCOL_VERSION`을 올린다(`a.b.0` 개발 중에는 직전 릴리스 대비 한 번만 올리면 된다. 예: `0.2.0` 개발 중에는 `0.1.x` 대비 호환을 깨도 된다).
 - Rust stable, cargo workspace(edition 2024).
 - 라이선스: 우리 코드는 MIT, FFmpeg는 LGPL 빌드(`--enable-gpl`·`--enable-nonfree` 없음, DLL 링크). GPL·AGPL 의존성과 GPL 전용 FFmpeg 부품(`libx264` 등)은 넣지 않는다.
-- `Cargo.lock`, `apps/desktop/package-lock.json`, 화면에 쓰는 npm 패키지, FFmpeg 빌드가 바뀌면 `node scripts/licenses/generate.mjs --ffmpeg <FFmpeg 폴더>`로 `THIRD_PARTY_NOTICES.md`를 갱신해 같이 커밋한다(`--check`로 검증).
+- `Cargo.lock`, `apps/desktop/package-lock.json`, `apps/mobile/package-lock.json`, 화면에 쓰는 npm 패키지, FFmpeg 빌드가 바뀌면 `node scripts/licenses/generate.mjs --ffmpeg <FFmpeg 폴더>`로 `THIRD_PARTY_NOTICES.md`를 갱신해 같이 커밋한다(`--check`로 검증).
 - 업데이트 서명 키: 개인 키 `%USERPROFILE%\.tauri\dongsi.key`는 저장소·로그·출력에 넣지 않는다. 공개 키는 `apps/desktop/src-tauri/tauri.conf.json`의 `plugins.updater.pubkey`이고, 릴리스에 `latest.json`을 함께 올리는 절차는 `docs/licensing.md` 5절을 따른다.
 - 커밋은 작업 브랜치에 의미 단위로 한다. `push`는 사용자가 요청할 때만 한다.
 
@@ -61,6 +62,13 @@ New-Item -ItemType Junction -Path third_party\libclang -Target <LLVM의 bin 폴�
 - `target/`은 저장소(worktree는 그 worktree)의 기본 위치를 쓴다. `CARGO_TARGET_DIR`로 다른 드라이브에 두지 않는다.
 - 배포물은 반드시 LGPL FFmpeg로 만든다: `scripts/package-installer.ps1 -FfmpegDir <LGPL 폴더>` 또는 `scripts/package-portable.ps1 -FfmpegDir <LGPL 폴더>`. `tauri.conf.json`은 `bundle.active = false`라 `tauri build`만으로는 설치 파일이 생기지 않는다.
 
+### 모바일 앱 (안드로이드)
+
+- 필요한 것: Android SDK, NDK(28.x), JDK 21, `rustup target add aarch64-linux-android x86_64-linux-android`. 환경 변수 `ANDROID_HOME`(SDK), `NDK_HOME`(NDK 폴더), `JAVA_HOME`(JDK)을 준다. FFmpeg·libclang은 필요 없다.
+- `apps/mobile`에서 `npm ci` 뒤 `npm run apk:arm64`(실기기) 또는 `npm run apk:x64`(에뮬레이터). 결과는 `apps/mobile/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk`(디버그 서명)이고 `adb install -r <apk>`로 깐다.
+- `src-tauri/gen/android`는 커밋한 Gradle 프로젝트다(`ScreenPlugin.kt`, 아이콘 등을 고쳐 두었다). `npm run android:init`(`tauri android init`)으로 다시 만들지 않는다.
+- `@tauri-apps/api`·`@tauri-apps/cli`는 `tauri` 크레이트와 같은 `2.x` 마이너 버전을 쓴다(다르면 `tauri android build`가 버전 검사에서 실패한다).
+
 ## 시험
 
 - 수정 중에는 빠른 시험과 고친 영역의 대상 시험을 돌리고, 커밋·마무리 직전에 전체 시험(`scripts/test-full.ps1`)을 돌린다.
@@ -73,7 +81,7 @@ New-Item -ItemType Junction -Path third_party\libclang -Target <LLVM의 bin 폴�
 |---|---|
 | `cargo test --workspace` / `cargo test -p <crate> --lib` | 루트 |
 | `cargo fmt --all` / `cargo clippy --workspace --all-targets` | 루트 |
-| `npm test` (vitest) / `npm run check` (svelte-check) | `apps/desktop` |
+| `npm test` (vitest) / `npm run check` (svelte-check) | `apps/desktop`, `apps/mobile` |
 
 ### 대상 시험 (`--features full-tests`)
 
@@ -104,6 +112,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test-full.ps1 -A
 - **앱 개발 실행**: `apps/desktop`에서 `npm run tauri dev` (창 뜸, vite 1420 고정).
 - **전용 서버**: `cargo run -p dongsi-server-app -- --data <폴더> --name <이름>` (Docker는 `deploy/README.md`).
 - **CDP 통합 E2E**: 루트에서 `cargo build -p dongsi-desktop` 뒤 `apps/desktop`에서 `npm run e2e -- --scenario all` (vite 1420 고정이라 동시 실행 금지, 자세한 내용은 `apps/desktop/e2e/README.md`).
+- **모바일 앱 실행**: 에뮬레이터·실기기에 APK를 깔고 `adb shell am start -n com.dongsi.mobile/.MainActivity`. 디버그 APK는 WebView 디버깅이 켜져 있어 `chrome://inspect`(또는 `adb forward tcp:<포트> localabstract:webview_devtools_remote_<pid>`)로 화면을 살펴볼 수 있다. 상태 파일은 앱 전용 데이터 폴더의 `state.json`이다.
 - **앱 상태 경로**: `%APPDATA%\com.dongsi.desktop\state.json` (내장 서버 인증서는 같은 폴더 `host\`).
 - **주요 환경 변수**:
   - `DONGSI_PROFILE=<이름>`: 앱·WebView2 데이터를 `profiles\<이름>\`로 분리(한 PC에서 앱 여러 개 실행).
