@@ -26,6 +26,8 @@ export const api = {
   appInfo: () => invoke<AppInfo>("app_info"),
   setDisplayName: (name: string) => invoke<string>("set_display_name", { name }),
   setLanguage: (language: Language) => invoke<void>("set_language", { language }),
+  /** 업데이트 팝업(30)의 "나중에": 이 버전을 건너뛴다. */
+  skipUpdate: (version: string) => invoke<void>("skip_update", { version }),
   listServers: () => invoke<ServerView[]>("list_servers"),
 
   parseInvite: (code: string) => invoke<InvitePreview>("parse_invite", { code }),

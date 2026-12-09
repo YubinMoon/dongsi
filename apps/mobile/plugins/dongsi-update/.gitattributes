@@ -1,0 +1,3 @@
+# tauri-plugin 빌드(build.rs)는 permissions/ 아래 생성물을 LF로 만들고, 디스크의 내용과 다르면 다시 쓴다.
+# 윈도우 체크아웃(core.autocrlf=true)이 CRLF로 꺼내면 빌드할 때마다 파일이 다시 써져 작업 트리가 바뀌므로 LF로 꺼낸다.
+permissions/** text eol=lf

@@ -4,6 +4,7 @@
 //! - 닉네임은 첫 실행 화면(01)에서 정하기 전에는 없다(`None`). 서버에 보낼 때는 기본 이름 `시청자-<설치 ID 앞 4자>`를 쓴다.
 //! - 서버 목록(주소·지문·이름·기억한 방송 비밀번호)은 `dongsi_core::ServerList`를 그대로 저장한다.
 //! - 화면 언어(`language`)는 사용자가 고른 적이 있을 때만 들어간다.
+//! - 업데이트 팝업(30)에서 "나중에"로 건너뛴 버전(`skippedUpdate`)은 건너뛴 적이 있을 때만 들어간다.
 //! - 파일을 읽을 수 없으면 `state.json.broken-<시각>`으로 옮겨 두고 새로 시작한다.
 //! - 저장은 임시 파일에 쓴 뒤 이름을 바꿔서, 중간에 꺼져도 파일이 깨지지 않게 한다.
 //!
@@ -40,6 +41,10 @@ pub struct State {
         skip_serializing_if = "Option::is_none"
     )]
     pub language: Option<Language>,
+    /// 업데이트 팝업(30)에서 "나중에"로 건너뛴 버전. 이보다 새 버전이 나올 때까지 팝업을 띄우지 않는다
+    /// (화면의 `src/lib/update.ts`가 비교한다). 설정(28)의 [업데이트 확인]은 건너뛴 버전도 보인다.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skipped_update: Option<String>,
 }
 
 /// 화면 언어(`src/lib/types.ts`의 `Language`).
@@ -63,6 +68,7 @@ impl State {
             display_name: None,
             servers: ServerList::new(),
             language: None,
+            skipped_update: None,
         }
     }
 
@@ -238,6 +244,24 @@ mod tests {
             .filter_map(Result::ok)
             .any(|e| e.file_name().to_string_lossy().contains("broken-"));
         assert!(moved);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn skipped_update_persists() {
+        let dir = temp_dir("skipped");
+        {
+            let mut store = Store::open(&dir).unwrap();
+            assert_eq!(store.state().skipped_update, None);
+            store
+                .update(|s| {
+                    s.skipped_update = Some("0.2.3".into());
+                    Ok(())
+                })
+                .unwrap();
+        }
+        let store = Store::open(&dir).unwrap();
+        assert_eq!(store.state().skipped_update.as_deref(), Some("0.2.3"));
         fs::remove_dir_all(&dir).unwrap();
     }
 

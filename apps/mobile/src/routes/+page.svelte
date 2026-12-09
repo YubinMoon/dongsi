@@ -13,11 +13,14 @@
   import { connectFailureLine, errorMessage, protocolMismatch, versionMismatchCopy } from "$lib/errors";
   import { t } from "$lib/i18n/index.svelte";
   import type { ServerView } from "$lib/types";
+  import { checkIfDue } from "$lib/update.svelte";
 
   // 홈(02·03·04·20): 저장한 서버마다 연결 상태와 방송 타일, 서버 메뉴(25)·이름 변경(26)·삭제(27).
+  // 새 버전 팝업(30)은 레이아웃의 UpdateSheet가 홈 위에 띄운다.
 
   let now = $state(Date.now());
   onMount(() => {
+    checkIfDue();
     const timer = setInterval(() => (now = Date.now()), 30_000);
     return () => clearInterval(timer);
   });

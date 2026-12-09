@@ -3,17 +3,33 @@
   import { app, goBack } from "$lib/app.svelte";
   import Icon from "$lib/components/Icon.svelte";
   import NamePreview from "$lib/components/NamePreview.svelte";
+  import Spinner from "$lib/components/Spinner.svelte";
   import { errorMessage } from "$lib/errors";
   import { language, setLanguage, t } from "$lib/i18n/index.svelte";
   import { nicknameError, nicknameErrorText, normalizeNickname } from "$lib/nickname";
   import { toast } from "$lib/toast.svelte";
+  import { beginUpdate, checkForUpdate, settingsInfo, update } from "$lib/update.svelte";
 
-  // 설정(28): 닉네임, 언어, 오픈소스 고지, 버전. 업데이트 확인은 업데이트 기능이 들어올 자리만 둔다.
+  // 설정(28): 닉네임, 언어, 오픈소스 고지, 버전과 업데이트. [업데이트 확인]은 "나중에"로 건너뛴 버전도 보이고,
+  // [업데이트]는 30 팝업 없이 바로 설치 허용 안내(32) 또는 내려받기(31)로 간다(update.svelte.ts).
 
   const saved = $derived(app.info?.displayName ?? "");
   let name = $state(app.info?.displayName ?? "");
   let busy = $state(false);
   let saveError = $state<string | null>(null);
+
+  const found = $derived(settingsInfo());
+  const versionStatus = $derived(
+    update.checking
+      ? t("update.checking")
+      : found
+        ? t("update.newVersion", { version: found.version })
+        : update.failed
+          ? t("update.checkFailed")
+          : update.checked && !update.info
+            ? t("update.latest")
+            : null,
+  );
 
   const error = $derived(nicknameError(name));
   const dirty = $derived(error === null && normalizeNickname(name) !== saved);
@@ -88,9 +104,18 @@
           <span class="chev"><Icon name="chevron-right" size={18} /></span>
         </a>
         <div class="item version">
-          <span class="ver"><span class="ver-label">{t("settings.version")}</span><span class="mono ver-num">{app.info?.version}</span></span>
-          <!-- 업데이트(30~35 화면)는 따로 만든다(apps/mobile/plugins/dongsi-update). 지금은 자리만 둔다. -->
-          <button type="button" class="check" aria-disabled="true" disabled>{t("settings.checkUpdate")}</button>
+          <span class="ver">
+            <span class="ver-line"><span class="ver-label">{t("settings.version")}</span><span class="mono ver-num">{app.info?.version}</span></span>
+            {#if versionStatus}<span class="ver-status" class:found={found !== null && !update.checking} role="status">{versionStatus}</span>{/if}
+          </span>
+          {#if found && !update.checking}
+            <button type="button" class="upd" onclick={beginUpdate}><Icon name="download" size={18} /><span>{t("update.update")}</span></button>
+          {:else}
+            <button type="button" class="check" aria-disabled={update.checking} onclick={() => !update.checking && void checkForUpdate({ manual: true })}>
+              {#if update.checking}<Spinner size={14} border={2} />{/if}
+              <span>{update.checking ? t("update.checkingButton") : t("settings.checkUpdate")}</span>
+            </button>
+          {/if}
         </div>
       </div>
     </section>
@@ -241,10 +266,26 @@
     flex: 1;
     min-width: 0;
     display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .ver-line {
+    display: flex;
     align-items: baseline;
     gap: 8px;
     font-size: 15px;
     line-height: 1.35;
+  }
+
+  .ver-status {
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--text-2);
+  }
+
+  .ver-status.found {
+    color: var(--text);
   }
 
   .ver-label {
@@ -256,8 +297,13 @@
     font-weight: 600;
   }
 
-  .check {
+  .check,
+  .upd {
     flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
     height: 48px;
     padding: 0 14px;
     border-radius: 10px;
@@ -265,9 +311,21 @@
     font-weight: 600;
     line-height: 1;
     white-space: nowrap;
+  }
+
+  .check {
     background: var(--fill);
     box-shadow: inset 0 0 0 1px var(--line);
+    color: var(--text);
+  }
+
+  .check[aria-disabled="true"] {
     color: var(--text-3);
-    cursor: not-allowed;
+    cursor: default;
+  }
+
+  .upd {
+    background: var(--text);
+    color: var(--bg);
   }
 </style>

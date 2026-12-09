@@ -21,6 +21,8 @@ tauri-build = { version = "2", features = [] }
 dongsi-core = { path = "../../../crates/core" }
 dongsi-net = { path = "../../../crates/net" }
 tauri = { version = "2", features = [] }
+# 자체 업데이트(GitHub 릴리스의 latest.json 확인, APK 내려받기·서명 확인·설치). 화면 30~35.
+tauri-plugin-dongsi-update = { path = "../plugins/dongsi-update" }
 # dongsi-net의 rustls와 같은 암호 공급자(aws-lc-rs)를 프로세스 기본값으로 둔다.
 rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "std"] }
 serde = { version = "1", features = ["derive"] }

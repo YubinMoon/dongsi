@@ -46,6 +46,8 @@ export interface AppInfo {
   needsDisplayName: boolean;
   language: Language | null;
   servers: ServerView[];
+  /** 업데이트 팝업(30)에서 "나중에"로 건너뛴 버전 */
+  skippedUpdate: string | null;
 }
 
 export interface BroadcastView {

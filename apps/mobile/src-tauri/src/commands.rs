@@ -57,11 +57,14 @@ impl From<&SavedServer> for ServerView {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppInfo {
-    pub version: &'static str,
+    /// 앱 버전(`tauri.conf.json`의 version). 업데이트 플러그인이 새 버전과 비교하는 값과 같다.
+    pub version: String,
     pub display_name: Option<String>,
     pub needs_display_name: bool,
     pub language: Option<Language>,
     pub servers: Vec<ServerView>,
+    /// 업데이트 팝업(30)에서 "나중에"로 건너뛴 버전.
+    pub skipped_update: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -134,15 +137,16 @@ fn parse_server_id(id: &str) -> CmdResult<ServerId> {
 // ---------- 앱 정보·닉네임·언어 ----------
 
 #[tauri::command]
-pub fn app_info(state: State<'_, AppState>) -> AppInfo {
+pub fn app_info(app: AppHandle, state: State<'_, AppState>) -> AppInfo {
     let store = state.lock();
     let s = store.state();
     AppInfo {
-        version: env!("CARGO_PKG_VERSION"),
+        version: app.package_info().version.to_string(),
         display_name: s.display_name.clone(),
         needs_display_name: s.needs_display_name(),
         language: s.language,
         servers: s.servers.iter().map(ServerView::from).collect(),
+        skipped_update: s.skipped_update.clone(),
     }
 }
 
@@ -157,6 +161,18 @@ pub fn set_display_name(state: State<'_, AppState>, name: String) -> CmdResult<S
 pub fn set_language(state: State<'_, AppState>, language: Language) -> CmdResult<()> {
     state.lock().update(|s| {
         s.language = Some(language);
+        Ok(())
+    })
+}
+
+/// 업데이트 팝업(30)의 "나중에": 이 버전을 건너뛴다(빈 글이면 건너뛴 버전을 지운다).
+#[tauri::command]
+pub fn skip_update(state: State<'_, AppState>, version: String) -> CmdResult<()> {
+    let version = version.trim();
+    // 버전 글은 짧다(semver). 이상하게 긴 값은 저장하지 않는다.
+    let skipped = (!version.is_empty() && version.len() <= 64).then(|| version.to_owned());
+    state.lock().update(|s| {
+        s.skipped_update = skipped;
         Ok(())
     })
 }

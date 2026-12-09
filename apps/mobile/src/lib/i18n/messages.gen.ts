@@ -189,6 +189,42 @@ export type MessageKey =
   | "settings.licenses"
   | "settings.version"
   | "settings.checkUpdate"
+  | "update.promptTitle"
+  | "update.promptVersions"
+  | "update.promptVersionsSize"
+  | "update.promptBody"
+  | "update.changes"
+  | "update.update"
+  | "update.later"
+  | "update.laterNote"
+  | "update.downloadingTitle"
+  | "update.newVersion"
+  | "update.size"
+  | "update.progress"
+  | "update.downloadingNote"
+  | "update.downloadingTip"
+  | "update.allowTitle"
+  | "update.allowSub"
+  | "update.allowBody"
+  | "update.allowItemLabel"
+  | "update.allowItem"
+  | "update.allowItemSub"
+  | "update.allowTip"
+  | "update.allowTipAfter"
+  | "update.openSettings"
+  | "update.failedTitle"
+  | "update.downloadFailed"
+  | "update.downloadFailedTip"
+  | "update.verifyFailed"
+  | "update.installFailed"
+  | "update.manualTip"
+  | "update.retry"
+  | "update.redownload"
+  | "update.openReleasePage"
+  | "update.latest"
+  | "update.checking"
+  | "update.checkingButton"
+  | "update.checkFailed"
   | "licenses.title"
   | "licenses.lead"
   | "licenses.appLicense"
@@ -263,6 +299,12 @@ export interface MessageParams {
   "watch.statusLine": { rate: string | number; latency: string | number; };
   "watch.endedBody": { name: string | number; };
   "watch.passwordLabel": { name: string | number; };
+  "update.promptVersions": { from: string | number; to: string | number; };
+  "update.promptVersionsSize": { from: string | number; to: string | number; size: string | number; };
+  "update.promptBody": { version: string | number; };
+  "update.newVersion": { version: string | number; };
+  "update.size": { mb: string | number; };
+  "update.progress": { done: string | number; total: string | number; };
   "backend.saveFailed": { error: string | number; };
   "backend.fingerprintMismatch": { stored: string | number; actual: string | number; };
   "backend.nameLength": { min: string | number; max: string | number; };
@@ -465,6 +507,42 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "settings.licenses": "오픈소스 고지",
   "settings.version": "버전",
   "settings.checkUpdate": "업데이트 확인",
+  "update.promptTitle": "업데이트가 있습니다",
+  "update.promptVersions": "{from} → {to}",
+  "update.promptVersionsSize": "{from} → {to} · {size}",
+  "update.promptBody": "새 버전 {version:(으)로} 업데이트할까요? 내려받은 뒤 바로 설치로 이어집니다.",
+  "update.changes": "바뀐 점",
+  "update.update": "업데이트",
+  "update.later": "나중에",
+  "update.laterNote": "'나중에'를 누르면 다음 버전이 나올 때까지 묻지 않습니다.",
+  "update.downloadingTitle": "내려받는 중",
+  "update.newVersion": "새 버전 {version}",
+  "update.size": "{mb} MB",
+  "update.progress": "{done} / {total} MB",
+  "update.downloadingNote": "내려받기가 끝나면 바로 설치로 이어집니다.",
+  "update.downloadingTip": "내려받는 동안에는 앱을 닫지 말고 기다려 보아요.",
+  "update.allowTitle": "설치 허용이 필요합니다",
+  "update.allowSub": "처음 한 번만 하면 됩니다",
+  "update.allowBody": "이 앱은 스토어를 거치지 않고 직접 업데이트합니다. 새 버전을 설치하려면 휴대폰 설정에서 이 앱의 설치를 허용해야 합니다.",
+  "update.allowItemLabel": "설정에서 켤 항목",
+  "update.allowItem": "이 출처 허용",
+  "update.allowItemSub": "출처를 알 수 없는 앱 설치 · dongsi",
+  "update.allowTip": "'이 출처 허용'을 켜고 뒤로 돌아와 보아요.",
+  "update.allowTipAfter": "내려받기가 바로 시작됩니다.",
+  "update.openSettings": "설정 열기",
+  "update.failedTitle": "업데이트 실패",
+  "update.downloadFailed": "새 버전을 내려받지 못했습니다.",
+  "update.downloadFailedTip": "인터넷 연결을 확인하고 다시 시도해 보아요.",
+  "update.verifyFailed": "내려받은 파일의 서명이 맞지 않아 설치하지 않았습니다.",
+  "update.installFailed": "새 버전을 설치하지 못했습니다.",
+  "update.manualTip": "릴리스 페이지에서 설치 파일을 직접 받아 보아요.",
+  "update.retry": "다시 시도",
+  "update.redownload": "다시 내려받기",
+  "update.openReleasePage": "릴리스 페이지 열기",
+  "update.latest": "최신 버전입니다",
+  "update.checking": "새 버전을 확인하는 중",
+  "update.checkingButton": "확인하는 중",
+  "update.checkFailed": "새 버전을 확인하지 못했습니다",
   "licenses.title": "오픈소스 고지",
   "licenses.lead": "dongsi가 사용하는 글꼴과 라이브러리의 라이선스 고지입니다.",
   "licenses.appLicense": "MIT 라이선스로 공개된 프로그램입니다.",
@@ -711,6 +789,42 @@ export const en: Readonly<Partial<Record<MessageKey, string>>> = {
   "settings.licenses": "Open source notices",
   "settings.version": "Version",
   "settings.checkUpdate": "Check for updates",
+  "update.promptTitle": "Update available",
+  "update.promptVersions": "{from} → {to}",
+  "update.promptVersionsSize": "{from} → {to} · {size}",
+  "update.promptBody": "Update to the new version {version}? Installation starts right after the download.",
+  "update.changes": "What's new",
+  "update.update": "Update",
+  "update.later": "Later",
+  "update.laterNote": "If you choose Later, you won't be asked again until the next version.",
+  "update.downloadingTitle": "Downloading",
+  "update.newVersion": "New version {version}",
+  "update.size": "{mb} MB",
+  "update.progress": "{done} / {total} MB",
+  "update.downloadingNote": "Installation starts as soon as the download finishes.",
+  "update.downloadingTip": "Try keeping the app open until the download finishes.",
+  "update.allowTitle": "Permission needed to install",
+  "update.allowSub": "You only need to do this once",
+  "update.allowBody": "This app updates itself without going through a store. To install the new version, allow this app to install apps in your phone's settings.",
+  "update.allowItemLabel": "Turn on in Settings",
+  "update.allowItem": "Allow from this source",
+  "update.allowItemSub": "Install unknown apps · dongsi",
+  "update.allowTip": "Try turning on Allow from this source and coming back.",
+  "update.allowTipAfter": "The download starts right away.",
+  "update.openSettings": "Open Settings",
+  "update.failedTitle": "Update failed",
+  "update.downloadFailed": "Could not download the new version.",
+  "update.downloadFailedTip": "Try checking your internet connection and trying again.",
+  "update.verifyFailed": "The downloaded file's signature did not match, so it was not installed.",
+  "update.installFailed": "Could not install the new version.",
+  "update.manualTip": "Try downloading the APK from the release page yourself.",
+  "update.retry": "Try again",
+  "update.redownload": "Download again",
+  "update.openReleasePage": "Open release page",
+  "update.latest": "You're up to date",
+  "update.checking": "Checking for a new version",
+  "update.checkingButton": "Checking",
+  "update.checkFailed": "Couldn't check for a new version",
   "licenses.title": "Open source notices",
   "licenses.lead": "License notices for the fonts and libraries dongsi uses.",
   "licenses.appLicense": "Released under the MIT license.",

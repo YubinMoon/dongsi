@@ -229,6 +229,45 @@ settings:
   version: Version
   checkUpdate: Check for updates
 
+# Self-update (30-35) and the version row in Settings (28)
+update:
+  promptTitle: Update available
+  promptVersions: "{from} → {to}"
+  promptVersionsSize: "{from} → {to} · {size}"
+  promptBody: Update to the new version {version}? Installation starts right after the download.
+  changes: What's new
+  update: Update
+  later: Later
+  laterNote: If you choose Later, you won't be asked again until the next version.
+  downloadingTitle: Downloading
+  newVersion: New version {version}
+  size: "{mb} MB"
+  progress: "{done} / {total} MB"
+  downloadingNote: Installation starts as soon as the download finishes.
+  downloadingTip: Try keeping the app open until the download finishes.
+  allowTitle: Permission needed to install
+  allowSub: You only need to do this once
+  allowBody: This app updates itself without going through a store. To install the new version, allow this app to install apps in your phone's settings.
+  allowItemLabel: Turn on in Settings
+  allowItem: Allow from this source
+  allowItemSub: Install unknown apps · dongsi
+  allowTip: Try turning on Allow from this source and coming back.
+  allowTipAfter: The download starts right away.
+  openSettings: Open Settings
+  failedTitle: Update failed
+  downloadFailed: Could not download the new version.
+  downloadFailedTip: Try checking your internet connection and trying again.
+  verifyFailed: The downloaded file's signature did not match, so it was not installed.
+  installFailed: Could not install the new version.
+  manualTip: Try downloading the APK from the release page yourself.
+  retry: Try again
+  redownload: Download again
+  openReleasePage: Open release page
+  latest: You're up to date
+  checking: Checking for a new version
+  checkingButton: Checking
+  checkFailed: Couldn't check for a new version
+
 # Open source notices
 licenses:
   title: Open source notices

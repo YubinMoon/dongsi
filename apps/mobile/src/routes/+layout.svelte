@@ -7,8 +7,10 @@
   import { app, connectAll, loadApp, startEvents } from "$lib/app.svelte";
   import NameSetup from "$lib/components/NameSetup.svelte";
   import Toast from "$lib/components/Toast.svelte";
+  import UpdateSheet from "$lib/components/UpdateSheet.svelte";
   import { initLanguage, t } from "$lib/i18n/index.svelte";
   import { watchInsets } from "$lib/insets";
+  import { checkForUpdate, checkIfDue } from "$lib/update.svelte";
 
   let { children } = $props();
 
@@ -41,6 +43,11 @@
         ready = true;
         void startEvents();
         if (!info.needsDisplayName) connectAll();
+        // 새 버전 확인(30 팝업은 홈에서 뜬다). 앱이 오래 백그라운드에 있다가 홈으로 돌아오면 다시 확인한다.
+        void checkForUpdate();
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible" && page.route.id === "/") checkIfDue();
+        });
       })
       .catch((err) => {
         loadError = String(err?.message ?? err);
@@ -63,6 +70,7 @@
   {:else}
     {@render children()}
   {/if}
+  <UpdateSheet />
 {/if}
 <Toast />
 

@@ -4,6 +4,8 @@
 //! - [`hub`]: 서버마다 시그널링 연결 하나(dongsi-net, 핀 고정 TLS 지문 WebSocket)
 //! - [`store`]: 앱 상태 파일(설치 ID, 닉네임, 서버 목록, 언어)
 //! - [`screen`]: 화면 꺼짐 막기·시스템 바·화면 방향·안전 영역·클립보드(안드로이드 Kotlin 플러그인)
+//! - 자체 업데이트: `tauri-plugin-dongsi-update`(`plugins/dongsi-update`, 설정은 `tauri.conf.json`의
+//!   `plugins.dongsi-update`). 화면이 플러그인 명령을 직접 부르고, "나중에"로 건너뛴 버전만 [`store`]에 둔다.
 //!
 //! 미디어는 WebView의 RTCPeerConnection이 서버(SFU)에서 직접 받는다. 서버·프로토콜은 데스크톱 앱과 같다.
 
@@ -26,6 +28,7 @@ pub fn run() {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     tauri::Builder::default()
         .plugin(screen::plugin())
+        .plugin(tauri_plugin_dongsi_update::init())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             let store = Store::open(&dir)?;
@@ -37,6 +40,7 @@ pub fn run() {
             commands::app_info,
             commands::set_display_name,
             commands::set_language,
+            commands::skip_update,
             commands::list_servers,
             commands::parse_invite,
             commands::add_invite,

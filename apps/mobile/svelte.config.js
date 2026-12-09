@@ -12,6 +12,11 @@ const config = {
     router: {
       type: "hash",
     },
+    // 업데이트 플러그인(plugins/dongsi-update)의 화면 쪽 바인딩을 TypeScript 원본 그대로 읽는다. npm의 file: 의존으로
+    // 두면 Windows에서 node_modules 안에 플러그인 폴더로 가는 정션이 생겨, node_modules를 지울 때 원본까지 지울 수 있다.
+    alias: {
+      "tauri-plugin-dongsi-update-api": "plugins/dongsi-update/guest-js/index.ts",
+    },
   },
 };
 

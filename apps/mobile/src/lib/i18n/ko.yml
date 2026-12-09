@@ -245,6 +245,49 @@ settings:
   version: 버전
   checkUpdate: 업데이트 확인
 
+# 자체 업데이트(30~35, components/UpdateSheet.svelte)와 설정(28)의 버전 줄
+update:
+  promptTitle: 업데이트가 있습니다
+  # from·to: 지금 버전·새 버전
+  promptVersions: "{from} → {to}"
+  # size: APK 크기(43.8 MB)
+  promptVersionsSize: "{from} → {to} · {size}"
+  promptBody: 새 버전 {version:(으)로} 업데이트할까요? 내려받은 뒤 바로 설치로 이어집니다.
+  changes: 바뀐 점
+  update: 업데이트
+  later: 나중에
+  laterNote: "'나중에'를 누르면 다음 버전이 나올 때까지 묻지 않습니다."
+  downloadingTitle: 내려받는 중
+  newVersion: 새 버전 {version}
+  # mb: MB 숫자(43.8)
+  size: "{mb} MB"
+  # done·total: 받은 크기·전체 크기(MB 숫자)
+  progress: "{done} / {total} MB"
+  downloadingNote: 내려받기가 끝나면 바로 설치로 이어집니다.
+  downloadingTip: 내려받는 동안에는 앱을 닫지 말고 기다려 보아요.
+  allowTitle: 설치 허용이 필요합니다
+  allowSub: 처음 한 번만 하면 됩니다
+  allowBody: 이 앱은 스토어를 거치지 않고 직접 업데이트합니다. 새 버전을 설치하려면 휴대폰 설정에서 이 앱의 설치를 허용해야 합니다.
+  allowItemLabel: 설정에서 켤 항목
+  allowItem: 이 출처 허용
+  allowItemSub: 출처를 알 수 없는 앱 설치 · dongsi
+  allowTip: "'이 출처 허용'을 켜고 뒤로 돌아와 보아요."
+  allowTipAfter: 내려받기가 바로 시작됩니다.
+  openSettings: 설정 열기
+  failedTitle: 업데이트 실패
+  downloadFailed: 새 버전을 내려받지 못했습니다.
+  downloadFailedTip: 인터넷 연결을 확인하고 다시 시도해 보아요.
+  verifyFailed: 내려받은 파일의 서명이 맞지 않아 설치하지 않았습니다.
+  installFailed: 새 버전을 설치하지 못했습니다.
+  manualTip: 릴리스 페이지에서 설치 파일을 직접 받아 보아요.
+  retry: 다시 시도
+  redownload: 다시 내려받기
+  openReleasePage: 릴리스 페이지 열기
+  latest: 최신 버전입니다
+  checking: 새 버전을 확인하는 중
+  checkingButton: 확인하는 중
+  checkFailed: 새 버전을 확인하지 못했습니다
+
 # 오픈소스 고지(29, routes/licenses)
 licenses:
   title: 오픈소스 고지
