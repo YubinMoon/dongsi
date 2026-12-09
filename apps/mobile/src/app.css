@@ -1,0 +1,378 @@
+/*
+ * dongsi 모바일 디자인 토큰과 기본 스타일. 수치는 모바일 디자인 시안(393×852)에서 가져왔다.
+ * 색은 데스크톱 앱(apps/desktop/src/app.css)과 같은 어두운 테마 하나다.
+ *
+ * 안전 영역: 앱은 시스템 바 아래까지 그린다(MainActivity의 enableEdgeToEdge). 안드로이드가 알려 준 값(--ni-*, Kotlin
+ * ScreenPlugin → insets.ts)과 env(safe-area-inset-*) 중 큰 값을 --sa-*로 쓴다. 옛 WebView는 env()가 늘 0이다.
+ */
+
+:root {
+  color-scheme: dark;
+
+  --bg: #0d0e11;
+  --s1: #16171b; /* 카드·입력란 */
+  --s2: #1e1f24; /* Tip·시트 */
+  --s3: #26272d;
+
+  --line: rgba(255, 255, 255, 0.07);
+  --line-input: rgba(255, 255, 255, 0.14);
+  --fill: rgba(255, 255, 255, 0.07);
+  --fill-strong: rgba(255, 255, 255, 0.12);
+  --fill-on: rgba(255, 255, 255, 0.16);
+
+  --text: #f3f4f6;
+  --text-2: #a9abb3;
+  --text-3: #8b8e97;
+  --text-soft: #d5d7dc;
+
+  --red: #d92d33;
+  --red-dot: #e5383b;
+  --red-text: #ff8a8a;
+  --red-soft: rgba(229, 56, 59, 0.16);
+  --red-line: rgba(229, 56, 59, 0.7);
+  --green: #4cc38a;
+  --green-text: #7fdcaf;
+  --green-soft: rgba(76, 195, 138, 0.14);
+  --amber: #f0b429;
+  --amber-text: #f5d58a;
+  --amber-soft: rgba(240, 180, 41, 0.14);
+
+  --scrim: rgba(5, 6, 8, 0.62);
+  --glass: rgba(16, 17, 20, 0.74);
+
+  --font-sans: "Pretendard Variable", system-ui, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "Roboto Mono", Consolas, monospace;
+
+  --sa-top: max(var(--ni-top, 0px), env(safe-area-inset-top, 0px));
+  --sa-right: max(var(--ni-right, 0px), env(safe-area-inset-right, 0px));
+  --sa-bottom: max(var(--ni-bottom, 0px), env(safe-area-inset-bottom, 0px));
+  --sa-left: max(var(--ni-left, 0px), env(safe-area-inset-left, 0px));
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--bg);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+input,
+textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.75);
+  outline-offset: 2px;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- 화면 뼈대 ---------- */
+
+/* 한 화면(세로). 위·좌우는 안전 영역을 비우고, 아래는 .actions 또는 .bottom-safe가 비운다. */
+.screen {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: var(--sa-top) var(--sa-right) 0 var(--sa-left);
+  overflow: hidden;
+}
+
+.screen-main {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.bottom-safe {
+  flex: none;
+  height: var(--sa-bottom);
+}
+
+/* 아래 단추 줄(시안: padding 8px 16px + 24px 제스처 영역) */
+.actions {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 16px calc(8px + var(--sa-bottom));
+}
+
+.actions.lined {
+  box-shadow: 0 -1px 0 var(--line);
+}
+
+/* 뒤로 단추 + 제목 (시안 56px) */
+.topbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 56px;
+  padding: 0 16px 0 4px;
+}
+
+.topbar h1 {
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.icon-btn {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  color: var(--text-2);
+}
+
+.icon-btn:active {
+  background: var(--fill);
+}
+
+/* ---------- 단추 ---------- */
+
+.btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 52px;
+  padding: 0 18px;
+  border-radius: 12px;
+  font-size: 16px;
+  line-height: 1;
+  white-space: nowrap;
+  font-weight: 550;
+  background: var(--fill);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text);
+}
+
+.btn.primary {
+  background: var(--text);
+  color: var(--bg);
+  font-weight: 650;
+  box-shadow: none;
+}
+
+.btn.danger {
+  background: var(--red);
+  color: #ffffff;
+  font-weight: 650;
+  box-shadow: none;
+}
+
+.btn.ghost {
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-2);
+}
+
+.btn.small {
+  height: 48px;
+  font-size: 15px;
+}
+
+.btn:disabled,
+.btn[aria-disabled="true"] {
+  background: var(--fill);
+  color: var(--text-3);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.btn:not(:disabled):active {
+  filter: brightness(0.88);
+}
+
+/* ---------- 입력 ---------- */
+
+.label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.input {
+  display: block;
+  width: 100%;
+  height: 52px;
+  padding: 0 16px;
+  border: 1px solid var(--line-input);
+  border-radius: 12px;
+  background: var(--s1);
+  color: var(--text);
+  font-size: 17px;
+  outline: none;
+}
+
+.input:focus {
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
+.input.bad {
+  border-color: var(--red-line);
+}
+
+.input::placeholder,
+textarea::placeholder {
+  color: var(--text-3);
+}
+
+.hint {
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+.field-error {
+  font-size: 13px;
+  color: var(--red-text);
+}
+
+/* ---------- 면 ---------- */
+
+.card {
+  border-radius: 14px;
+  background: var(--s1);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* ---------- 배지 ---------- */
+
+.badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  font-weight: 600;
+  background: var(--fill);
+  color: var(--text-2);
+}
+
+.badge.live {
+  background: var(--red);
+  color: #ffffff;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.badge.dark {
+  background: rgba(0, 0, 0, 0.6);
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.badge.ok {
+  background: var(--green-soft);
+  color: var(--green-text);
+}
+
+.badge.warn {
+  background: var(--amber-soft);
+  color: var(--amber-text);
+}
+
+.badge.err {
+  background: var(--red-soft);
+  color: var(--red-text);
+}
+
+.badge .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.badge.ok .dot {
+  background: var(--green);
+}
+
+.badge.warn .dot {
+  background: var(--amber);
+}
+
+/* ---------- 타일 무늬 ---------- */
+
+.dots {
+  background-color: oklch(0.25 0.035 var(--h, 240));
+  background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1.3px);
+  background-size: 14px 14px;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

@@ -1,8 +1,13 @@
 # cargo-about 설정. 제3자 고지 생성기(scripts/licenses/generate.mjs)가 쓴다.
-# 데스크톱 앱(dongsi-desktop)과 전용 서버(dongsi-server-app)에 들어가는 크레이트만 센다.
+# 데스크톱 앱(dongsi-desktop), 안드로이드 시청 앱(dongsi-mobile), 전용 서버(dongsi-server-app)에 들어가는 크레이트만 센다.
 
-# 배포 대상 두 가지. 의존성 그래프를 이 대상들로 걸러 낸다.
-targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]
+# 배포 대상. 의존성 그래프를 이 대상들로 걸러 낸다(안드로이드 앱의 APK 두 가지 포함).
+targets = [
+  "x86_64-pc-windows-msvc",
+  "x86_64-unknown-linux-gnu",
+  "aarch64-linux-android",
+  "x86_64-linux-android",
+]
 
 # 빌드 스크립트·시험에만 쓰이는 크레이트는 배포물에 들어가지 않는다.
 ignore-build-dependencies = true

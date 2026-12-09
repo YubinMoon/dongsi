@@ -1,0 +1,6 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- 화면이 늘 어두운 앱이다. 시작할 때 흰 화면이 번쩍이지 않게 창 배경을 앱 배경색으로 둔다. -->
+    <style name="Theme.dongsi_mobile" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">@color/dongsi_bg</item>
+    </style>
+</resources>

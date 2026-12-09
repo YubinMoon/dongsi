@@ -1116,6 +1116,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "dongsi-mobile"
+version = "0.2.2"
+dependencies = [
+ "dongsi-core",
+ "dongsi-net",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "dongsi-net"
 version = "0.2.2"
 dependencies = [

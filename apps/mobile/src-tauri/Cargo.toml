@@ -1,0 +1,29 @@
+[package]
+name = "dongsi-mobile"
+description = "dongsi 모바일 시청 앱 (안드로이드, 시청 전용)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+# `_lib` 접미사는 bin 이름과 겹치지 않게 하기 위해 필요하다(Windows 한정 문제, apps/desktop과 같다).
+# 안드로이드는 cdylib(libdongsi_mobile_lib.so)을 싣는다.
+name = "dongsi_mobile_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# 시청에 필요한 것만 쓴다: 시그널링·초대 코드·서버 목록(dongsi-core), TLS 지문 확인 WebSocket(dongsi-net).
+# 화면 캡처·인코딩(dongsi-media, FFmpeg)은 쓰지 않는다. 미디어는 WebView의 RTCPeerConnection이 받는다.
+dongsi-core = { path = "../../../crates/core" }
+dongsi-net = { path = "../../../crates/net" }
+tauri = { version = "2", features = [] }
+# dongsi-net의 rustls와 같은 암호 공급자(aws-lc-rs)를 프로세스 기본값으로 둔다.
+rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "sync", "time", "macros"] }
+tracing = "0.1.44"

@@ -1,0 +1,293 @@
+# dongsi mobile UI text (English). Keys are a subset of ko.yml; missing keys show the Korean text.
+# Placeholders must match ko.yml. Run npm run i18n in apps/mobile after editing.
+
+# Short text shared by several screens
+common:
+  back: Back
+  close: Close
+  cancel: Cancel
+  save: Save
+  confirm: OK
+  copied: Copied.
+  copyFailed: Couldn't copy.
+  exit: Leave
+  retry: Try again
+  toList: Back to list
+  viewers: "{count}"
+  quality: "{height}p · {fps}fps"
+
+# Boot screen
+boot:
+  loading: Loading dongsi
+
+# Language save failure
+language:
+  saveFailed: Couldn't save the language setting.
+
+# Error text
+errors:
+  versionMismatch: The server ({server}) and the app ({app}) versions differ, so they can't connect.
+  versionMismatchUnknown: The server and app versions differ, so they can't connect.
+  updateAppTip: Try updating the app.
+  updateServerTip: Try asking whoever runs the server to update it.
+  connectFailed: Couldn't connect
+  connectFailedWith: Couldn't connect ({reason})
+  socketRefused: refused
+  socketTimeout: timed out
+  socketUnreachable: unreachable
+
+# Time display
+format:
+  justNow: just now
+  minutes: "{m}m"
+  hours: "{h}h"
+  hoursMinutes: "{h}h {m}m"
+
+# Nickname rules
+displayName:
+  chars: Only Korean, English letters, numbers, spaces, hyphens (-) and underscores (_) are allowed.
+  length: Names must be 2 to 9 characters long.
+  hint: 2–9 characters; Korean, English, numbers, spaces, - and _
+  placeholder: Nickname
+  previewLabel: Others will see you like this
+  watching: Watching
+
+# First run
+nameSetup:
+  title: Choose a nickname
+  lead: Others see this name in the viewer list. You can change it later in Settings.
+  label: Nickname
+  submit: Continue
+
+# Home
+home:
+  settings: Settings
+  serverMenu: "Menu for server '{name}'"
+  count: "{count} live"
+  none: No broadcasts
+  connecting: Connecting…
+  connectingBox: Connecting to the server…
+  failedBadge: Failed
+  failedTitle: Couldn't connect to the server.
+  networkTip: Try checking that Wi-Fi or mobile data is on.
+  lostBadge: Disconnected
+  lostTitle: Lost connection to the server.
+  reconnect: Reconnect
+  mismatchBadge: Fingerprint differs
+  mismatchTitle: The certificate fingerprint differs.
+  mismatchBody: The server may have changed or be a different server. The app won't connect until you check.
+  mismatchStored: Saved
+  mismatchActual: Actual
+  mismatchTip: If the server was reinstalled, try removing it and adding it again with a new invite code.
+  addServer: Add server
+  emptyTitle: No servers yet
+  emptyBody: Paste an invite code from a friend to add a server.
+  emptyTip: Try asking a friend who broadcasts to send you an invite code.
+  lanTitle: Find broadcasts on the same Wi-Fi
+  lanBody: Finds broadcasts on your network.
+  lanSoon: Coming soon
+  locked: Password required
+  capturePaused: Paused
+
+# Server menu, rename, remove
+serverMenu:
+  connected: Connected
+  connecting: Connecting
+  failed: Failed
+  lost: Disconnected
+  mismatch: Fingerprint differs
+  fingerprintOk: Fingerprint verified
+  rename: Rename
+  remove: Remove
+  renameTitle: Rename server
+  renameLabel: New name
+  renameNote: "Only changes your list. Address:"
+  removeTitle: Remove server
+  removeBody: "Remove the server '{name}' from the list?"
+  removeNote: Saved broadcast passwords for this server are removed too.
+
+# Add server
+addServer:
+  title: Add server
+  methods: How to add
+  tabCode: Invite code
+  tabAddr: Address
+  codePlaceholder: "Paste an invite code starting with dongsi1:"
+  clear: Clear
+  paste: Paste
+  codeTip: Try long-pressing the invite code your friend sent to copy it.
+  damaged: The invite code is damaged.
+  notInvite: This is not an invite code.
+  damagedTip: Try copying the whole code again and pasting it.
+  looksAddrTip: If it's an address, try the Address tab above.
+  notInviteTip: "Try checking that the code starts with dongsi1:"
+  broadcastInvite: Broadcast invite
+  broadcastInviteNote: Adding it puts the server in your list and opens this broadcast right away.
+  serverInvite: Server invite
+  serverInviteNote: Adding it puts this server in your list.
+  rowName: Name
+  rowAddrs: Addresses
+  rowAddr: Address
+  rowFingerprint: Fingerprint
+  addWatch: Add and watch
+  add: Add
+  addrPlaceholder: 192.168.0.10 or example.com:7884
+  addrNote: Without a port, the default port 7884 is used.
+  nameLabel: Name (optional)
+  namePlaceholder: Name shown in the list
+  addrTip: Try asking the friend who runs the server for its address.
+  addrScheme: The address has a prefix such as http://.
+  addrSchemeTip: Try entering just the address, without the prefix.
+  addrPort: "Invalid port: {port}"
+  addrPortTip: Try a port number from 1 to 65535.
+  addrHost: Invalid address.
+  addrHostTip: Try something like 192.168.0.10 or example.com:7884.
+  byAddr: Add by address
+  beforeFirst: Before first connection
+  fingerprintLater: The certificate fingerprint is checked and remembered on first connection.
+  next: Next
+  probing: Connecting to the server…
+  probeFailed: Couldn't connect to the server.
+  invalidVersion: This invite code isn't supported.
+  invalidVersionTip: Try updating the app.
+
+# Fingerprint check
+fingerprint:
+  title: Check fingerprint
+  firstBadge: First connection
+  heading: First time connecting to this server.
+  body: This is the certificate fingerprint the server sent. Once you confirm, the app remembers it and won't connect if it ever differs.
+  cardTitle: Certificate fingerprint · SHA-256
+  gridLabel: Certificate fingerprint
+  copy: Copy fingerprint
+  tip: Try comparing it with the fingerprint the server owner gave you.
+  confirm: Confirm and add
+
+# Watch screens
+watch:
+  connecting: Connecting…
+  waiting: Waiting for video
+  tapUnmute: Tap to unmute
+  mutedStart: Started with sound off.
+  mutedTip: Try tapping the video to turn on sound.
+  rotateTip: Try turning your phone sideways to fill the screen.
+  statusLine: "{rate} · latency {latency}"
+  volume: Volume
+  mute: Mute
+  unmute: Unmute
+  muted: Muted
+  controls: Watch controls
+  stats: Stats
+  fullscreen: Full screen
+  portrait: Portrait
+  fit: Fit
+  fill: Fill
+  fitToggle: Change fit
+  barsToggle: Show or hide controls
+  pausedOverlay: Waiting for the window to come back.
+  pausedTitle: The broadcaster's window was minimized, so the picture stopped.
+  pausedTip: Try asking on Discord to bring the window back up.
+  endedTitle: The broadcast ended.
+  endedBody: "If {name} starts broadcasting again, you'll reconnect automatically."
+  lostTitle: Lost connection to the server.
+  lostBody: Tried to reconnect for a minute but couldn't.
+  lostTip: Try checking that Wi-Fi or mobile data is on.
+  mediaFailed: The media connection failed.
+  mediaFailedBody: UDP may be blocked on this network.
+  mediaFailedTip: Try switching between Wi-Fi and mobile data and trying again.
+  errorTitle: Couldn't open the broadcast.
+  passwordTitle: Password-protected broadcast
+  passwordLabel: "Password for '{name}'"
+  passwordWrong: Wrong password
+  passwordChanged: The password has changed. Enter it again.
+  passwordRemember: Remember the password on this server
+  passwordTip: Try asking the broadcaster for the password again.
+
+# Watch stats
+watchStats:
+  title: Stats
+  close: Close stats
+  resolution: Resolution
+  fps: Frame rate
+  bitrate: Bitrate
+  latency: Viewer latency
+  loss: Loss · last 10 s
+  copy: Copy diagnostics
+  healthOk: Good
+  healthFreeze: Frozen
+  healthLoss: Packet loss
+
+# Settings
+settings:
+  title: Settings
+  profile: Profile
+  nickname: Nickname
+  saved: Nickname saved.
+  thisApp: This app
+  language: Language
+  licenses: Open source notices
+  version: Version
+  checkUpdate: Check for updates
+
+# Open source notices
+licenses:
+  title: Open source notices
+  lead: License notices for the fonts and libraries dongsi uses.
+  appLicense: Released under the MIT license.
+  font: Font · OFL-1.1
+  crates: Rust crates
+  cratesLicense: MIT · Apache-2.0 and others
+  npm: UI libraries
+  npmLicense: MIT and others
+  fullText: Full notices
+
+# Backend error codes
+backend:
+  serverNotFound: Server not found
+  broadcasterNotFound: Broadcaster not found
+  connectionLost: Lost connection to the server
+  badResponse: The server sent an invalid response
+  noResponse: The server is not responding
+  serverHungUp: The server closed the connection
+  sdpTooLong: The SDP is too long
+  passwordChanged: The password has changed.
+  passwordChangedDetail: Enter it again.
+  saveFailed: "Couldn't save the app state: {error}"
+  unsupported: Not available on this device
+  fingerprintMismatch: The server certificate fingerprint differs from the saved one (saved {stored}…, received {actual}…).
+  fingerprintMismatchDetail: If the server was reinstalled, remove it and add it again with a new invite code.
+  fingerprintInvalid: Invalid certificate fingerprint
+  nameChars: Only Korean, English letters, numbers, spaces, hyphens (-) and underscores (_) are allowed.
+  nameLength: Names must be {min} to {max} characters long.
+  badRequest: Bad request
+  notAllowed: Not allowed on this server
+  alreadyPublishing: Already broadcasting on this server
+  notFound: Broadcast not found.
+  notFoundDetail: It may have ended
+  passwordRequired: This broadcast requires a password
+  wrongPassword: Wrong password
+  rateLimited: Too many attempts.
+  rateLimitedDetail: Try again later
+  serverFull: The server is full
+  serverInternal: Internal server error
+  serverClosed: The server shut down.
+  tlsHandshake: "TLS error: the TLS connection failed: {error}"
+  noAddress: No address
+  resolveFailed: "Could not resolve {host}: {error}"
+  unresolved: "{addr} has no address"
+  connectFailed: "Could not connect to {addr}: {error}"
+  connectTimeout: Could not connect to {addr} (timed out)
+  websocketFailed: "WebSocket connection failed: {error}"
+  addrEmpty: Enter an address
+  addrHasScheme: Enter the address without a prefix such as http://
+  addrInvalidPort: "Invalid port: {port} (1–65535)"
+  addrInvalidHost: "Invalid address: {addr}"
+  inviteNotInvite: This is not an invite code
+  inviteVersion: Unsupported invite code version (v{version}).
+  inviteVersionDetail: Update the app
+  inviteMalformed: The invite code is damaged.
+  inviteMalformedDetail: Copy the whole code again
+  serverNameEmpty: Enter a server name
+  serverNameTooLong: The server name is too long (at most {max} characters)
+  passwordEmpty: Enter a password
+  passwordTooLong: The password is too long
