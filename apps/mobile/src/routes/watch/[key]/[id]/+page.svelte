@@ -957,10 +957,11 @@
     aspect-ratio: auto;
   }
 
+  /* video는 대체 요소라 width: auto면 left·right 사이로 늘지 않고 고유 비율 너비로 왼쪽에 붙는다. 안전 영역 사이 너비를 준다. */
   .watch.land video {
     left: var(--sa-left);
     right: var(--sa-right);
-    width: auto;
+    width: calc(100% - var(--sa-left) - var(--sa-right));
   }
 
   .watch.land video.fill {
